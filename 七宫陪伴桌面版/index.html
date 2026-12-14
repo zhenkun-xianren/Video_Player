@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>七宫 · 陪伴桌面版</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23b75573' d='M25 0Q25 25 50 25Q25 25 25 50Q25 25 0 25Q25 25 25 0'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/app.css">
-<script type="module" src="/app.js?v=goodnight-1"></script>
+<link rel="stylesheet" href="/app.css?v=night-4">
+<script type="module" src="/app.js?v=board-v22-night-4"></script>
 </head>
 <body>
 <svg aria-hidden="true" style="position:absolute;width:0;height:0">
@@ -58,7 +58,10 @@
     </div>
     <section id="scenes" class="pane" hidden>
       <div id="choices"></div>
-      <button class="primary" id="reset"><svg><use href="#i-reload"/></svg>恢复真实环境</button>
+      <div class="preview-actions">
+        <button id="wake" hidden><svg><use href="#i-star"/></svg>唤醒</button>
+        <button class="primary" id="reset"><svg><use href="#i-reload"/></svg>恢复真实环境</button>
+      </div>
     </section>
     <div id="feedback" role="status"></div>
   </section>

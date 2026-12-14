@@ -96,7 +96,10 @@ form input{font-size:15px;flex:1;min-width:0;outline:none;border:0;padding:0;bac
 #choices .picture{height:64px;align-items:end;padding-bottom:7px;color:white;background-size:400% 600%;box-shadow:inset 0 -28px 23px -13px #201332dc;text-shadow:0 1px 5px #291936}
 #choices button[aria-pressed=true]{border-color:#af4764;background-color:#f9e5e9;color:var(--rose);font-weight:600}
 #choices button.picture[aria-pressed=true]{outline:2px solid #b84b74;outline-offset:1px;color:white}
-#reset{margin-top:8px;width:100%}
+.preview-actions{display:flex;gap:10px;margin-top:8px}
+#reset{flex:1}
+#wake{height:42px;flex:1;border-radius:12px;border:1px solid #dcb3c1;background:#fff2f5;color:#99375c;font-weight:600}
+#wake:hover{background:#fce2ea}
 @media(max-height:800px){.shell{--high:max(630px,calc(100dvh - 32px))}.desk{padding-top:6px}header{margin-bottom:11px}.env{padding:12px 17px 8px}.source{padding-top:6px;margin-top:7px}nav{min-height:43px;margin-top:4px}#log{padding-top:13px}.tools{padding-top:9px}.prompts{padding-bottom:9px}.tools button{height:39px}#time{font-size:33px}.weather-line{min-height:41px}#feedback{height:25px}.stagebar{top:14px}#captionBox{padding:6px 12px 9px}}
 @media(max-width:1060px){.shell{width:calc(100% - 28px);--high:max(645px,min(calc(100dvh - 34px),74vw));padding:9px}.desk{padding-inline:18px}.env{padding-inline:15px}.tools button{padding:0 12px}.tools .primary{min-width:auto}.switch svg{display:none}.forecast{gap:4%}.time{width:36%}.source{font-size:11px}.small,#details,#date{font-size:12px}.prompts button{padding:7px 9px;font-size:12px}.brand span{font-size:12px}.weather-line{gap:5px}#fresh{font-size:11px}#weather-icon{width:34px}}
 @media(max-width:860px){.shell{--high:628px;grid-template-columns:46% 1fr}.desk{padding:8px 12px 0 16px}.brand span,#second,.tools svg{display:none}#fresh{font-size:10px}#details{line-height:1.2}nav{gap:14px}#mode{font-size:11px}.prompts{gap:4px}.prompts button{padding:6px}.tools{gap:6px}.switch{font-size:12px}.tools button{font-size:13px;padding-inline:9px}.env{padding:10px}.source{font-size:10px}#date{font-size:11px}#caption{font-size:14px}}

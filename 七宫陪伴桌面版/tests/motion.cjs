@@ -24,7 +24,7 @@ const assert=require('node:assert/strict');
         for(let i=0;i<count;i++){
           tick(now+=1000/60);n++;
           const state=actor.inspect();
-          if(state.outfit==='normal'&&(state.blending||state.rendering!=='program5-v19'))
+          if(state.outfit==='normal'&&(state.blending||state.rendering!=='program5-v22'))
             throw Error('Daily costume was composited or replaced at '+n);
           if(!Number.isInteger(state.clip.frame)||state.clip.frame<1||state.clip.frame>30||
               (state.outfit!=='normal'&&(state.joints.left.some(x=>!Number.isFinite(x))||state.joints.right.some(x=>!Number.isFinite(x)))))

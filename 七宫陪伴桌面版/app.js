@@ -1,4 +1,4 @@
-import {stage, sample, previews, asleep} from './stage.js?v=goodnight-1';
+import {stage, sample, previews, asleep} from './stage.js?v=board-v22-night-4';
 import {Microphone} from './mic.js';
 
 const $=id=>document.getElementById(id);
@@ -7,7 +7,7 @@ const history=[];
 const hero=stage($('canvas'));
 let actor, playback, sound, turn, retry, actionTimer, subtitleTimer, preview, sleeping=false, micState='';
 let nightOutfit='normal';
-const bedtimeMs=4780;
+const seasonalBedtimeMs=4780;
 let real={background:'day',sky:'day',outfit:'normal',action:'idle'};
 // Preserve the weather-selected outfit separately for temperature hysteresis.
 const outfitNames={normal:'日常装',winter:'冬装',summer:'夏装',pajamas:'睡衣'};
@@ -106,7 +106,7 @@ function showActor(view){
     for(const b of seasonalButtons)b.hidden=isDaily;
   }
 }
-// V19 cues are tied to playback. The desktop's automatic weather
+// V22 cues are tied to playback. The desktop's automatic weather
 // and question cues use the board's ordinary speaking cycle (ID 4).
 function dailyLineAction(cue){
   switch(cue){
@@ -351,8 +351,12 @@ function complete(ctx){
   if(ctx.sleep&&!ctx.error){
     // Wait for both the final audio chunk and the bow, whichever is later.
     if(ctx.bedStart===undefined)showLine(ctx.pending.text,ctx.pending.motion);
-    const remaining=bedtimeMs-(performance.now()-ctx.bedStart);
-    if(remaining>1&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    // The board-style player presents one cell at a time. A delayed browser
+    // frame must not make the UI cut off the last part of the bow.
+    const remaining=nightOutfit==='normal'
+      ? (actor?.resting()?0:40)
+      : seasonalBedtimeMs-(performance.now()-ctx.bedStart);
+    if(remaining>1&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
       status('道晚安',true);
       clearTimeout(actionTimer);
       actionTimer=setTimeout(()=>{actionTimer=0;complete(ctx)},Math.ceil(remaining));
@@ -490,7 +494,9 @@ voice.onchange=()=>{
 };
 window.addEventListener('pagehide',()=>{stopMic();cancel()});
 window.addEventListener('pageshow',()=>resumeMic());
+let beforeBedPreview=null;
 function resetPreview(){
+  $('wake').hidden=true;beforeBedPreview=null;
   preview=null;$('mode').textContent='实时环境';$('mode').classList.remove('preview');
   for(const b of document.querySelectorAll('#choices button'))b.setAttribute('aria-pressed','false');
   caption(sleeping?'晚安，明天见哦。':'今天想和我聊点什么呢？');standby();refresh();
@@ -504,6 +510,15 @@ function tab(scenes){
 $('scene-tab').onclick=()=>tab(true);
 $('chat-tab').onclick=()=>{if($('chat').hidden)tab(false)};
 $('reset').onclick=()=>{manualOutfit=null;manualBackground=null;rememberPins();resetPreview()};
+$('wake').onclick=()=>{
+  if(preview?.action!=='bed')return;
+  $('wake').hidden=true;
+  for(const b of document.querySelectorAll('#choices button'))b.setAttribute('aria-pressed','false');
+  preview={...(beforeBedPreview||dressed()),outfit:preview.outfit,action:'listen',restart:true};
+  beforeBedPreview=null;
+  $('mode').textContent='预览 · 唤醒';
+  showActor(preview);status('预览中');caption('我醒啦。');
+};
 for(const [i,[title,items]] of previews.entries()){
   const h=document.createElement('h2');h.textContent=title;
   const grid=document.createElement('div');grid.className='options';
@@ -521,7 +536,11 @@ for(const [i,[title,items]] of previews.entries()){
     btn.onclick=()=>{
       for(const b of document.querySelectorAll('#choices button'))b.setAttribute('aria-pressed',String(b===btn));
       const view=sample(item);
-      if(view.action==='bed')view.outfit=preview?.outfit||dressed().outfit;
+      $('wake').hidden=view.action!=='bed';
+      if(view.action==='bed'){
+        if(preview?.action!=='bed')beforeBedPreview=preview||dressed();
+        view.outfit=preview?.outfit||dressed().outfit;
+      }else beforeBedPreview=null;
       // Only scene buttons should replace the backdrop during a daily gesture.
       if(i!==0&&view.outfit==='normal'){
         const {background,sky,effect,windy}=preview||dressed();

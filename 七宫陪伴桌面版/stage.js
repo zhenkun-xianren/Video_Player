@@ -1,6 +1,6 @@
 import {createJoints} from './joints.js?v=arm-motion-3';
 import {createPortrait,paintOutfit,outfitTransform} from './portrait.js';
-import {createSpriteAvatar} from './sprite-avatar.js?v=goodnight-1';
+import {createSpriteAvatar} from './sprite-avatar.js?v=board-v22-night-4';
 
 const panels = ['dawn','day','dusk','night','winter','rain','heat','bedroom'];
 const sleep = {sky:'night',background:'bedroom',outfit:'pajamas',effect:'clear',action:'bed'};
@@ -139,7 +139,7 @@ export async function stage(canvas){
     if(changed){
       began=clock;
       repeat=Boolean(next.restart);
-      if(next.outfit==='normal')dailyPlayer.change(next.action,Boolean(next.speaking));
+      if(next.outfit==='normal')dailyPlayer.change(next.action,Boolean(next.speaking),reduced.matches);
       else if(state.outfit==='normal')dailyPlayer.reset();
     }
     state=next;
@@ -336,7 +336,7 @@ export async function stage(canvas){
     const daily=state.outfit==='normal';
     let a=state.action;
     if(daily){
-      active='program5-v19';current='motion';actualOutfit='normal';
+      active='program5-v22';current='motion';actualOutfit='normal';
       transition=null;repeat=false;
     }else{
       zoom+=(goal-zoom)*(reduced.matches?1:1-Math.exp(-dt/138));
@@ -405,7 +405,7 @@ export async function stage(canvas){
     }
     effects(true);
     const resting=daily
-      ? (state.action==='bed'||state.action==='sleep')&&dailyPlayer.inspect().night==='sleep'
+      ? dailyPlayer.resting()
       : a==='sleep';
     nightLight(dt,resting);
     if(daily&&resting)accents('sleep',t);
@@ -413,7 +413,7 @@ export async function stage(canvas){
     if(!daily&&!reduced.matches&&clock-changeAt<880)magic(clock-changeAt);
   }
   requestAnimationFrame(tick);
-  return {show,endSpeech:dailyPlayer.endSpeech,
+  return {show,endSpeech:dailyPlayer.endSpeech,resting:dailyPlayer.resting,
     camera(mode){
       if(state.outfit==='normal')dailyPlayer.camera(mode);
       else goal=mode==='half'?1.83:1;

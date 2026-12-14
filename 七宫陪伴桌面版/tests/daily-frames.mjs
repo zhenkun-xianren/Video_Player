@@ -1,5 +1,5 @@
 // node tests/daily-frames.mjs from the desktop folder. Requires Node 22+ and gcc.
-// Use the archived V19 C functions themselves as the playback oracle.
+// Use the installed V22 source and card index as the playback oracle.
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync,mkdtempSync,rmSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -10,11 +10,13 @@ import {join,basename} from 'node:path';
 
 const path=rel=>fileURLToPath(new URL('../../outputs/'+rel,import.meta.url));
 const indexFile=path('程序5_七宫对话_20261213/SD/QIGONG/INDEX.BIN');
-const cFile=path('程序5_竖屏V19_20261214/源码/APP/src/app_chat.c');
+const cFile=process.env.VOICE_CHAT_C||['../../Video','../../Video_Player/Video']
+  .map(dir=>fileURLToPath(new URL(dir+'/APP/src/app_chat.c',import.meta.url))).find(existsSync);
+assert(cFile,'Set VOICE_CHAT_C to the V22 app_chat.c');
 const index=readFileSync(indexFile),source=readFileSync(cFile);
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 assert.equal(sha(index),'19bb885304d24077b566e581061cf79cb04f640be122705e463d837e118aa660');
-assert.equal(sha(source),'ec85da6f7270907f9bd36dde6026ebb53708d04fb85d171118695dc8518ea38f');
+assert.equal(sha(source),'8a6558caf512e75383d7f0486db82337351b3e80e60e7ff7c080995945dd7ee0');
 const c=source.toString(),functions=c.slice(c.indexOf('static void Motion('),c.indexOf('static void StopMic('));
 assert(functions.includes('static bool Animate('));
 const rows=Array.from({length:18},(_,i)=>{
@@ -40,11 +42,22 @@ int main(void){
   FILE *f=fopen("INDEX.BIN","rb");
   if(!f||fread(idx,1,sizeof(idx),f)!=sizeof(idx))return 1;
   fclose(f);
-  unsigned id,phase;
+  unsigned id,phase,night=0,change_at=0;
+  const unsigned last=U16(CLIP(1)+16)+U16(CLIP(1)+18)-1;
+  const unsigned closed=U16(CLIP(6)+16)+12;
   while(scanf("%u%u%u",&NOW,&id,&phase)==3){
     app.phase=phase;
-    if(id) Motion(id);
+    /* Only the command sequence is new. Motion() and Animate() above
+       are compiled verbatim from the installed board version. */
+    if(id==101){night=1;Motion(1);}
+    else if(id){night=0;Motion(id);}
+    if(night==2 && NOW>=change_at){night=3;Motion(6);}
     if(!Animate())return 2;
+    if(night==1 && shown==last){
+      change_at=NOW+U16(ENTRY(last-1)+12);
+      night=2;
+    }
+    if(night==3 && shown==closed){night=0;app.clip=0;}
     printf("%u\\n",shown);
   }
   return 0;
@@ -97,7 +110,52 @@ run(1,2450,true);run(0,480);run(2,1100);
 run(5,1200,true);run(7,1600,true);run(3,2700);
 for(let i=0;i<160;i++)run((i*7)%10+1,150+i%8*31,i%2===0);
 run(4,3500,true,210);
-const work=mkdtempSync(join(tmpdir(),'voice-v19-'));
+const ordinary=samples.length;
+const expectedNight=[11,1,15,6].flatMap(id=>{
+  const row=rows[id-1];
+  return Array.from({length:id===6?13:row.length},(_,i)=>row.start+i);
+});
+for(const step of [1000/60,1000/30,1000/120,52]){
+  run(3,850);
+  const sequence=[];
+  player.change('bed');
+  for(let i=0;i<Math.ceil(7200/step);i++){
+    draws=0;
+    input.push([Math.floor(now),i?0:101,0].join(' '));
+    player.draw(ctx,now);
+    assert.equal(draws,1);
+    if(sequence.at(-1)!==actual)sequence.push(actual);
+    samples.push(actual);
+    now+=step+(i===17||i===33?175:0);
+  }
+  assert.deepEqual(sequence,expectedNight);
+  assert.equal(player.inspect().night,'sleep');
+  player.change('sleep');
+  // Wake is a desktop cue. Validate every source frame up to the first
+  // requested board command separately from the C playback oracle.
+  player.change('listen');
+  const rise=[];
+  for(let i=0;i<Math.ceil(4000/step);i++){
+    draws=0;player.draw(ctx,now);now+=step;
+    assert.equal(draws,1);
+    if(!player.inspect().waking)break;
+    if(rise.at(-1)!==actual)rise.push(actual);
+  }
+  assert.deepEqual(rise,[
+    ...Array.from({length:17},(_,i)=>rows[5].start+12+i),
+    ...Array.from({length:16},(_,i)=>rows[14].start+16-i)
+  ]);
+  assert.equal(actual,rows[11].start);
+  run(2,900);
+  player.change('bed');
+  for(let i=0;i<18;i++){
+    input.push([Math.floor(now),i?0:101,0].join(' '));
+    player.draw(ctx,now);samples.push(actual);now+=step;
+  }
+  run(3,3000);
+  assert.equal(player.inspect().night,null);
+}
+const work=mkdtempSync(join(tmpdir(),'voice-v22-'));
 try{
   const exe=join(work,'compare.exe');
   const build=spawnSync('gcc',['-std=c11','-x','c','-','-o',exe],{input:script,encoding:'utf8',windowsHide:true});
@@ -106,9 +164,9 @@ try{
   assert.equal(reference.status,0,reference.stderr);
   const expected=reference.stdout.trim().split(/\s+/).map(Number);
   assert.equal(expected.length,samples.length);
-  expected.forEach((n,i)=>assert.equal(samples[i],n,'V19 frame at '+input[i]));
+  expected.forEach((n,i)=>assert.equal(samples[i],n,'V22 frame at '+input[i]));
   assert.equal(seen.size,411);
-  console.log({matched:samples.length,seen:seen.size,ordinarySpeechMs:10000,interrupts:160});
+  console.log({matched:samples.length,ordinary,nightCells:expectedNight.length,seen:seen.size,ordinarySpeechMs:10000,interrupts:160});
 }finally{
   rmSync(work,{recursive:true,force:true});
 }

@@ -1,6 +1,6 @@
 import './motion/clips.js';
 
-// Program 5, portrait V19 (application CRC 3110D582). IDs, clip order and
+// Program 5, V22 (application CRC BD250DC9). IDs, clip order and
 // durations are checked against the installed QGP1 index in daily-frames.mjs.
 // PNGs are the pre-palette source of the board pack and retain transparency.
 const source=window.motionClips;
@@ -20,6 +20,36 @@ const clips=definitions.map(d=>{
   return clip;
 });
 
+// One interval per pair of native cells. Time belongs to the board;
+// optional subframes only sample the motion inside that interval.
+export function nightIntervals(){
+  const pairs=[];
+  let start=0;
+  function segment(id,i,to,j,ms){
+    const a=clips[id].start+i, b=clips[to].start+j;
+    // This pair also supplies a tiny, slow breathing motion with closed eyes.
+    const steps=id===6&&i===12?48:Math.max(2,Math.ceil(ms*60/1000));
+    const source=(k,n)=>[clips[k].file.split('/').at(-1),n%clips[k].columns*320,Math.floor(n/clips[k].columns)*480];
+    pairs.push({a,b,from:source(id,i),to:source(to,j),ms,start,steps});
+    start+=steps-1;
+  }
+  for(const id of [11,1,15,6]){
+    const times=clips[id].delays;
+    for(let i=0;i<times.length-1;i++){
+      segment(id,i,id,i+1,times[i]);
+    }
+  }
+  // The next command replaces the long, static tail of the greeting.
+  const end=clips[1].delays.length-1;
+  segment(1,end,15,0,clips[1].delays[end-1]);
+  // Carry the same cadence through the first listening/thinking entry on wake.
+  for(const id of [12,13]){
+    const times=clips[id].delays;
+    for(let i=0;i<times.length-1;i++)segment(id,i,id,i+1,times[i]);
+  }
+  return pairs;
+}
+
 export async function createSpriteAvatar(){
   const images=await Promise.all(clips.map(async spec=>{
     if(!spec)return null;
@@ -29,31 +59,32 @@ export async function createSpriteAvatar(){
     return img;
   }));
   const [,,width,height]=source.crop;
+  // Supplemental frames are optional. Keep the original V22 path functional
+  // for offline copies that have only the original board sheets.
+  const intervals=nightIntervals();
+  const spans=new Map(intervals.map(pair=>[pair.a,pair]));
+  const strips=[];
+  const perSheet=30;
+  const count=Math.ceil((intervals.at(-1).start+intervals.at(-1).steps-1)/perSheet);
+  if(typeof document!=='undefined'){
+    await Promise.all(Array.from({length:count},async(_,i)=>{
+      const img=new Image();
+      img.src=new URL('./motion/transition-night-'+String.fromCharCode(97+i)+'.png',import.meta.url);
+      try{await img.decode();strips[i]=img}catch{/* native frames only */}
+    }));
+  }
   let action=0,clip=0,frame=0,next=null,speaking=false,zoom=1;
   let shown=SPEAK,cell=0,framesRendered=0;
-  // The goodnight sequence uses only opaque, single source frames, with
-  // authored entry frames connecting the hand and head positions.
-  let night=null, waking=null;
-  function change(name,inSpeech=false){
-    if(name==='bed'||name==='sleep'){
-      if(name==='bed'||!night){
-        const bridge=shown===3||shown===13?13:shown===2||shown===12?12:0;
-        const edge=bridge?(shown===bridge?cell:clips[bridge].delays.length-1):0;
-        night={start:null,bridge,edge,rest:name==='sleep',part:'settle'};
-      }
-      if(name==='sleep')night.rest=true;
-      waking=null;
-      speaking=false;
-      action=clip=frame=0;next=null;
-      return;
-    }
-    if(night){
-      // Retrace the bow on wake. A listen/think request arriving in the
-      // same tick replaces the destination, without dropping the return.
-      if(shown===6||shown===15)waking={start:null,bow:shown===6?cell:-1,entry:shown===6?16:cell};
-      night=null;
-    }
-    const id=ids.get(name)??aliases[name]??(inSpeech?SPEAK:0);
+  // Same Motion / Animate pair as app_chat.c. Goodnight supplies two
+  // commands to this player. A wake completes the bow before releasing the hands.
+  const WAVE=1,BOW=6,CLOSED=12;
+  let night=null,cue=null,waking=null,sample=null,subframe=-1;
+  let sleepingAt=null,breath=0,still=false,wakeEntry=0;
+  function interval(id,i,start,end,reverse=false){
+    const span=spans.get(clips[id].start+i);
+    sample=span?{span,start,end,reverse}:null;
+  }
+  function motion(id,inSpeech){
     speaking=inSpeech;
     if(!id){
       action=clip=cell=frame=0;shown=SPEAK;next=null;
@@ -66,52 +97,64 @@ export async function createSpriteAvatar(){
     frame=0;
     next=null;
   }
-  function pose(id,i){
-    if(shown!==id||cell!==i)framesRendered++;
-    shown=id;cell=i;
-  }
-  function bedtime(now){
-    const q=night;
-    q.start??=now;
-    const ms=now-q.start;
-    const sequence=(id,from,to,duration,offset,part)=>{
-      q.part=part;
-      const n=Math.abs(to-from)+1;
-      pose(id,from+Math.sign(to-from)*Math.min(n-1,Math.floor(n*(ms-offset)/duration)));
-    };
-    if(!q.rest){
-      if(ms<460){
-        if(q.bridge)sequence(q.bridge,q.edge,0,460,0,'settle');
-        return;
+  function change(name,inSpeech=false,reduced=false){
+    const id=ids.get(name)??aliases[name]??(inSpeech?SPEAK:0);
+    still=reduced;wakeEntry=0;
+    if(name==='bed'){
+      waking=sample=cue=sleepingAt=null;breath=0;
+      night='lift';
+      motion(WAVE,false);
+    }else if(name==='sleep'){
+      if(night!=='sleep'){sleepingAt=null;breath=0}
+      waking=sample=cue=null;
+      night='sleep';
+      action=shown=BOW;cell=CLOSED;
+      frame=clip=0;next=null;speaking=false;
+    }else if(!reduced&&(waking||night==='sleep')){
+      // Keep the last requested target. Starting ASR, receiving text or
+      // starting playback during the rise must not restart the eyelids.
+      if(!waking){
+        waking={at:null,step:0};
+        night=sample=cue=null;
       }
-      if(ms<700)return sequence(11,0,5,240,460,'lift');
-      if(ms<2740){
-        q.part='wave';
-        let delay=ms-700;
-        for(let i=0;i<29;i++){
-          delay-=clips[1].delays[i];
-          if(delay<0)return pose(1,i);
-        }
-        return pose(1,29);
-      }
-      if(ms<2950)return sequence(11,5,0,210,2740,'lower');
-      if(ms<3620)return sequence(15,0,16,670,2950,'hands');
-      if(ms<4630)return sequence(6,0,12,1010,3620,'bow');
+      waking.id=id;waking.speaking=inSpeech;
+    }else{
+      night=waking=sample=cue=null;
+      motion(id,inSpeech);
     }
-    q.part='sleep';
-    // These contiguous cells all have closed eyes. Leave the feet planted.
-    const breath=Math.max(0,ms-4630)*Math.PI/2250;
-    pose(6,12-Math.round(1.5*(1-Math.cos(breath))));
+  }
+  function rise(now){
+    const w=waking;
+    // Resume the eye-opening interval at its current subframe.
+    w.at??=now-Math.round(breath*clips[BOW].delays[CLOSED]);
+    if(now<w.at)return true;
+    // The second half of the board's bow already opens the eyes and raises
+    // the head. Its last image matches the hands-at-chest entry pose.
+    const fromBow=clips[BOW].delays.length-CLOSED-1;
+    const lift=w.step<fromBow;
+    const hands=clips[15].delays.length-1;
+    if(w.step>=fromBow+hands){
+      waking=sample=null;
+      motion(w.id,w.speaking);
+      if(clip===12||clip===13)wakeEntry=clip;
+      return false;
+    }
+    shown=lift?BOW:15;
+    cell=lift?CLOSED+w.step:hands-(w.step-fromBow);
+    const begin=w.at;
+    w.at+=lift?clips[BOW].delays[cell]:clips[15].delays[cell-1];
+    if(now-w.at>100)w.at=now+16;
+    interval(shown,lift?cell:cell-1,begin,w.at,!lift);
+    framesRendered++;
+    w.step++;
+    return true;
   }
   function advance(now){
-    if(night)return bedtime(now);
-    if(waking){
-      waking.start??=now;
-      const n=Math.floor((now-waking.start)/24);
-      if(n<=waking.bow)return pose(6,waking.bow-n);
-      const i=waking.entry-(n-waking.bow-1);
-      if(i>=0)return pose(15,i);
-      waking=null;
+    if(waking&&rise(now))return;
+    if(cue!==null&&now>=cue){
+      cue=null;
+      night='hands';
+      motion(BOW,false);
     }
     // app_chat.c Animate(). Draw at most one new source frame per refresh.
     // Keep the absolute deadlines, including the first and last frame holds.
@@ -122,8 +165,27 @@ export async function createSpriteAvatar(){
     cell=frame;
     framesRendered++;
     const delays=clips[clip].delays;
+    const begin=next;
     next+=delays[cell];
     if(now-next>100)next=now+16;
+    if(night){
+      if(shown===WAVE){
+        night='wave';
+        // Like a new line on the board, issue Motion(6) before the static
+        // tail of the greeting expires. Keep its final moving frame cadence.
+        if(cell===delays.length-1)cue=now+delays[cell-1];
+      }else if(shown===BOW){
+        night='bow';
+        if(cell===CLOSED){
+          night='sleep';sample=null;clip=frame=0;next=null;
+          return;
+        }
+      }
+      interval(shown,cell,begin,cue??next);
+    }else if(wakeEntry){
+      interval(shown,cell,begin,next);
+      if(cell===delays.length-1)wakeEntry=0;
+    }
     if(++frame===delays.length){
       frame=0;
       if(clip>10)clip=action;
@@ -132,21 +194,41 @@ export async function createSpriteAvatar(){
   }
   function draw(ctx,now){
     advance(Math.floor(now));
-    const columns=clips[shown].columns;
+    if(night==='sleep'&&!still){
+      sleepingAt??=now;
+      breath=.40*(1-Math.cos((now-sleepingAt)*Math.PI/2220));
+      sample={span:spans.get(clips[BOW].start+CLOSED),progress:breath};
+    }
+    let sheet=images[shown],columns=clips[shown].columns,index=cell;
+    subframe=-1;
+    if(sample){
+      const {span,start,end,reverse}=sample;
+      const t=sample.progress??Math.max(0,Math.min(1,(now-start)/Math.max(1,end-start)));
+      const k=Math.floor(t*span.steps);
+      if(k>0&&k<span.steps){
+        const n=span.start+(reverse?span.steps-k:k)-1;
+        const extra=strips[Math.floor(n/perSheet)];
+        if(extra){
+          subframe=n;
+          sheet=extra;columns=6;index=n%perSheet;
+        }
+      }
+    }
     // Fixed full-body framing. Half-body is an explicit desktop control.
     const scale=1.2*zoom;
-    ctx.drawImage(images[shown],cell%columns*width,Math.floor(cell/columns)*height,width,height,
+    ctx.drawImage(sheet,index%columns*width,Math.floor(index/columns)*height,width,height,
       240-width*scale/2,48+14.4*(1-zoom),width*scale,height*scale);
   }
   return {
     change,draw,
-    reset(){night=waking=null;change('idle')},
-    endSpeech(){speaking=false},
+    reset(){change('idle',false,true)},
+    resting:()=>night==='sleep',
+    endSpeech(){speaking=false;if(waking)waking.speaking=false},
     speechAtlas:images[SPEAK],
     camera(mode){zoom=mode==='half'?2:1},
     inspect:()=>({
-      night:night?.part??null,waking:!!waking,
-      base:night?'bed':action?names[shown>10?action:shown]:'idle',camera:zoom,renderer:'program5-v19',
+      night,waking:!!waking,subframe,sheets:strips.filter(Boolean).length,
+      base:night?'bed':action?names[shown>10?action:shown]:'idle',camera:zoom,renderer:'program5-v22',
       phase:shown>16?'direct':shown>10?'entry':'action',
       clip:shown,frame:cell+1,index:clips[shown].start+cell,framesRendered,
       speechVariant:action&&(shown===SPEAK||shown>=8&&shown<=10)?names[shown]:null
