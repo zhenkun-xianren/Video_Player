@@ -31,7 +31,28 @@ export async function createSpriteAvatar(){
   const [,,width,height]=source.crop;
   let action=0,clip=0,frame=0,next=null,speaking=false,zoom=1;
   let shown=SPEAK,cell=0,framesRendered=0;
+  // The goodnight sequence uses only opaque, single source frames, with
+  // authored entry frames connecting the hand and head positions.
+  let night=null, waking=null;
   function change(name,inSpeech=false){
+    if(name==='bed'||name==='sleep'){
+      if(name==='bed'||!night){
+        const bridge=shown===3||shown===13?13:shown===2||shown===12?12:0;
+        const edge=bridge?(shown===bridge?cell:clips[bridge].delays.length-1):0;
+        night={start:null,bridge,edge,rest:name==='sleep',part:'settle'};
+      }
+      if(name==='sleep')night.rest=true;
+      waking=null;
+      speaking=false;
+      action=clip=frame=0;next=null;
+      return;
+    }
+    if(night){
+      // Retrace the bow on wake. A listen/think request arriving in the
+      // same tick replaces the destination, without dropping the return.
+      if(shown===6||shown===15)waking={start:null,bow:shown===6?cell:-1,entry:shown===6?16:cell};
+      night=null;
+    }
     const id=ids.get(name)??aliases[name]??(inSpeech?SPEAK:0);
     speaking=inSpeech;
     if(!id){
@@ -45,7 +66,53 @@ export async function createSpriteAvatar(){
     frame=0;
     next=null;
   }
+  function pose(id,i){
+    if(shown!==id||cell!==i)framesRendered++;
+    shown=id;cell=i;
+  }
+  function bedtime(now){
+    const q=night;
+    q.start??=now;
+    const ms=now-q.start;
+    const sequence=(id,from,to,duration,offset,part)=>{
+      q.part=part;
+      const n=Math.abs(to-from)+1;
+      pose(id,from+Math.sign(to-from)*Math.min(n-1,Math.floor(n*(ms-offset)/duration)));
+    };
+    if(!q.rest){
+      if(ms<460){
+        if(q.bridge)sequence(q.bridge,q.edge,0,460,0,'settle');
+        return;
+      }
+      if(ms<700)return sequence(11,0,5,240,460,'lift');
+      if(ms<2740){
+        q.part='wave';
+        let delay=ms-700;
+        for(let i=0;i<29;i++){
+          delay-=clips[1].delays[i];
+          if(delay<0)return pose(1,i);
+        }
+        return pose(1,29);
+      }
+      if(ms<2950)return sequence(11,5,0,210,2740,'lower');
+      if(ms<3620)return sequence(15,0,16,670,2950,'hands');
+      if(ms<4630)return sequence(6,0,12,1010,3620,'bow');
+    }
+    q.part='sleep';
+    // These contiguous cells all have closed eyes. Leave the feet planted.
+    const breath=Math.max(0,ms-4630)*Math.PI/2250;
+    pose(6,12-Math.round(1.5*(1-Math.cos(breath))));
+  }
   function advance(now){
+    if(night)return bedtime(now);
+    if(waking){
+      waking.start??=now;
+      const n=Math.floor((now-waking.start)/24);
+      if(n<=waking.bow)return pose(6,waking.bow-n);
+      const i=waking.entry-(n-waking.bow-1);
+      if(i>=0)return pose(15,i);
+      waking=null;
+    }
     // app_chat.c Animate(). Draw at most one new source frame per refresh.
     // Keep the absolute deadlines, including the first and last frame holds.
     if(!clip)return;
@@ -73,11 +140,13 @@ export async function createSpriteAvatar(){
   }
   return {
     change,draw,
+    reset(){night=waking=null;change('idle')},
     endSpeech(){speaking=false},
     speechAtlas:images[SPEAK],
     camera(mode){zoom=mode==='half'?2:1},
     inspect:()=>({
-      base:action?names[shown>10?action:shown]:'idle',camera:zoom,renderer:'program5-v19',
+      night:night?.part??null,waking:!!waking,
+      base:night?'bed':action?names[shown>10?action:shown]:'idle',camera:zoom,renderer:'program5-v19',
       phase:shown>16?'direct':shown>10?'entry':'action',
       clip:shown,frame:cell+1,index:clips[shown].start+cell,framesRendered,
       speechVariant:action&&(shown===SPEAK||shown>=8&&shown<=10)?names[shown]:null

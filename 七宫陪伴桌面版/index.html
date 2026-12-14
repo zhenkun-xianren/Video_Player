@@ -5,7 +5,7 @@
 <title>七宫 · 陪伴桌面版</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23b75573' d='M25 0Q25 25 50 25Q25 25 25 50Q25 25 0 25Q25 25 25 0'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/app.css">
-<script type="module" src="/app.js?v=program5-v19-1"></script>
+<script type="module" src="/app.js?v=goodnight-1"></script>
 </head>
 <body>
 <svg aria-hidden="true" style="position:absolute;width:0;height:0">
@@ -50,7 +50,7 @@
     <nav><button id="chat-tab" aria-pressed="true"><svg><use href="#i-chat"/></svg>对话</button><button id="scene-tab" aria-pressed="false"><svg><use href="#i-gallery"/></svg>场景预览</button><span id="mode">实时环境</span><button id="unpin" hidden title="恢复自动换装" aria-label="恢复自动换装"><svg><use href="#i-reload"/></svg></button></nav>
     <div id="chat" class="pane">
       <section id="log" role="log" aria-label="聊天记录"></section>
-      <div class="prompts"><button>现在几点了？</button><button>泰安天气怎么样？</button><button>请换装</button><button title="也可以说「把背景换成星空」「恢复自动背景」">换个背景</button><button>晚安</button></div>
+      <div class="prompts"><button>现在几点了？</button><button>泰安天气怎么样？</button><button>请换装</button><button title="也可以说「把背景换成星空」「恢复自动背景」">换个背景</button><button title="挥手道晚安，切到夜间卧室。再次对话时醒来">晚安</button></div>
       <form id="chat-form"><input id="input" type="text" aria-label="消息" maxlength="400" placeholder="和七宫说点什么…" autocomplete="off"><button class="send" aria-label="发送" title="发送"><svg><use href="#i-send"/></svg></button></form>
       <div class="tools"><button id="mic" class="primary"><svg><use href="#i-mic"/></svg><span>开始录音</span></button>
       <button id="interrupt" disabled><svg><use href="#i-stop"/></svg>打断</button>

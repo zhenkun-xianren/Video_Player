@@ -1,6 +1,6 @@
 import {createJoints} from './joints.js?v=arm-motion-3';
 import {createPortrait,paintOutfit,outfitTransform} from './portrait.js';
-import {createSpriteAvatar} from './sprite-avatar.js?v=program5-v19-1';
+import {createSpriteAvatar} from './sprite-avatar.js?v=goodnight-1';
 
 const panels = ['dawn','day','dusk','night','winter','rain','heat','bedroom'];
 const sleep = {sky:'night',background:'bedroom',outfit:'pajamas',effect:'clear',action:'bed'};
@@ -15,7 +15,7 @@ export const previews = [
   ['winter','寒冷','winter','hug','外面挺冷，出门记得多穿一点。'],
   ['rain','下雨','normal','idle','外面下雨啦，别忘了带伞。'],
   ['heat','高温','summer','fan','今天好热，记得喝水呀。'],
-  ['bedroom','晚安','pajamas','bed','晚安，做个好梦。明天见哦。'],
+  ['bedroom','晚安','normal','bed','晚安，做个好梦。明天见哦。'],
   ['winter','下雪','winter','snow','下雪啦，小心路滑哦。','snow'],
   ['day','大风','normal','idle','风好大呀，出门小心哦。','wind']
  ]],
@@ -130,13 +130,17 @@ export async function stage(canvas){
   // never advance or restart the board animation.
   function show(s){
     const next={...s,action:s.action||'idle'};
+    if(next.action==='bed'||next.action==='sleep'){
+      Object.assign(next,{sky:'night',background:'bedroom',windy:false,effect:'clear'});
+      if(reduced.matches)next.action='sleep';
+    }
     const changed=next.action!==state.action||next.outfit!==state.outfit||next.restart||
       Boolean(next.speaking)!==Boolean(state.speaking);
     if(changed){
       began=clock;
       repeat=Boolean(next.restart);
       if(next.outfit==='normal')dailyPlayer.change(next.action,Boolean(next.speaking));
-      else if(state.outfit==='normal')dailyPlayer.change('idle');
+      else if(state.outfit==='normal')dailyPlayer.reset();
     }
     state=next;
   }
@@ -246,7 +250,11 @@ export async function stage(canvas){
       c.textAlign='center';c.font='italic 600 22px Georgia';
       for(let i=0;i<3;i++){
         const x=(t*.46+i/3)%1;
-        c.globalAlpha=amount*Math.sin(Math.PI*x);c.fillText('z',310+(zoom-1)*61+26*x+Math.sin(x*6)*6,152-71*x);
+        const normal=state.outfit==='normal', half=normal&&dailyPlayer.inspect().camera>1;
+        c.globalAlpha=(normal?lamp:amount)*Math.sin(Math.PI*x);
+        c.font='italic 600 '+(15+11*x)+'px Georgia';
+        c.shadowColor='#44244d';c.shadowBlur=4;
+        c.fillText('z',(normal?(half?391:343):310+(zoom-1)*61)+38*x+Math.sin(x*6)*6,(half?228:170)-83*x);
       }
     }else if(action==='comfort'||action==='rub'){
       c.strokeStyle='#fff9eecc';c.lineWidth=1.5;c.lineCap='round';
@@ -294,6 +302,18 @@ export async function stage(canvas){
       let [x,y,z,r]=motes[i];star(c,240+Math.sin(r+a*2)*(40+156*a),y*(1-a*.35)+30,4+z*8);
     }c.restore();
   }
+  let lamp=0;
+  function nightLight(dt,down){
+    lamp+=(Number(down)-lamp)*(reduced.matches?1:1-Math.exp(-dt/(down?650:215)));
+    if(lamp<.003)return;
+    c.save();c.globalAlpha=lamp;
+    // Keep the face clear while the corners of the room fall into shade.
+    const shade=c.createRadialGradient(235,225,56,240,295,437);
+    shade.addColorStop(0,'#16183a09');shade.addColorStop(.55,'#18133530');
+    shade.addColorStop(1,'#100d30a0');
+    c.fillStyle=shade;c.fillRect(0,0,480,720);
+    c.restore();
+  }
   function tick(now){
     requestAnimationFrame(tick);
     const period=1000/60;
@@ -321,8 +341,12 @@ export async function stage(canvas){
     }else{
       zoom+=(goal-zoom)*(reduced.matches?1:1-Math.exp(-dt/138));
       const chain=rhythm[state.action];
-      if(chain)a=chain[Math.min(chain.length-1,Math.floor(age/(state.action==='bed'?.92:1.55)))];
-      if(state.face==='sleep'&&age>=3)a='sleep';
+      if(state.action==='bed'&&state.outfit!=='pajamas'){
+        a=age<1.95?'wave':age<3.1?'yawn':age<3.86?'drowsy':'sleep';
+      }else{
+        if(chain)a=chain[Math.min(chain.length-1,Math.floor(age/(state.action==='bed'?.92:1.55)))];
+        if(state.face==='sleep'&&age>=3)a='sleep';
+      }
       if(!reduced.matches&&a==='idle'&&!state.restart&&state.outfit!=='pajamas'){
         const loop=age%44;
         if(state.background==='rain')a='umbrella';
@@ -380,6 +404,11 @@ export async function stage(canvas){
       accents(a,t);
     }
     effects(true);
+    const resting=daily
+      ? (state.action==='bed'||state.action==='sleep')&&dailyPlayer.inspect().night==='sleep'
+      : a==='sleep';
+    nightLight(dt,resting);
+    if(daily&&resting)accents('sleep',t);
     if(blend===1)atmosphereFrom=state;
     if(!daily&&!reduced.matches&&clock-changeAt<880)magic(clock-changeAt);
   }

@@ -1,4 +1,4 @@
-import {stage, sample, previews, asleep} from './stage.js?v=program5-v19-1';
+import {stage, sample, previews, asleep} from './stage.js?v=goodnight-1';
 import {Microphone} from './mic.js';
 
 const $=id=>document.getElementById(id);
@@ -6,6 +6,8 @@ const log=$('log'), input=$('input'), auto=$('auto'), voice=$('voice');
 const history=[];
 const hero=stage($('canvas'));
 let actor, playback, sound, turn, retry, actionTimer, subtitleTimer, preview, sleeping=false, micState='';
+let nightOutfit='normal';
+const bedtimeMs=4780;
 let real={background:'day',sky:'day',outfit:'normal',action:'idle'};
 // Preserve the weather-selected outfit separately for temperature hysteresis.
 const outfitNames={normal:'日常装',winter:'冬装',summer:'夏装',pajamas:'睡衣'};
@@ -34,7 +36,8 @@ function rememberPins(){
   window.history.replaceState(window.history.state,'',url);
 }
 function withPins(motion){
-  if(motion.action==='bed'||motion.action==='sleep')return motion;
+  // A goodnight line temporarily owns the room, never the wardrobe or URL pins.
+  if(motion.action==='bed'||motion.action==='sleep')return {...motion,outfit:nightOutfit};
   return {...motion,...manualBackground?.view,outfit:manualOutfit||motion.outfit};
 }
 function dressed(action='idle'){
@@ -117,8 +120,8 @@ function dailyLineAction(cue){
 
 function standby(){
   modeLabel();
-  const view=sleeping?asleep:dressed();
-  if(view.outfit==='normal'&&micState==='waiting')view.action='listen';
+  const view=sleeping?withPins(asleep):dressed();
+  if(!sleeping&&view.outfit==='normal'&&micState==='waiting')view.action='listen';
   showActor(view);
   status(sleeping?'睡着了':micState==='waiting'?'等待说话':'等待对话');
 }
@@ -262,7 +265,15 @@ class SpeechPlayback {
 
 function showLine(text,motion){
   clearTimeout(actionTimer);actionTimer=0;
-  if(motion.action==='bed'){sleeping=true;modeLabel()}
+  if(motion.action==='bed'&&turn){
+    if(turn.bedStart===undefined){
+      turn.bedStart=performance.now();
+      sleeping=true;modeLabel();
+      showActor({...withPins(motion),restart:true});
+      caption(text||turn.pending?.text||'晚安。');
+    }
+    return;
+  }
   // Queued speech may carry a snapshot from before an environmental update.
   const view=withPins(motion);
   if(view.outfit!=='normal')showActor(view);
@@ -277,6 +288,7 @@ function prepare(){
   playback ||= new SpeechPlayback(sound,(text,duration,motion)=>{
     if(!turn)return;
     status('正在播报',true);
+    if(motion.action==='bed'){showLine(text,motion);return}
     const view=withPins(motion);
     if(view.outfit==='normal'){
       // A single utterance can arrive as many TTS packets. Enter once.
@@ -336,14 +348,22 @@ function cancel(){
 }
 function complete(ctx){
   if(turn!==ctx)return;
+  if(ctx.sleep&&!ctx.error){
+    // Wait for both the final audio chunk and the bow, whichever is later.
+    if(ctx.bedStart===undefined)showLine(ctx.pending.text,ctx.pending.motion);
+    const remaining=bedtimeMs-(performance.now()-ctx.bedStart);
+    if(remaining>1&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      status('道晚安',true);
+      clearTimeout(actionTimer);
+      actionTimer=setTimeout(()=>{actionTimer=0;complete(ctx)},Math.ceil(remaining));
+      return;
+    }
+  }
   turn=null;
   $('interrupt').disabled=true;
   if(ctx.error){playback?.stop();note(ctx.error);caption(ctx.error);standby()}
   else if(ctx.sleep){
-    sleeping=true;status('睡着了');
-    if(!ctx.hadAudio){
-      actionTimer=setTimeout(()=>{actionTimer=0;standby()},3100);
-    }else standby();
+    sleeping=true;standby();
   }else{
     if(ctx.done&&ctx.line&&!ctx.hadAudio)caption(ctx.line.textContent);
     if(isDaily&&ctx.line&&dressed().outfit==='normal'){
@@ -372,6 +392,16 @@ function process(ctx,m){
       ctx.line ||= add('assistant','');
       ctx.line.textContent+=m.text;log.scrollTop=log.scrollHeight;
       ctx.sleep ||= m.motion.action==='bed';ctx.pending=m;
+      if(m.motion.action==='bed'){
+        nightOutfit=ctx.outfit;
+        if(ctx.voice){
+          // The room fades in during TTS preparation. Start the wave only
+          // once, in sync with the first speech packet.
+          showActor({...withPins(m.motion),action:'think',face:'gentle'});
+          caption(m.text);status('准备播报',true);
+        }else showLine(m.text,m.motion);
+        break;
+      }
       if(m.motion.wardrobe||m.motion.backgroundChange){
         // Commit only acknowledged changes, independently of optional voice playback.
         if(m.motion.wardrobe){
@@ -407,10 +437,10 @@ function process(ctx,m){
   }
 }
 async function send(value){
-  const fromSleep=sleeping||Boolean(value.pcm&&recordedFromSleep);
+  const fromSleep=nightOutfit==='pajamas'&&(sleeping||Boolean(value.pcm&&recordedFromSleep));
   recordedFromSleep=false;
   stopMic();cancel();note('');wake();
-  const ctx=turn={id:crypto.randomUUID(),controller:new AbortController(),user:value.text||'',voice:voice.checked&&!!sound};
+  const ctx=turn={id:crypto.randomUUID(),outfit:dressed().outfit,controller:new AbortController(),user:value.text||'',voice:voice.checked&&!!sound};
   $('interrupt').disabled=false;
   if(ctx.user)add('user',ctx.user);
   status(ctx.user?'正在思考':'正在识别',true);caption(ctx.user?'让我想想…':'我听到了…');
@@ -491,6 +521,7 @@ for(const [i,[title,items]] of previews.entries()){
     btn.onclick=()=>{
       for(const b of document.querySelectorAll('#choices button'))b.setAttribute('aria-pressed',String(b===btn));
       const view=sample(item);
+      if(view.action==='bed')view.outfit=preview?.outfit||dressed().outfit;
       // Only scene buttons should replace the backdrop during a daily gesture.
       if(i!==0&&view.outfit==='normal'){
         const {background,sky,effect,windy}=preview||dressed();
@@ -507,7 +538,10 @@ add('assistant','嗨，混世魔王！我在呀。\n今天想和我聊点什么�
 try{
   actor=await hero;
   if(playback)actor.audio(()=>playback.level());
-  if(preview)showActor(preview);
+  if(new URLSearchParams(location.search).get('preview')==='goodnight'&&!turn&&!micState&&!preview){
+    tab(true);
+    document.querySelector('#choices [data-pose="bed"]').click();
+  }else if(preview)showActor(preview);
   else if(!turn&&!micState)standby();
   else if(pendingView)showActor(pendingView);
   pendingView=null;
