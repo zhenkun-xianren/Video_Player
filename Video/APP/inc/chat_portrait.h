@@ -11,6 +11,7 @@ enum { PORTRAIT_W=480, PORTRAIT_H=800, PITCH=800, SRC_W=320, SRC_H=480,
        SRC_X=240, PANEL_Y=708, HEADER_END=56, BACK_END=126, STATE_X=346 };
 typedef struct {
     uint8_t source[SRC_H*SRC_W];
+    const uint8_t *blend;
     uint16_t left[SRC_H], right[SRC_H];
 } Portrait;
 
@@ -50,6 +51,7 @@ static inline void Portrait_Band(const Portrait *p,uint8_t *dst,unsigned y,unsig
 
 static void Portrait_Init(Portrait *p,uint8_t *dst,const uint8_t *bg)
 {
+    p->blend=NULL;
     memset(p->left,0,sizeof(p->left));
     memset(p->right,0,sizeof(p->right));
     for (unsigned y=0;y<SRC_H;y++)
@@ -92,10 +94,34 @@ static bool Portrait_Frame(Portrait *p,uint8_t *dst,const uint8_t *bg,
             {
                 if (x<lo) lo=x;
                 if (end>hi) hi=end;
-                /* In QGP1 a row may include holes between hands, hair or
-                 * clothing. Entries 0..47 are not part of the character. */
-                for (unsigned i=0;i<n;i++)
-                    line[x+i]=src[i]>=48U ? src[i] : base[x+i];
+                /* Opaque colors pass through unchanged. Resolve holes and
+                 * soft edges against this scene, not the old purple matte. */
+                const uint8_t *blend=p->blend;
+                unsigned i=0;
+                while (i<n){
+                    /* Both buffers are internal RAM. Skip four opaque pixels
+                     * together when no lane of the word is below 48. */
+                    if (n-i>=4U){
+                        uint32_t word;
+                        memcpy(&word,src+i,4);
+                        if (!((word-0x30303030U)&~word&0x80808080U)){
+                            memcpy(line+x+i,&word,4);
+                            i+=4U;
+                            continue;
+                        }
+                    }
+                    unsigned stopAt=i+4U;
+                    if (stopAt>n) stopAt=n;
+                    do {
+                        unsigned v=src[i];
+                        if (v<48U){
+                            const uint8_t bgIndex=base[x+i];
+                            v=(blend && v) ? blend[(v<<8)+bgIndex] : bgIndex;
+                        }
+                        line[x+i]=(uint8_t)v;
+                        i++;
+                    } while (i<stopAt);
+                }
                 src+=n;
                 left-=n;
             }

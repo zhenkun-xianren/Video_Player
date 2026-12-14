@@ -2,6 +2,14 @@
 
 STM32H743 视频播放器工程，包含启动菜单、视频播放、LVGL 界面、语音转文字、麦克风测试和七宫对话。ESP32-S3 负责语音数据的局域网传输，电脑端运行语音服务。
 
+## V21 换背景后去除人物紫色阴影
+
+仅更新程序 5 的人物合成。保留 V20 背景和 411 帧原动作。启动时读取 `QIGONG/EDGE21.PAK`，在内存中恢复透明区域，按当前背景混合半透明边缘。原有 `INDEX.BIN`、`MOTION.PAK` 和 `BG20.PAK` 无需重做。边缘包缺失或 CRC 校验失败时沿用 V20 显示方式。
+
+- STM32 应用 CRC32 为 `30D886BD`，边缘包为 `7AE624D0`。安装时更新卡上 `BOOT/VOICE.VAP` 和 `QIGONG/EDGE21.PAK`。保留 `BOOT/VOICE20.VAP` 供回退。
+- 在 `Video/tools/chat5` 中使用 `csc /r:System.Drawing.dll /r:System.Web.Extensions.dll /main:PackEdges /out:PackEdges.exe PackMotion.cs PackEdges.cs` 编译，再运行 `PackEdges.exe <原始motion目录> <INDEX.BIN> <MOTION.PAK> <BG20.PAK> <输出EDGE21.PAK>`。
+- 在仓库根目录执行 `python Video/tools/chat5/test_scenes.py <QIGONG目录> <BG20.PAK> <EDGE21.PAK>` 检查合成、切换、特效擦除和界面边界。省略最后一个参数可检查旧包兼容性。
+
 ## V20 语音切换背景
 
 程序 5 保留竖屏人物、原有 411 帧动作、字幕、采音和播报流程。进入程序时显示白天背景。可以说「把背景换成星空」「换成下雪的背景」「上一个背景」「换个背景」「恢复原版背景」。指定的背景保持到下一次切换或退出程序 5。「恢复自动背景」后在对话时按泰安天气和北京时间重新选景。

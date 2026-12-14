@@ -11,9 +11,9 @@
 #define PACK_BYTES 24285696U
 #define INDEX_CRC 0xbce49540U
 #define PACK_CRC 0x5b2729c8U
-#define TEMP "0:/BOOT/V20NEW.TMP"
-#define OLD "0:/BOOT/VOICE19.VAP"
-#define CHAT_APP_RELEASE 20U
+#define TEMP "0:/BOOT/V21NEW.TMP"
+#define OLD "0:/BOOT/VOICE20.VAP"
+#define CHAT_APP_RELEASE 21U
 #define FINAL "0:/BOOT/VOICE.VAP"
 #define BUF_SIZE 8192U
 /* SDMMC1 内部 DMA 可直接访问 AXI SRAM。D2 仅用于 CPU 处理的动画及声音。 */
@@ -86,20 +86,20 @@ static bool CheckPackage(const char *path, const uint8_t *app, uint32_t length)
     return f_close(&target)==FR_OK && ok;
 }
 
-/* 只允许迁移经过完整校验的原版 V19。使用自检期间空闲的音频区暂存包体。 */
-static bool Original19(const char *path)
+/* 只允许迁移经过完整校验的原版 V20。使用自检期间空闲的音频区暂存包体。 */
+static bool Original20(const char *path)
 {
-    const uint32_t length=1277312U;
-    uint8_t *scratch=(uint8_t *)0xC1A00000U;
+    const uint32_t length=1284928U;
+    uint8_t *scratch=(uint8_t *)0xC1BA0000U;
     UINT got=0;
     if (f_open(&target,path,FA_READ)!=FR_OK) return false;
     bool ok=f_size(&target)==length+512U && f_read(&target,buffer,512,&got)==FR_OK && got==512U;
     uint32_t fields[8];
     memcpy(fields,buffer,sizeof(fields));
-    const uint32_t expected[]={0x31504156U,1U,BOOT_BOARD_ID,BOOT_VOICE_ID,19U,BOOT_APP_BASE,1277312U,0x3110D582U};
+    const uint32_t expected[]={0x31504156U,1U,BOOT_BOARD_ID,BOOT_VOICE_ID,20U,BOOT_APP_BASE,1284928U,0x74E465F2U};
     uint32_t sum;
     memcpy(&sum,buffer+96,4);
-    ok=ok && !memcmp(fields,expected,sizeof(fields)) && sum==0xF73C7366U && ChatMedia_Crc(buffer,96U)==sum;
+    ok=ok && !memcmp(fields,expected,sizeof(fields)) && sum==0x491F71DEU && ChatMedia_Crc(buffer,96U)==sum;
     for (uint32_t pos=0;ok && pos<length;pos+=BUF_SIZE)
     {
         uint32_t n=length-pos;
@@ -129,12 +129,12 @@ static unsigned Publish(void)
     FRESULT status=f_stat(FINAL,NULL);
     bool replace=status==FR_OK;
     if (replace && CheckPackage(FINAL,app,length))
-        return Original19(OLD) ? 0U : 39U;
+        return Original20(OLD) ? 0U : 39U;
     if (replace)
     {
-        if (!Original19(FINAL) || f_stat(OLD,NULL)!=FR_NO_FILE) return 32U;
+        if (!Original20(FINAL) || f_stat(OLD,NULL)!=FR_NO_FILE) return 32U;
     }
-    else if (status!=FR_NO_FILE || !Original19(OLD)) return 33U;
+    else if (status!=FR_NO_FILE || !Original20(OLD)) return 33U;
     status=f_stat(TEMP,NULL);
     if (status==FR_NO_FILE)
     {
@@ -152,7 +152,7 @@ static unsigned Publish(void)
     }
     if (!CheckPackage(TEMP,app,length)) return 36U;
     if (replace && f_rename(FINAL,OLD)!=FR_OK) return 37U;
-    if (!Original19(OLD) || f_rename(TEMP,FINAL)!=FR_OK)
+    if (!Original20(OLD) || f_rename(TEMP,FINAL)!=FR_OK)
     {
         if (replace && f_stat(FINAL,NULL)==FR_NO_FILE) (void)f_rename(OLD,FINAL);
         return 38U;
@@ -166,7 +166,12 @@ static unsigned Publish(void)
 }
 
 #define SCENE_FILE "0:/QIGONG/BG20.PAK"
-#define SCENE_TEMP "0:/QIGONG/BG20.TMP"
+#define EDGE_FILE "0:/QIGONG/EDGE21.PAK"
+#define EDGE_TEMP "0:/QIGONG/EDGE21.TMP"
+#define EDGE_CRC 0x7AE624D0U
+_Static_assert(0xC0000000U+INDEX_BYTES+PACK_BYTES<=0xC1730000U,"QGP1 pack");
+_Static_assert(0xC1730000U+EDGE_BYTES<=0xC1BA0000U,"edge staging");
+_Static_assert(0xC1BA0000U+1284928U<=0xC1D20000U,"V20 verification area");
 #define SCENE_CRC 0x604EE134U
 _Static_assert(0xC1D20000U+SCENE_BYTES<=0xC1E80000U,"background pack");
 _Static_assert(0xC1E80000U+800U*480U<=0xC2000000U,"background workspace");
@@ -181,41 +186,51 @@ static bool LoadScenes(PlayerFile *media, const char *path)
     return ChatMedia_HasScenes();
 }
 
-/* Only the SWD export request reaches this path. Never replace other card files.
- * The host supplies the packed atlas in SDRAM and sets the ready word last. */
-static unsigned PublishScenes(PlayerFile *media)
+volatile uint32_t g_edgeInstall[4];
+bool ChatMedia_HasEdges(void){return g_edgeInstall[2]==EDGE_CRC;}
+static bool LoadEdges(PlayerFile *media,const char *path)
 {
-    if (f_stat(SCENE_FILE,NULL)!=FR_NO_FILE) return 42U;
-    FRESULT existing=f_stat(SCENE_TEMP,NULL);
+    g_edgeInstall[2]=0;
+    if (!LoadFile(media,path,CHAT_EDGES,EDGE_BYTES,NULL)) return false;
+    g_edgeInstall[2]=ChatMedia_Crc(CHAT_EDGES,EDGE_BYTES);
+    return ChatMedia_HasEdges();
+}
+
+/* Only the SWD export request reaches this path. Never replace other card files.
+ * The host supplies the coverage data in SDRAM and sets the ready word last. */
+static unsigned PublishEdges(PlayerFile *media)
+{
+    if (f_stat(EDGE_FILE,NULL)!=FR_NO_FILE) return 42U;
+    FRESULT existing=f_stat(EDGE_TEMP,NULL);
     if (existing==FR_NO_FILE)
     {
-        g_sceneInstall[1]=0;
-        g_sceneInstall[0]=1;
+        g_edgeInstall[1]=0;
+        g_edgeInstall[0]=1;
         uint32_t start=BspBoot_TickMs();
-        while (g_sceneInstall[1]!=SCENE_CRC)
+        while (g_edgeInstall[1]!=EDGE_CRC)
         {
             if (BspBoot_TickMs()-start>240000U) return 43U;
             BspBoot_Idle();
         }
         __DMB();
-        if (ChatMedia_Crc(CHAT_SCENES,SCENE_BYTES)!=SCENE_CRC) return 44U;
-        g_sceneInstall[0]=2;
-        if (f_open(&target,SCENE_TEMP,FA_WRITE|FA_CREATE_NEW)!=FR_OK) return 45U;
+        if (ChatMedia_Crc(CHAT_EDGES,EDGE_BYTES)!=EDGE_CRC) return 44U;
+        g_edgeInstall[0]=2;
+        if (f_open(&target,EDGE_TEMP,FA_WRITE|FA_CREATE_NEW)!=FR_OK) return 45U;
         bool ok=true;
-        for (unsigned offset=0;offset<SCENE_BYTES&&ok;offset+=BUF_SIZE)
+        for (unsigned offset=0;offset<EDGE_BYTES&&ok;offset+=BUF_SIZE)
         {
             UINT wrote=0;
-            unsigned n=SCENE_BYTES-offset;
+            unsigned n=EDGE_BYTES-offset;
             if (n>BUF_SIZE) n=BUF_SIZE;
-            memcpy(buffer,CHAT_SCENES+offset,n);
+            memcpy(buffer,CHAT_EDGES+offset,n);
             ok=f_write(&target,buffer,n,&wrote)==FR_OK && wrote==n;
         }
         if (f_close(&target)!=FR_OK || !ok) return 46U;
     }
     else if (existing!=FR_OK) return 47U;
-    if (!LoadScenes(media,SCENE_TEMP)) return 48U;
-    if (f_rename(SCENE_TEMP,SCENE_FILE)!=FR_OK || !LoadScenes(media,SCENE_FILE)) return 49U;
-    g_sceneInstall[0]=3;
+    if (!LoadEdges(media,EDGE_TEMP)) return 48U;
+    if (f_rename(EDGE_TEMP,EDGE_FILE)!=FR_OK || !LoadEdges(media,EDGE_FILE)) return 49U;
+    g_edgeInstall[0]=3;
     return 0;
 }
 
@@ -243,13 +258,15 @@ uint32_t ChatMedia_Load(bool publish, void (*poll)(unsigned))
     unsigned rc=0;
     /* Missing optional backgrounds must not disable the original conversation. */
     bool scenes=LoadScenes(media,SCENE_FILE);
+    bool edges=scenes && LoadEdges(media,EDGE_FILE);
     if (publish)
     {
         g_media[0]=5;
         PortPlayerFile_Provision(true);
-        if (!scenes) rc=PublishScenes(media);
+        if (!scenes) rc=42U;
+        else if (!edges) rc=PublishEdges(media);
         if (!rc) rc=Publish();
-        g_sceneInstall[3]=rc;
+        g_edgeInstall[3]=rc;
         PortPlayerFile_Provision(false);
     }
     f_mount(NULL,"0:",0U);

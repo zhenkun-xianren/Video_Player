@@ -45,7 +45,7 @@ public static class PackMotion {
         }
         return table;
     }
-    static uint Crc(byte[] b){
+    internal static uint Crc(byte[] b){
         uint a=0xffffffffU;
         for(int i=0;i<b.Length;i++)a=Tc[(a^b[i])&255]^(a>>8);
         return ~a;
@@ -86,7 +86,7 @@ public static class PackMotion {
             BgIndex[y*Screen+x]=(byte)idx;Bg[y*Screen+x]=Colors[idx];
         }
     }
-    static List<Item> ReadClips(string art){
+    internal static List<Item> ReadClips(string art){
         string raw=File.ReadAllText(Path.Combine(art,"clips.js"),Encoding.UTF8).Trim();
         Require(raw.StartsWith("window.motionClips =") && raw.EndsWith(";"),"Unexpected motion index");
         Meta m=new JavaScriptSerializer().Deserialize<Meta>(raw.Substring(raw.IndexOf('{')).TrimEnd(';'));
@@ -117,7 +117,7 @@ public static class PackMotion {
         return list;
     }
     // GDI+ supplies straight-alpha BGRA in little endian order.
-    static int[] AtlasPixels(Item item){
+    internal static int[] AtlasPixels(Item item){
         using(var b=new Bitmap(item.path)){
             int n=item.spec.delays.Length,cols=item.spec.columns;
             Require(b.Width==cols*W && b.Height==((n+cols-1)/cols)*H,"Atlas geometry "+item.key);
@@ -258,4 +258,3 @@ public static class PackMotion {
             PixelCount,Math.Sqrt(Error/(3.0*PixelCount)),MaxError);
     }
 }
-

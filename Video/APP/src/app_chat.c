@@ -1,5 +1,6 @@
 #include "app_chat.h"
 #include "chat_scene.h"
+#include "chat_edges.h"
 #include "bsp_boot.h"
 #include "bsp_sdram.h"
 #include "bsp_lcd.h"
@@ -15,6 +16,8 @@ LV_FONT_DECLARE(voice_font_20);
 #define FAST __attribute__((section(".bss.chat"),aligned(32)))
 static Portrait portrait FAST;
 static ChatScene scene;
+static uint8_t edgeTable[EDGE_TABLE] __attribute__((aligned(32)));
+_Static_assert(0xC1730000U+EDGE_INDEX<=0xC1800000U,"persistent edge tables");
 static unsigned visibleFrame;
 volatile uint32_t g_sceneStatus[4];
 /* SDRAM 的 16 位总线不适合逐行的非对齐字读取。先把整个 32 字节对齐帧
@@ -173,6 +176,16 @@ static void Progress(unsigned pct)
     if (app.back) BspBoot_ReturnToMenu();
 }
 
+static void PaintScene(void)
+{
+    Scene_Paint(&scene,&portrait,app.screen);
+    if (ChatMedia_HasEdges()){
+        unsigned tile=scene.image ? (unsigned)(scene.image-CHAT_SCENES)/SCENE_STRIDE+1U : 0U;
+        memcpy(edgeTable,CHAT_EDGES+tile*EDGE_TABLE,EDGE_TABLE);
+        portrait.blend=edgeTable;
+    }
+}
+
 static bool Draw(unsigned frame)
 {
     if (frame>=411) return false;
@@ -203,7 +216,7 @@ static bool ChangeScene(unsigned state)
     Scene_Prepare(&scene,state);
     TintInit();
     if (BspLcd_SetPalette(scene.palette,256)!=BSP_LCD_OK) return false;
-    Scene_Paint(&scene,&portrait,app.screen);
+    PaintScene();
     if (!Draw(visibleFrame)) return false;
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(lv_display_get_default());
@@ -645,13 +658,17 @@ void AppChat_Run(uint8_t *pixels,bool *enabled,uint32_t mode)
     g_chat.phase=app.phase=LOAD;
     lv_refr_now(NULL);
     uint32_t err=BspSdram_Init()==BSP_SDRAM_OK ? ChatMedia_Load(mode==BOOT_CHAT_EXPORT,Progress) : 10U;
+    if (!err) {
+        MotionRam();
+        if (ChatMedia_HasEdges() && !Edge_Prepare(CHAT_PACK,24285696U,ENTRY(0),
+                CHAT_EDGES,EDGE_BYTES,packedFrame,sizeof(packedFrame))) err=22U;
+    }
     g_chat.assetsMs=NOW-start;
     if (!err)
     {
-        MotionRam();
         Scene_Prepare(&scene,ChatMedia_HasScenes() ? BG_DAY : 0U);
         g_sceneStatus[0]=scene.state;
-        Scene_Paint(&scene,&portrait,pixels);
+        PaintScene();
         TintInit();
         if (BspLcd_SetPalette(scene.palette,256)!=BSP_LCD_OK) err=18;
         else

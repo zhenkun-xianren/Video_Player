@@ -1,4 +1,4 @@
-"""V20 background, overlay and character checks. Usage: test_scenes.py QIGONG BG20.PAK."""
+"""Background, overlay and character checks. Usage: test_scenes.py QIGONG BG20.PAK [EDGE21.PAK]."""
 from pathlib import Path
 import ctypes as ct
 import subprocess
@@ -15,6 +15,11 @@ frames = (q/"MOTION.PAK").read_bytes()
 atlas = Path(sys.argv[2]).read_bytes()
 assert len(atlas)==1376256 and zlib.crc32(atlas)==0x604ee134
 assert zlib.crc32(frames)==0x5b2729c8 and len(index)==8704
+edges = Path(sys.argv[3]).read_bytes() if len(sys.argv)>3 else None
+if edges:
+    assert len(edges)==3749888 and zlib.crc32(edges)==0x7ae624d0
+    lut=np.frombuffer(edges,np.uint8,count=9*48*256).reshape(9,48,256)
+    assert np.all(lut[:,0,:]==np.arange(256))
 c = r'''
 #include "port_chat_media.h"
 #include <stdint.h>
@@ -28,6 +33,12 @@ static uint8_t *idx,*pack,*tiles,work[800*480];
 #define CHAT_SCENES tiles
 #define SCENE_WORK work
 #include "chat_scene.h"
+#include "chat_edges.h"
+static uint8_t *edges, scratch[62464];
+int prepare(uint8_t *e,unsigned size){
+    edges=e;
+    return Edge_Prepare(pack,24285696,idx+1664,e,size,scratch,sizeof(scratch));
+}
 static ChatScene s;
 static Portrait p;
 void config(uint8_t *i,uint8_t *f,uint8_t *t){idx=i;pack=f;tiles=t;}
@@ -35,6 +46,10 @@ int set(unsigned id,uint8_t *lcd,uint32_t *palette){
     if (!Scene_Valid(id))return 0;
     Scene_Prepare(&s,id);
     Scene_Paint(&s,&p,lcd);
+    if (edges){
+        unsigned tile=s.image ? (unsigned)(s.image-tiles)/SCENE_STRIDE+1U : 0U;
+        p.blend=edges+tile*EDGE_TABLE;
+    }
     memcpy(palette,s.palette,1024);
     return 1;
 }
@@ -65,7 +80,13 @@ with tempfile.TemporaryDirectory() as directory:
     mod.paint.argtypes=[P,U,U]
     mod.animate.argtypes=[P,U]
     mod.restore.argtypes=[P]
-    mod.config(index,frames,atlas)
+    writable=ct.create_string_buffer(frames)
+    mod.config(index,writable,atlas)
+    if edges:
+        mod.prepare.argtypes=[P,U]
+        assert not mod.prepare(edges,110592)
+        assert mod.prepare(edges,len(edges))
+        frames=writable.raw[:-1]
     dst=physical.ctypes.data
     count=0
     for sid in [1,2,3,4,5,6,7,8,9,10,0]:
@@ -89,7 +110,11 @@ with tempfile.TemporaryDirectory() as directory:
                 fig[row,left:left+size]=np.frombuffer(frames,np.uint8,count=size,offset=ptr)
                 ptr+=size
             f=fig[np.ix_(np.minimum(y,479),x)]
-            reference=np.where(f>=48,f,base)
+            if edges:
+                table=lut[{9:5,10:2}.get(sid,sid)]
+                reference=np.where(f>=48,f,table[f%48,base])
+            else:
+                reference=np.where(f>=48,f,base)
             reference[ui]=5
             assert np.array_equal(screen,reference),(sid,j)
             mod.animate(dst,100*j+200)
@@ -99,7 +124,7 @@ with tempfile.TemporaryDirectory() as directory:
             count+=1
     assert not mod.set(11,dst,palette.ctypes.data)
     assert not mod.set(32,dst,palette.ctypes.data)
-    print(count,'composites match, including all 411 poses, 10 scenes and original, effects restored, UI untouched')
+    print('EDGE21' if edges else 'Legacy',count,'composites match, including all 411 poses, 10 scenes and original, effects restored, UI untouched')
     handle=mod._handle
     del mod
     if sys.platform=='win32':
