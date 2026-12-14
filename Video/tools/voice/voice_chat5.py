@@ -162,17 +162,22 @@ def recognize(server, pcm, sid, save):
     return text, raw, clean, bool(enhanced.speech_intervals)
 
 
-def work(server, key, sid, pcm, test, save, events, stop):
+def work(server, key, sid, pcm, test, save, events, stop, scene=None):
     acquired = False
     try:
         if test:
-            text, speech = "你好，七宫！请用一句话打个招呼。", True
+            text = "把背景切换成雪景" if scene is not None else "你好，七宫！请用一句话打个招呼。"
+            speech = True
         else:
             text, raw, clean, speech = recognize(server, pcm, sid, save)
             if not speech and not text:
                 events.put((18, b"", 0))
                 return
-        events.put((21, text[:130].encode(), 0))
+        from voice_chat5_scene import route
+        bg_code, scene_lines = route(text, scene)
+        if stop.is_set():
+            return
+        events.put((21, text[:130].encode(), bg_code))
         for _ in range(800):
             if stop.is_set():
                 return
@@ -185,7 +190,9 @@ def work(server, key, sid, pcm, test, save, events, stop):
         history, previous = ([], ()) if test else _history.get(key, ([], ()))
         messages = history[-4:] + [{"role": "user", "content": text}]
         lines = []
-        if text:
+        if scene_lines:
+            phrases = scene_lines
+        elif text:
             # Only direct time/weather questions bypass the language model.
             # Both subtitle and speech are formatted from one local snapshot.
             from voice_chat5_weather import answer
@@ -254,8 +261,10 @@ def warmup(root):
 def serve(handler, sid, seq, payload, parser, frame, save):
     if seq or len(payload) != 12:
         raise ValueError("对话请求头错误")
-    magic, dialog, test = struct.unpack("<4sII", payload)
-    if magic != b"CG51" or not dialog or test not in (0, 1):
+    from voice_chat5_scene import decode_flags
+    magic, dialog, flags = struct.unpack("<4sII", payload)
+    test, scene = decode_flags(flags)
+    if magic != b"CG51" or not dialog:
         raise ValueError("对话类型错误")
     sock = handler.request
     sock.settimeout(10)
@@ -291,7 +300,7 @@ def serve(handler, sid, seq, payload, parser, frame, save):
         raise ValueError("对话录音时长错误")
     events, stop = queue.Queue(), threading.Event()
     key = handler.client_address[0], dialog
-    threading.Thread(target=work, args=(handler.server, key, sid, bytes(data), test, save, events, stop), daemon=True).start()
+    threading.Thread(target=work, args=(handler.server, key, sid, bytes(data), test, save, events, stop, scene), daemon=True).start()
     last = started = time.monotonic()
     try:
         while time.monotonic() - started < 150:
@@ -312,4 +321,3 @@ def serve(handler, sid, seq, payload, parser, frame, save):
         handler.emit(19, code=5)
     finally:
         stop.set()
-

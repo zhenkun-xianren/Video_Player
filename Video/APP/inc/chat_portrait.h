@@ -92,7 +92,10 @@ static bool Portrait_Frame(Portrait *p,uint8_t *dst,const uint8_t *bg,
             {
                 if (x<lo) lo=x;
                 if (end>hi) hi=end;
-                memcpy(line+x,src,n);
+                /* In QGP1 a row may include holes between hands, hair or
+                 * clothing. Entries 0..47 are not part of the character. */
+                for (unsigned i=0;i<n;i++)
+                    line[x+i]=src[i]>=48U ? src[i] : base[x+i];
                 src+=n;
                 left-=n;
             }

@@ -1,5 +1,5 @@
 #include "app_chat.h"
-#include "chat_portrait.h"
+#include "chat_scene.h"
 #include "bsp_boot.h"
 #include "bsp_sdram.h"
 #include "bsp_lcd.h"
@@ -14,6 +14,9 @@
 LV_FONT_DECLARE(voice_font_20);
 #define FAST __attribute__((section(".bss.chat"),aligned(32)))
 static Portrait portrait FAST;
+static ChatScene scene;
+static unsigned visibleFrame;
+volatile uint32_t g_sceneStatus[4];
 /* SDRAM 的 16 位总线不适合逐行的非对齐字读取。先把整个 32 字节对齐帧
  * 连续拷入片内 SRAM，再拆变长行。411 帧最大长度为 62162 字节。 */
 static uint8_t packedFrame[62464U] FAST;
@@ -112,7 +115,7 @@ static void Tap(lv_event_t *event)
 /* 单层扫描，避免 HSI 下从外部 SDRAM 同时读取第二层导致 FIFO 欠载。 */
 static void TintInit(void)
 {
-    const uint32_t *pal=(const uint32_t *)(CHAT_INDEX+64U);
+    const uint32_t *pal=scene.palette;
     for (unsigned i=0;i<256;i++)
     {
         int r=(((pal[i]>>16)&255)+34*3)/4;
@@ -152,7 +155,7 @@ void AppChat_Flush(const lv_area_t *area,const uint8_t *buf)
                     continue;
                 if (v) value=v>9 ? (y<736 ? 4 : 1) : v>3 ? 6 : 5;
                 else if (y==PANEL_Y || y==794) value=6;
-                else value=app.display ? tint[Portrait_Background(CHAT_PACK,x,y)] : 0;
+                else value=app.display ? tint[Scene_Pixel(&scene,x,y)] : 0;
             }
             if (!app.display) value=v>6 ? 255 : 44;
             app.screen[Portrait_Offset(x,y)]=value;
@@ -178,12 +181,36 @@ static bool Draw(unsigned frame)
     if ((pos&31U) || pos>24285696U || bytes>sizeof(packedFrame) || bytes>24285696U-pos) return false;
     uint32_t start=NOW;
     memcpy(packedFrame,CHAT_PACK+pos,bytes);
-    if (!Portrait_Frame(&portrait,app.screen,CHAT_PACK,packedFrame,bytes)) return false;
+    Scene_ClearFx(&scene,app.screen);
+    if (!Portrait_Frame(&portrait,app.screen,scene.plane,packedFrame,bytes)) return false;
+    visibleFrame=frame;
     uint32_t elapsed=NOW-start;
     if (elapsed>g_portrait.worst) g_portrait.worst=elapsed;
     if (elapsed>U16(entry+12)) g_portrait.late++;
     g_portrait.total+=elapsed;
     g_chat.frames++;
+    return true;
+}
+
+/* Run once on a scene command, before the first incoming audio packet.
+ * Leave the current motion, next-frame deadline and conversation untouched. */
+static bool ChangeScene(unsigned state)
+{
+    if (!Scene_Valid(state) || !ChatMedia_HasScenes()) return false;
+    if (state==scene.state) return true;
+    uint32_t start=NOW;
+    Scene_ClearFx(&scene,app.screen);
+    Scene_Prepare(&scene,state);
+    TintInit();
+    if (BspLcd_SetPalette(scene.palette,256)!=BSP_LCD_OK) return false;
+    Scene_Paint(&scene,&portrait,app.screen);
+    if (!Draw(visibleFrame)) return false;
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(lv_display_get_default());
+    g_sceneStatus[0]=state;
+    g_sceneStatus[1]++;
+    g_sceneStatus[2]=NOW-start;
+    if (g_sceneStatus[2]>g_sceneStatus[3]) g_sceneStatus[3]=g_sceneStatus[2];
     return true;
 }
 
@@ -198,6 +225,12 @@ static bool InspectPortrait(void)
     uint32_t next=NOW;
     for (unsigned i=0;i<411;i++)
     {
+        if (ChatMedia_HasScenes() && i%40U==0U && i<400U) {
+            static const uint8_t check[]={BG_DAWN,BG_DAY,BG_NIGHT,BG_DUSK,BG_WINTER,
+                BG_RAIN,BG_ROOM,BG_HEAT,BG_SNOW,BG_WIND};
+            if (!ChangeScene(check[i/40U])) return false;
+            next=NOW;
+        }
         bool sample=step<3U && i==switchAt[step];
         if (sample) Caption("七宫",step==1U ? "好呀！" : longText);
         if (!Draw(i)) return false;
@@ -392,6 +425,7 @@ static bool Receive(Turn *t,VoiceMessage *m)
     if (m->kind==VOICE_CHAT_WAIT) return true;
     if (m->kind==VOICE_CHAT_TEXT && !t->received && m->size<sizeof(app.transcript))
     {
+        if ((m->code & BG_REPLY) && !ChangeScene(m->code & 0x7fU)) return false;
         memcpy(app.transcript,m->payload,m->size);
         app.transcript[m->size]=0;
         Caption("你",m->size ? app.transcript : "刚才没有听清");
@@ -450,7 +484,9 @@ static void Exchange(void)
     m->kind=VOICE_IDLE;
     if (t->out==0)
     {
-        uint32_t begin[]={VOICE_CHAT_SIGNATURE,app.dialog,app.test ? 1U : 0U};
+        uint32_t flags=app.test ? 1U : 0U;
+        if (ChatMedia_HasScenes()) flags=BG_HEADER | (flags<<8) | scene.state;
+        uint32_t begin[]={VOICE_CHAT_SIGNATURE,app.dialog,flags};
         m->kind=VOICE_BEGIN; m->code=VOICE_CHAT_MODE;
         m->size=sizeof(begin); memcpy(m->payload,begin,sizeof(begin));
     }
@@ -613,9 +649,11 @@ void AppChat_Run(uint8_t *pixels,bool *enabled,uint32_t mode)
     if (!err)
     {
         MotionRam();
-        Portrait_Init(&portrait,pixels,CHAT_PACK);
+        Scene_Prepare(&scene,ChatMedia_HasScenes() ? BG_DAY : 0U);
+        g_sceneStatus[0]=scene.state;
+        Scene_Paint(&scene,&portrait,pixels);
         TintInit();
-        if (BspLcd_SetPalette((uint32_t *)(CHAT_INDEX+64),256)!=BSP_LCD_OK) err=18;
+        if (BspLcd_SetPalette(scene.palette,256)!=BSP_LCD_OK) err=18;
         else
         {
             app.display=true;
@@ -666,7 +704,7 @@ void AppChat_Run(uint8_t *pixels,bool *enabled,uint32_t mode)
         }
         else if (app.phase==REST && (int32_t)(NOW-app.wake)>=0) Listen();
         if (!Animate()) {app.clip=0;app.display=false;Error(21,"动画数据损坏",true);}
+        if (app.display && !app.test) Scene_Effects(&scene,app.screen,NOW);
         BspBoot_Idle();
     }
 }
-
