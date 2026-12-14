@@ -50,8 +50,10 @@ int main(void){
     /* Only the command sequence is new. Motion() and Animate() above
        are compiled verbatim from the installed board version. */
     if(id==101){night=1;Motion(1);}
+    else if(id==102){night=4;app.action=app.clip=6;app.frame=12;app.next=NOW;}
     else if(id){night=0;Motion(id);}
     if(night==2 && NOW>=change_at){night=3;Motion(6);}
+    if(night==4 && !app.clip && NOW>=app.next){night=0; Motion(2);}
     if(!Animate())return 2;
     if(night==1 && shown==last){
       change_at=NOW+U16(ENTRY(last-1)+12);
@@ -83,6 +85,7 @@ for(const row of rows){
 let draws=0,actual;
 const ctx={
   drawImage(img,x,y,w,h,...placement){
+    assert(!basename(img.file).includes('transition-night-'));
     assert.deepEqual([w,h,...placement],[320,480,48,48,384,576]);
     const row=files.get(basename(img.file));
     const cell=x/w+row.columns*y/h;
@@ -131,20 +134,19 @@ for(const step of [1000/60,1000/30,1000/120,52]){
   assert.deepEqual(sequence,expectedNight);
   assert.equal(player.inspect().night,'sleep');
   player.change('sleep');
-  // Wake is a desktop cue. Validate every source frame up to the first
-  // requested board command separately from the C playback oracle.
+  // Continue the same forward bow clip, then issue the listening command
+  // when its final pose has expired. Compare its timing with V22 as well.
   player.change('listen');
   const rise=[];
   for(let i=0;i<Math.ceil(4000/step);i++){
+    input.push([Math.floor(now),i?0:102,0].join(' '));
     draws=0;player.draw(ctx,now);now+=step;
     assert.equal(draws,1);
+    samples.push(actual);
     if(!player.inspect().waking)break;
     if(rise.at(-1)!==actual)rise.push(actual);
   }
-  assert.deepEqual(rise,[
-    ...Array.from({length:17},(_,i)=>rows[5].start+12+i),
-    ...Array.from({length:16},(_,i)=>rows[14].start+16-i)
-  ]);
+  assert.deepEqual(rise,Array.from({length:18},(_,i)=>rows[5].start+12+i));
   assert.equal(actual,rows[11].start);
   run(2,900);
   player.change('bed');

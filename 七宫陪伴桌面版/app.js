@@ -1,4 +1,4 @@
-import {stage, sample, previews, asleep} from './stage.js?v=board-v22-night-4';
+import {stage, sample, previews, asleep} from './stage.js?v=night-native-5';
 import {Microphone} from './mic.js';
 
 const $=id=>document.getElementById(id);
@@ -401,7 +401,7 @@ function process(ctx,m){
         if(ctx.voice){
           // The room fades in during TTS preparation. Start the wave only
           // once, in sync with the first speech packet.
-          showActor({...withPins(m.motion),action:'think',face:'gentle'});
+          showActor({...withPins(m.motion),action:ctx.waitInPlace?'idle':'think',face:'gentle'});
           caption(m.text);status('准备播报',true);
         }else showLine(m.text,m.motion);
         break;
@@ -447,8 +447,14 @@ async function send(value){
   const ctx=turn={id:crypto.randomUUID(),outfit:dressed().outfit,controller:new AbortController(),user:value.text||'',voice:voice.checked&&!!sound};
   $('interrupt').disabled=false;
   if(ctx.user)add('user',ctx.user);
-  status(ctx.user?'正在思考':'正在识别',true);caption(ctx.user?'让我想想…':'我听到了…');
-  showActor(dressed('think'));
+  // A direct goodnight command needs no brief thought gesture between
+  // the resting pose and the wave. The server still decides the reply.
+  ctx.waitInPlace=ctx.outfit==='normal'&&/^(?:七宫[，,、\s]*)?(?:晚安|我要睡觉了|我先睡啦)[呀啦哦啊~～！!。\s]*$/.test(ctx.user);
+  status(ctx.user?'正在思考':'正在识别',true);
+  if(!ctx.waitInPlace){
+    caption(ctx.user?'让我想想…':'我听到了…');
+    showActor(dressed('think'));
+  }
   try{
     const res=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json'},
       signal:ctx.controller.signal,body:JSON.stringify({...value,id:ctx.id,voice:ctx.voice,history,outfit:real.outfit,manualOutfit,manualBackground:manualBackground?.id??null,fromSleep})});

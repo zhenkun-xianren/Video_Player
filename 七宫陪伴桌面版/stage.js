@@ -1,6 +1,6 @@
 import {createJoints} from './joints.js?v=arm-motion-3';
 import {createPortrait,paintOutfit,outfitTransform} from './portrait.js';
-import {createSpriteAvatar} from './sprite-avatar.js?v=board-v22-night-4';
+import {createSpriteAvatar} from './sprite-avatar.js?v=night-native-5';
 
 const panels = ['dawn','day','dusk','night','winter','rain','heat','bedroom'];
 const sleep = {sky:'night',background:'bedroom',outfit:'pajamas',effect:'clear',action:'bed'};
@@ -115,7 +115,7 @@ export async function stage(canvas){
   // Keep wall-clock cues in step with speech even when the GPU misses a frame.
   document.addEventListener('visibilitychange',()=>{slot=0;last=0});
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let seenWeather='',atmosphereFrom=null,skySettled=false;
+  let seenWeather='',atmosphereFrom=null,skySettled=false,skyDuration=510;
   let resolution=1.5;
   function resizeActors(scale){
     copy(incoming,currentFrame.canvas);
@@ -304,7 +304,8 @@ export async function stage(canvas){
   }
   let lamp=0;
   function nightLight(dt,down){
-    lamp+=(Number(down)-lamp)*(reduced.matches?1:1-Math.exp(-dt/(down?650:215)));
+    const fade=down?650:dailyPlayer.waking()?480:215;
+    lamp+=(Number(down)-lamp)*(reduced.matches?1:1-Math.exp(-dt/fade));
     if(lamp<.003)return;
     c.save();c.globalAlpha=lamp;
     // Keep the face clear while the corners of the room fall into shade.
@@ -380,10 +381,13 @@ export async function stage(canvas){
     if(weather!==seenWeather){
       if(seenWeather&&!reduced.matches){
         copy(oldSky,sky.canvas);skySince=clock;
+        // The room brightens along with the head lift. Other background
+        // commands keep their usual transition.
+        skyDuration=daily&&dailyPlayer.waking()?1200:510;
       }
       seenWeather=weather;skySettled=false;
     }
-    const blend=smooth((clock-skySince)/510);
+    const blend=smooth((clock-skySince)/skyDuration);
     if(!skySettled){
       sky.setTransform(1.5,0,0,1.5,0,0);bg(sky,state);
       if(blend<1){sky.globalAlpha=1-blend;sky.drawImage(oldSky.canvas,0,0,480,720);sky.globalAlpha=1}
