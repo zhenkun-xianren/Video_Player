@@ -1,0 +1,39 @@
+LR_IROM1 0x08000000 0x00200000 {
+  ER_IROM1 0x08000000 0x00200000 {
+    *.o (RESET, +First)
+    *(InRoot$$Sections)
+    .ANY (+RO +XO)
+  }
+  ER_ITCM 0x00000000 0x00010000 {
+    lv_draw_sw_blend_to_rgb565.o (+RO)
+    lv_draw_sw_blend.o (+RO)
+    lv_draw_sw_transform.o (+RO)
+    lv_draw_sw_mask.o (+RO)
+    lv_draw_sw_letter.o (+RO)
+    lv_draw_label.o (+RO)
+    lv_font_fmt_txt.o (+RO)
+    lv_font.o (+RO)
+    lv_text.o (+RO)
+    lv_string_builtin.o (+RO)
+  }
+  RW_DTCM 0x20000000 0x00020000 {
+    app_lvgl.o (.bss.lvgl_monitor)
+    port_touch.o (.bss.touch_report)
+    lv_demo_benchmark.o (.bss..L_MergedGlobals)
+    lv_draw_label.o (.bss.long_label_cache)
+    lv_font_benchmark_montserrat_20_aligned.o (+RO)
+    lv_font_benchmark_montserrat_14_aligned.o (+RO)
+    startup_stm32h743xx.o (STACK, HEAP)
+  }
+  RW_D2 0x30000000 UNINIT 0x00040000 {
+    port_lvgl.o (.bss.lvgl_d2_strip)
+    app_sd_playback.o (.bss.sd_playback_frames)
+  }
+  RW_JPEG 0x2400F800 UNINIT 0x00070800 {
+    bsp_jpeg.o (.bss.jpeg_pixels)
+  }
+  RW_AXI 0x24000000 0x00080000 {
+    .ANY (+RW +ZI)
+  }
+}
+

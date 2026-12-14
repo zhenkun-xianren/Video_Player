@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>七宫 · 本地对话</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><span aria-hidden="true">✦</span><h1>七宫</h1></div>
+      <div class="status"><i aria-hidden="true"></i><output id="status">正在载入</output><output id="fps"></output></div>
+    </header>
+
+    <section class="stage-side" aria-label="七宫预览">
+      <div class="stage">
+        <canvas id="avatar" width="800" height="480" aria-label="七宫的实时动作"></canvas>
+        <div class="subtitles" id="caption"></div>
+      </div>
+      <div class="stage-controls">
+        <div class="segmented" aria-label="镜头">
+          <button type="button" data-camera="auto" aria-pressed="true">自动</button>
+          <button type="button" data-camera="full" aria-pressed="false">全身</button>
+          <button type="button" data-camera="half" aria-pressed="false">半身</button>
+        </div>
+        <button type="button" id="demo" class="minor">连续演示</button>
+      </div>
+    </section>
+
+    <section class="console" aria-label="七宫控制">
+      <div class="tabs" role="tablist" aria-label="模式">
+        <button type="button" id="chat-tab" role="tab" aria-selected="true" aria-controls="chat-panel">对话</button>
+        <button type="button" id="action-tab" role="tab" aria-selected="false" aria-controls="action-panel" tabindex="-1">动作 <small id="action-count"></small></button>
+      </div>
+
+      <section id="chat-panel" role="tabpanel" aria-labelledby="chat-tab" class="pane transcript">
+        <div class="chat-log" id="chat-log" role="log" aria-live="polite"></div>
+        <form id="chat-form">
+          <label class="visually-hidden" for="chat-input">给七宫发消息</label>
+          <div class="line-input">
+            <input id="chat-input" placeholder="想和七宫聊什么？" maxlength="400" autocomplete="off">
+            <button id="send" type="submit" class="primary">发送</button>
+          </div>
+          <div class="talk-tools">
+            <button type="button" id="mic" class="minor">开始录音</button>
+            <button type="button" id="interrupt" class="minor" disabled>打断</button>
+            <label class="audio-option"><input id="voice" type="checkbox" checked>日语播报</label>
+          </div>
+        </form>
+      </section>
+
+      <section id="action-panel" role="tabpanel" aria-labelledby="action-tab" class="pane" hidden>
+        <div id="actions"></div>
+      </section>
+      <div id="feedback" class="feedback" role="status"></div>
+    </section>
+  </main>
+</body>
+</html>

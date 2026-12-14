@@ -1,0 +1,20 @@
+menu "Video player voice bridge"
+
+config VOICE_WIFI_SSID
+    string "Wi-Fi SSID"
+    default ""
+
+config VOICE_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+
+config VOICE_HOST_IP
+    string "Recognition PC IPv4 address"
+    default ""
+
+config VOICE_HOST_PORT
+    int "Recognition service TCP port"
+    range 1 65535
+    default 8767
+
+endmenu

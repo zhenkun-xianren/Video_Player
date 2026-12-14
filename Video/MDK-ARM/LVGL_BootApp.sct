@@ -1,0 +1,53 @@
+LR_IROM1 0x08080000 0x0017FFE0 {
+  ER_IROM1 0x08080000 0x0017FFE0 {
+    *.o (RESET, +First)
+    *(InRoot$$Sections)
+    .ANY (+RO +XO)
+  }
+  ER_ITCM 0x00000000 0x00010000 {
+    lv_draw_sw_blend_to_rgb565.o (+RO)
+    lv_draw_sw_blend.o (+RO)
+    lv_draw_sw_transform.o (.text.lv_draw_sw_transform, .text.argb8888_row_checked)
+    lv_draw_sw_arc.o (+RO)
+    lv_draw.o (.text.lv_draw_add_task, .text.lv_draw_dispatch, .text.lv_draw_finalize_task_creation)
+    lv_draw_sw.o (.text.lv_draw_sw_get_blend_handler)
+    lv_area.o (.text.lv_area_intersect)
+    lv_math.o (.text.lv_trigo_sin, .rodata.sin0_90_table)
+    lv_draw_sw_fill.o (+RO)
+    lv_draw_sw_line.o (+RO)
+    lv_draw_sw_mask.o (+RO)
+    lv_draw_sw_letter.o (+RO)
+    lv_draw_label.o (+RO)
+    lv_font_fmt_txt.o (+RO)
+    lv_font.o (+RO)
+    lv_text.o (+RO)
+    lv_string_builtin.o (+RO)
+  }
+  RW_DTCM 0x20000000 0x00020000 {
+    app_lvgl.o (.bss.lvgl_monitor)
+    port_touch.o (.bss.touch_report)
+    lv_demo_benchmark.o (.bss..L_MergedGlobals)
+    lv_draw_label.o (.bss.long_label_cache)
+    lv_draw_sw_mask.o (.bss.lvgl_circle_work)
+    lv_font_benchmark_montserrat_20_aligned.o (+RO)
+    lv_font_benchmark_montserrat_14_aligned.o (+RO)
+    lv_draw_sw_letter.o (.bss.lvgl_glyph_cache)
+    *(.bss.radial_menu)
+    bsp_lcd.o (.bss.ltdc_status)
+    startup_stm32h743xx.o (STACK, HEAP)
+  }
+  RW_D2 0x30000000 UNINIT 0x00040000 {
+    port_lvgl.o (.bss.lvgl_d2_strip)
+  }
+  RW_D2_ARC 0x30040000 UNINIT 0x00008000 {
+    lv_draw_sw_arc.o (.bss.lvgl_arc_mask)
+  }
+  RW_D3_LINE 0x38000000 UNINIT 0x00010000 {
+    lv_draw_sw_line.o (.bss.lvgl_line_masks)
+    lv_draw_sw_fill.o (.bss.lvgl_round_fill_masks)
+  }
+  RW_AXI 0x24000000 0x00080000 {
+    .ANY (+RW +ZI)
+  }
+}
+

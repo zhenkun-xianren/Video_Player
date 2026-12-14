@@ -1,0 +1,20 @@
+LR_IROM1 0x08080000 0x0017FFE0 {
+  ER_IROM1 0x08080000 0x0017FFE0 {
+    *.o (RESET, +First)
+    *(InRoot$$Sections)
+    .ANY (+RO +XO)
+  }
+  RW_DTCM 0x20000000 0x00020000 {
+    startup_stm32h743xx.o (STACK, HEAP)
+  }
+  RW_MAILBOX 0x24000000 0x00000100 {
+    mic_test_board.o (.bss.mic_test_swd)
+  }
+  RW_AXI 0x24000100 0x0007FF00 {
+    .ANY (+RW +ZI)
+  }
+  RW_D2 0x30000000 0x00048000 {
+    bsp_mic_stream.o (.bss.voice_dma)
+    bsp_audio.o (.bss.voice_audio)
+  }
+}

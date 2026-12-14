@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>七宫 · 陪伴桌面版</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23b75573' d='M25 0Q25 25 50 25Q25 25 25 50Q25 25 0 25Q25 25 25 0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js?v=program5-v19-1"></script>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0">
+ <defs>
+  <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 0Q13 11 23.9 12Q13 13 12 24Q11 13 0 12Q11 11 12 0Z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-13.1 8L3 21l1.1-4.8A9 9 0 1 1 21 12Z"/><path d="M8 10h8M8 14h5"/></symbol>
+  <symbol id="i-gallery" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.6"/><path d="M4 18l4-4 3 3 5-6 5 5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21.2 2.8 3 10.6l7.2 3.2L13.4 21zM10.2 13.8l11-11"/></symbol>
+  <symbol id="i-location" viewBox="0 0 24 24"><path d="M19.5 10c0 5-7.5 12-7.5 12S4.5 15 4.5 10a7.5 7.5 0 0 1 15 0Z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 24 24"><path d="M4.8 8A8 8 0 1 1 4 14M4 3v6h6"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 9q3 3 0 6m3-9q6 6 0 12"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 11v3m4-8v12m5-15v18m5-14v10m4-7v4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+ </defs>
+</svg>
+<main class="shell">
+  <section class="stage" aria-label="七宫全身动画">
+    <canvas width="720" height="1080" id="canvas"></canvas>
+    <div class="stagebar"><div class="tag" id="tag"><i></i><span id="status" role="status">加载中</span></div>
+      <div class="camera"><button data-camera="full" aria-pressed="true">全身</button><button data-camera="half" aria-pressed="false">半身</button></div>
+    </div>
+    <div id="captionBox"><div class="speaker"><svg><use href="#i-star"/></svg>七宫<svg><use href="#i-star"/></svg></div><div id="caption">今天想和我聊点什么呢？</div></div>
+  </section>
+  <section class="desk">
+    <header>
+      <div class="brand"><svg class="mark" viewBox="0 0 48 48"><path fill="#c4617c" stroke="none" d="M22 4Q22 22 39 24Q22 25 22 44Q21 26 4 24Q21 22 22 4Z"/><ellipse cx="22" cy="24" rx="22" ry="8" transform="rotate(-38 22 24)" stroke="#ca9361" stroke-width="1.2"/><use href="#i-star" x="32" width="13" height="13" y="3" color="#b96a85"/></svg><h1>七宫</h1><span>陪伴桌面版</span></div>
+      <label class="switch"><svg><use href="#i-voice"/></svg>日语播报<input type="checkbox" id="voice" checked><b></b></label>
+    </header>
+    <section class="env" aria-label="实时环境">
+      <div class="forecast">
+        <div class="time"><div class="small">北京时间</div><div class="numbers"><time id="time">--:--</time><span id="second"></span></div><div id="date">正在获取日期</div></div>
+        <div class="weather">
+          <div class="small"><svg><use href="#i-location"/></svg>山东 · 泰安<span id="fresh"></span></div>
+          <div class="weather-line"><svg id="weather-icon" viewBox="0 0 52 42"></svg><strong id="temp">--</strong><span id="condition">正在查询</span></div>
+          <div id="details"></div>
+        </div>
+      </div>
+      <div class="source"><span id="solar"></span><a target="_blank" rel="noopener noreferrer" href="https://open-meteo.com/">Open-Meteo ↗</a></div>
+    </section>
+    <nav><button id="chat-tab" aria-pressed="true"><svg><use href="#i-chat"/></svg>对话</button><button id="scene-tab" aria-pressed="false"><svg><use href="#i-gallery"/></svg>场景预览</button><span id="mode">实时环境</span><button id="unpin" hidden title="恢复自动换装" aria-label="恢复自动换装"><svg><use href="#i-reload"/></svg></button></nav>
+    <div id="chat" class="pane">
+      <section id="log" role="log" aria-label="聊天记录"></section>
+      <div class="prompts"><button>现在几点了？</button><button>泰安天气怎么样？</button><button>请换装</button><button title="也可以说「把背景换成星空」「恢复自动背景」">换个背景</button><button>晚安</button></div>
+      <form id="chat-form"><input id="input" type="text" aria-label="消息" maxlength="400" placeholder="和七宫说点什么…" autocomplete="off"><button class="send" aria-label="发送" title="发送"><svg><use href="#i-send"/></svg></button></form>
+      <div class="tools"><button id="mic" class="primary"><svg><use href="#i-mic"/></svg><span>开始录音</span></button>
+      <button id="interrupt" disabled><svg><use href="#i-stop"/></svg>打断</button>
+      <label class="switch"><svg><use href="#i-wave"/></svg>连续对话<input type="checkbox" id="auto"><b></b></label></div>
+    </div>
+    <section id="scenes" class="pane" hidden>
+      <div id="choices"></div>
+      <button class="primary" id="reset"><svg><use href="#i-reload"/></svg>恢复真实环境</button>
+    </section>
+    <div id="feedback" role="status"></div>
+  </section>
+</main>
+</body></html>

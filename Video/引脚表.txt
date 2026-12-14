@@ -1,0 +1,100 @@
+Video 视频播放器板级引脚表 V1.1（2026-11-22）
+固件：Video.uvprojx，目标 Video。范围：LCD、SDRAM、共总线 NOR 片选及 SWD。
+U1：STM32H743IIT6，LQFP176。U5：W9825G6KH-6，TSOP-II 54。
+依据：2026-11-09 现场只读基线.epro2 的原理图和 PCB 原生网表
+（打板前原理图复核_2026-11-09_V1），以及 ST CubeMX 6.12 STM32H743IITx 封装和 AF 数据。
+
+FMC 功能      GPIO    U1脚  U5信号   U5脚   原理图网络
+FMC_A0         PF0     16    A0       23     SDRAM_A0
+FMC_A1         PF1     17    A1       24     SDRAM_A1
+FMC_A2         PF2     18    A2       25     SDRAM_A2
+FMC_A3         PF3     19    A3       26     SDRAM_A3
+FMC_A4         PF4     20    A4       29     SDRAM_A4
+FMC_A5         PF5     21    A5       30     SDRAM_A5
+FMC_A6         PF12    60    A6       31     SDRAM_A6
+FMC_A7         PF13    63    A7       32     SDRAM_A7
+FMC_A8         PF14    64    A8       33     SDRAM_A8
+FMC_A9         PF15    65    A9       34     SDRAM_A9
+FMC_A10        PG0     66    A10/AP   22     SDRAM_A10
+FMC_A11        PG1     67    A11      35     SDRAM_A11
+FMC_A12        PG2     106   A12      36     SDRAM_A12
+FMC_BA0        PG4     108   BS0      20     FLASH_A14
+FMC_BA1        PG5     109   BS1      21     FLASH_A15
+FMC_D0         PD14    104   DQ0      2      SDRAM_DQ0
+FMC_D1         PD15    105   DQ1      4      SDRAM_DQ1
+FMC_D2         PD0     142   DQ2      5      SDRAM_DQ2
+FMC_D3         PD1     143   DQ3      7      SDRAM_DQ3
+FMC_D4         PE7     68    DQ4      8      SDRAM_DQ4
+FMC_D5         PE8     69    DQ5      10     SDRAM_DQ5
+FMC_D6         PE9     70    DQ6      11     SDRAM_DQ6
+FMC_D7         PE10    73    DQ7      13     SDRAM_DQ7
+FMC_D8         PE11    74    DQ8      42     SDRAM_DQ8
+FMC_D9         PE12    75    DQ9      44     SDRAM_DQ9
+FMC_D10        PE13    76    DQ10     45     SDRAM_DQ10
+FMC_D11        PE14    77    DQ11     47     SDRAM_DQ11
+FMC_D12        PE15    78    DQ12     48     SDRAM_DQ12
+FMC_D13        PD8     96    DQ13     50     SDRAM_DQ13
+FMC_D14        PD9     97    DQ14     51     SDRAM_DQ14
+FMC_D15        PD10    98    DQ15     53     SDRAM_DQ15
+FMC_SDNE0      PC2_C   34    CS#      19     SDRAM_CS
+FMC_SDCKE0     PH2     43    CKE      37     SDRAM_CKE
+FMC_SDCLK      PG8     112   CLK      38     SDRAM_CLK
+FMC_SDNRAS     PF11    59    RAS#     18     SDRAM_RAS
+FMC_SDNCAS     PG15    160   CAS#     17     SDRAM_CAS
+FMC_SDNWE      PC0     32    WE#      16     SDRAM_WE
+FMC_NBL0       PE0     169   LDQM     15     SDRAM_LDQM
+FMC_NBL1       PE1     170   UDQM     39     SDRAM_UDQM
+
+39 路 SDRAM 信号均为 AF12。PC2_C 通过内部模拟开关连接到 PC2，须清 SYSCFG_PMCR.PC2SO。
+PG4/PG5 在 SDRAM 模式为 BA0/BA1，NOR 模式为 A14/A15。
+FLASH_CS_N：U1.151 / PD7。测试期间驱动高电平以隔离共总线 NOR。
+SWDIO：U1.124 / PA13 / J1.7，AF0，原理图网络 STM32_JTMS。
+SWCLK：U1.137 / PA14 / J1.9，AF0，原理图网络 STM32_JTCK。
+J1.15 为 NRST，J1.1 为 VTref（3.3 V），J1.8 和 J1.10 为 GND。
+JTAG 专用信号在 SWD 模式下设为浮空输入：JTDI U1.138/PA15/J1.5，
+JTDO U1.161/PB3/J1.13，NJTRST U1.162/PB4/J1.3。
+
+LCD 连接器 J2（ATK-4384，800×480，RGB565）
+依据：2026-11-09 原理图与 PCB 原生网表，以及 ST 的 STM32H743IITx GPIO 复用数据。
+
+原理图网络     GPIO    U1脚   J2脚   功能
+LCD_R3          PH9      86      6    LTDC_R3    AF14
+LCD_R4          PH10     87      7    LTDC_R4    AF14
+LCD_R5          PH11     88      8    LTDC_R5    AF14
+LCD_R6          PB1      57      9    LTDC_R6    AF9
+LCD_R7          PG6     110     10    LTDC_R7    AF14
+LCD_G2          PA6      52     14    LTDC_G2    AF14
+LCD_G3          PH14    129     15    LTDC_G3    AF14
+LCD_G4          PH15    130     16    LTDC_G4    AF14
+LCD_G5          PI0     131     17    LTDC_G5    AF14
+LCD_G6          PI1     132     18    LTDC_G6    AF14
+LCD_G7          PI2     133     19    LTDC_G7    AF14
+LCD_B3          PG11    154     24    LTDC_B3    AF14
+LCD_B4          PG12    155     25    LTDC_B4    AF9
+LCD_B5          PI5     174     26    LTDC_B5    AF14
+LCD_B6          PB8     167     27    LTDC_B6    AF14
+LCD_B7          PB9     168     28    LTDC_B7    AF14
+LCD_PCLK        PG7     111     30    LTDC_CLK   AF14
+LCD_HSYNC       PI10     12     31    LTDC_HSYNC AF14
+LCD_VSYNC       PI9      11     32    LTDC_VSYNC AF14（屏幕测试固件使用 DE 模式，PI9 为高阻输入）
+LCD_DE          PF10     28     33    LTDC_DE    AF14
+LCD_BL_PWM      PI6     175     34    GPIO 高有效背光
+TP_RST_N        PG9     152     35    GPIO 低有效触摸复位
+TP_SDA          PB7     165     36    I2C1_SDA AF4 开漏
+                NC              37    连接器保留脚
+TP_SCL          PB6     164     38    I2C1_SCL AF4 开漏
+TP_INT          PI3     134     39    GPIO 上电选址，运行时输入
+LCD_RST_N       PH13    128     40    GPIO 低有效面板复位
+
+板载 microSD 卡槽 CARD1（SDMMC1，AF12）
+依据：2026-11-09 原理图及 PCB 原生网表、STM32H743IIT6 LQFP176 引脚复用数据。
+
+原理图网络     GPIO    U1脚   CARD1脚   功能
+SDMMC_D0       PC8      117       7      SDMMC1_D0
+SDMMC_D1       PC9      118       8      SDMMC1_D1
+SDMMC_D2       PC10     139       1      SDMMC1_D2
+SDMMC_D3       PC11     140       2      SDMMC1_D3
+SDMMC_SCK      PC12     141       5      SDMMC1_CK
+SDMMC_CMD      PD2      144       3      SDMMC1_CMD
+
+CARD1.4 为 3.3 V，CARD1.6 为 GND，独立插卡检测脚留空。

@@ -1,0 +1,672 @@
+#include "app_chat.h"
+#include "chat_portrait.h"
+#include "bsp_boot.h"
+#include "bsp_sdram.h"
+#include "bsp_lcd.h"
+#include "bsp_mic_stream.h"
+#include "bsp_voice_bus.h"
+#include "bsp_audio.h"
+#include "chat_vad.h"
+#include "port_chat_media.h"
+#include "stm32h7xx.h"
+#include <string.h>
+
+LV_FONT_DECLARE(voice_font_20);
+#define FAST __attribute__((section(".bss.chat"),aligned(32)))
+static Portrait portrait FAST;
+/* SDRAM 的 16 位总线不适合逐行的非对齐字读取。先把整个 32 字节对齐帧
+ * 连续拷入片内 SRAM，再拆变长行。411 帧最大长度为 62162 字节。 */
+static uint8_t packedFrame[62464U] FAST;
+static uint8_t tint[256] FAST;
+volatile struct {
+    uint32_t inspected, total, worst, late, slip, scan, sweepMs, sweepMax, sweepLate;
+    uint32_t captions, lineNo;
+} g_portrait;
+#define RING ((uint16_t *)0xC1900000UL)
+#define HISTORY ((int16_t *)0xC1910000UL)
+#define RAW ((int16_t *)0xC1920000UL)
+#define AUDIO(i) ((int16_t *)(0xC1A00000UL+0x80000UL*(i)))
+#define BLOCK 320U
+#define PRE 80U
+#define QUIET 100U
+#define CAP 262144U
+#define NOW BspBoot_TickMs()
+#define ENTRY(index) (CHAT_INDEX+1664U+(index)*16U)
+#define CLIP(id) (CHAT_INDEX+1088U+((id)-1U)*32U)
+_Static_assert(0xC1910000UL+PRE*BLOCK*2<=0xC1920000UL,"pre-roll");
+_Static_assert(0xC1920000UL+VOICE_CHAT_SAMPLES*2<=0xC1A00000UL,"recording");
+
+typedef struct {
+    uint32_t length,crc,got,action;
+    char title[256];
+} Line;
+typedef struct {
+    uint32_t session,out,in,sent,last,lastPoll,opened;
+    bool ready,ended,done,active,silent;
+    unsigned received,played,pos;
+    bool playing;
+    uint32_t started;
+    Line lines[3];
+} Turn;
+typedef enum {LOAD=1,LISTEN=2,RECORD=3,SEND=4,THINK=5,SPEAK=6,REST=7,CHECKED=8,FAILED=9} Phase;
+volatile struct {
+    uint32_t phase,error,mode,assetsMs,frames,action,adc,blocks,level,samples,sid,packets;
+    uint32_t lines,crc,received,played,underruns,scan,lastKind,lastSeq,generation,loadPct,turnMs,elapsed;
+} g_chat;
+static struct {
+    uint8_t *screen;
+    lv_obj_t *status,*body,*who;
+    bool test,back,interrupt,mic,locked,display;
+    uint32_t dialog,mode,phase,wake,held,head,quiet,count,generation,bad;
+    unsigned action,clip,frame;
+    uint32_t next;
+    Turn t;
+    VoiceMessage msg;
+    uint8_t tx[1024],rx[1024];
+    int16_t block[BLOCK],play[768];
+    char transcript[410];
+} app FAST;
+
+static uint16_t U16(const void *p) {uint16_t v;memcpy(&v,p,2);return v;}
+static uint32_t U32(const void *p) {uint32_t v;memcpy(&v,p,4);return v;}
+static void SetPhase(Phase p,const char *title)
+{
+    app.phase=g_chat.phase=p;
+    lv_label_set_text(app.status,title);
+}
+
+static void Caption(const char *who,const char *body)
+{
+    lv_label_set_text(app.who,who);
+    lv_label_set_text(app.body,body);
+    /* 覆盖整个固定高度的字幕区，短句也会擦掉上一句的第二行。 */
+    lv_obj_invalidate(app.who);
+    lv_obj_invalidate(app.body);
+    g_portrait.captions++;
+}
+
+static lv_obj_t *Label(lv_obj_t *parent,int x,int y,int width,const char *text)
+{
+    lv_obj_t *label=lv_label_create(parent);
+    lv_obj_set_pos(label,x,y);
+    lv_obj_set_width(label,width);
+    lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+    lv_obj_set_style_text_font(label,&voice_font_20,0);
+    lv_obj_set_style_text_color(label,lv_color_white(),0);
+    lv_obj_set_style_text_line_space(label,1,0);
+    lv_label_set_text(label,text);
+    return label;
+}
+
+static void Tap(lv_event_t *event)
+{
+    (void)event;
+    lv_point_t p;
+    if (!lv_indev_active()) return;
+    lv_indev_get_point(lv_indev_active(),&p);
+    if (p.x<136 && p.y<64) app.back=true;
+    else if (app.phase>=RECORD && app.phase<=SPEAK) app.interrupt=true;
+    else if (app.phase==FAILED && !app.locked && !app.test) app.interrupt=true;
+}
+
+/* 单层扫描，避免 HSI 下从外部 SDRAM 同时读取第二层导致 FIFO 欠载。 */
+static void TintInit(void)
+{
+    const uint32_t *pal=(const uint32_t *)(CHAT_INDEX+64U);
+    for (unsigned i=0;i<256;i++)
+    {
+        int r=(((pal[i]>>16)&255)+34*3)/4;
+        int g=(((pal[i]>>8)&255)+17*3)/4;
+        int b=((pal[i]&255)+51*3)/4;
+        int best=0x7fffffff;
+        for (unsigned k=0;k<256;k++)
+        {
+            int dr=r-(int)((pal[k]>>16)&255),dg=g-(int)((pal[k]>>8)&255),db=b-(int)(pal[k]&255);
+            int score=dr*dr+dg*dg+db*db;
+            if (score<best) {best=score;tint[i]=k;}
+        }
+    }
+}
+
+/* LVGL 只负责两角和底栏。加载、失败及正常对话共用同一个逆向映射。 */
+void AppChat_Flush(const lv_area_t *area,const uint8_t *buf)
+{
+    unsigned stride=lv_draw_buf_width_to_stride(lv_area_get_width(area),LV_COLOR_FORMAT_RGB565);
+    for (int y=area->y1;y<=area->y2;y++)
+    {
+        if ((y>=HEADER_END && y<PANEL_Y) || y<10) continue;
+        const uint16_t *row=(const uint16_t *)(buf+(y-area->y1)*stride);
+        for (int x=area->x1;x<=area->x2;x++)
+        {
+            unsigned v=(row[x-area->x1]>>12)&15;
+            uint8_t value;
+            if (y<HEADER_END)
+            {
+                int left=x<240 ? 10 : STATE_X, right=x<240 ? BACK_END : 470;
+                if (x<left || x>=right || LV_MIN(x-left,right-1-x)+LV_MIN(y-10,55-y)<8) continue;
+                value=v>9 ? 1 : v>3 ? 6 : (y==10 || y==55) ? 6 : x<240 ? 2 : 10;
+            }
+            else
+            {
+                if (x<10 || x>=470 || y>=795 || LV_MIN(x-10,469-x)+LV_MIN(y-PANEL_Y,794-y)<11)
+                    continue;
+                if (v) value=v>9 ? (y<736 ? 4 : 1) : v>3 ? 6 : 5;
+                else if (y==PANEL_Y || y==794) value=6;
+                else value=app.display ? tint[Portrait_Background(CHAT_PACK,x,y)] : 0;
+            }
+            if (!app.display) value=v>6 ? 255 : 44;
+            app.screen[Portrait_Offset(x,y)]=value;
+        }
+    }
+    __DMB();
+}
+
+
+static void Progress(unsigned pct)
+{
+    g_chat.loadPct=pct;
+    lv_label_set_text_fmt(app.body,"正在读取动画   %u %%",pct);
+    lv_timer_handler();
+    if (app.back) BspBoot_ReturnToMenu();
+}
+
+static bool Draw(unsigned frame)
+{
+    if (frame>=411) return false;
+    const uint8_t *entry=ENTRY(frame);
+    uint32_t pos=U32(entry),bytes=U32(entry+4);
+    if ((pos&31U) || pos>24285696U || bytes>sizeof(packedFrame) || bytes>24285696U-pos) return false;
+    uint32_t start=NOW;
+    memcpy(packedFrame,CHAT_PACK+pos,bytes);
+    if (!Portrait_Frame(&portrait,app.screen,CHAT_PACK,packedFrame,bytes)) return false;
+    uint32_t elapsed=NOW-start;
+    if (elapsed>g_portrait.worst) g_portrait.worst=elapsed;
+    if (elapsed>U16(entry+12)) g_portrait.late++;
+    g_portrait.total+=elapsed;
+    g_chat.frames++;
+    return true;
+}
+
+/* 仅调试器发起的无麦自检遍历图集。保存长句、短句、再显示长句的屏幕，
+ * 核验动画不会盖住底栏，也不会留下上一句的字。 */
+static bool InspectPortrait(void)
+{
+    const char *longText="我会一直在这里听你说话，也想听听你今天遇到的开心事。";
+    const unsigned switchAt[]={0U,30U,60U};
+    unsigned step=0;
+    SetPhase(LOAD,"动画自检");
+    uint32_t next=NOW;
+    for (unsigned i=0;i<411;i++)
+    {
+        bool sample=step<3U && i==switchAt[step];
+        if (sample) Caption("七宫",step==1U ? "好呀！" : longText);
+        if (!Draw(i)) return false;
+        if (sample)
+        {
+            lv_refr_now(lv_display_get_default());
+            uint8_t *shot=(uint8_t *)(0xC1C00000UL+step*0x60000UL);
+            memcpy(shot,app.screen,384000U);
+            step++;
+        }
+        g_portrait.inspected=i+1;
+        next+=U16(ENTRY(i)+12);
+        while ((int32_t)(NOW-next)<0)
+        {
+            lv_timer_handler();
+            if (app.back) BspBoot_ReturnToMenu();
+            BspBoot_Idle();
+        }
+        if (NOW-next>g_portrait.slip) g_portrait.slip=NOW-next;
+        if (NOW-next>150U) next=NOW;
+    }
+    g_portrait.scan=BspLcd_ScanResult();
+    g_portrait.sweepMs=g_portrait.total;
+    g_portrait.sweepMax=g_portrait.worst;
+    g_portrait.sweepLate=g_portrait.late;
+    return true;
+}
+
+
+static void Motion(unsigned id)
+{
+    static const uint8_t enter[]={0,11,12,13,0,14,15,16,0,0,0};
+    if (id>10 || !id) return;
+    unsigned clip=app.action==5 && id==7 ? 17 : (app.action==7 && id==3 ? 18 : enter[id]);
+    app.clip=clip ? clip : id;
+    app.action=g_chat.action=id;
+    app.frame=0;
+    app.next=NOW;
+}
+
+static bool Animate(void)
+{
+    if (!app.clip || (int32_t)(NOW-app.next)<0) return true;
+    const uint8_t *c=CLIP(app.clip);
+    unsigned index=U16(c+16)+app.frame;
+    if (!Draw(index)) return false;
+    app.next+=U16(ENTRY(index)+12);
+    if ((int32_t)(NOW-app.next)>100) app.next=NOW+16U;
+    if (++app.frame>=U16(c+18))
+    {
+        app.frame=0;
+        if (app.clip>10) app.clip=app.action;
+        else if (!(U32(c+28)&1U)) app.clip=(app.phase==SPEAK ? 4U : 0U);
+    }
+    return true;
+}
+
+static void StopMic(void)
+{
+    if (app.mic) (void)BspMicStream_Stop();
+    app.mic=false;
+    g_chat.adc=0;
+}
+
+static void Cancel(void)
+{
+    Turn *t=&app.t;
+    StopMic();
+    if (t->playing) BspAudio_StreamStop();
+    t->playing=false;
+    if (t->active)
+    {
+        uint32_t start=NOW;
+        do
+        {
+            uint32_t gen=BspVoiceBus_Ready();
+            if (gen && gen!=app.generation)
+            {
+                app.msg.kind=VOICE_CANCEL; app.msg.size=0; app.msg.code=0;
+                app.msg.session=t->session; app.msg.sequence=t->out;
+                memset(app.tx,0,sizeof(app.tx));
+                VoiceWire_Encode(app.tx,&app.msg);
+                app.generation=gen;
+                (void)BspVoiceBus_Exchange(app.tx,app.rx);
+                break;
+            }
+        } while (NOW-start<12);
+    }
+    t->active=false;
+}
+
+static void Error(unsigned code,const char *why,bool fatal)
+{
+    Cancel();
+    g_chat.error=code;
+    app.locked=fatal;
+    SetPhase(FAILED,"暂时停止");
+    Caption(fatal ? "请返回菜单" : "轻触重试",why);
+    if (app.display) Motion(3);
+}
+
+static void Listen(void)
+{
+    if (app.test) return;
+    app.interrupt=false;
+    app.held=app.head=app.quiet=app.count=0;
+    g_chat.error=0;
+    ChatVad_Reset();
+    if (!BspMicStream_StartRing(RING,32U))
+    {
+        Error(40,"麦克风启动失败",false);
+        return;
+    }
+    app.mic=true;
+    g_chat.adc=1;
+    SetPhase(LISTEN,"正在听");
+    Motion(2);
+}
+
+static void Open(void)
+{
+    Turn *t=&app.t;
+    memset(t,0,sizeof(*t));
+    t->session=(app.dialog ^ NOW ^ DWT->CYCCNT)|1U;
+    t->active=true;
+    t->last=t->opened=NOW;
+    g_chat.sid=t->session;
+    g_portrait.lineNo=0;
+    g_chat.samples=app.count;
+    g_chat.packets=g_chat.received=g_chat.played=g_chat.lines=0;
+    app.bad=0;
+    SetPhase(SEND,"正在发送");
+    Caption("你",app.test ? "连接自检" : "正在识别语音");
+    Motion(3);
+}
+
+static void Capture(void)
+{
+    int rc;
+    while ((rc=BspMicStream_NextBlock(app.block))>0)
+    {
+        g_chat.blocks++;
+        bool voice=ChatVad_Step(app.block,app.phase==RECORD)!=0U;
+        g_chat.level=voice;
+        if (app.phase==LISTEN)
+        {
+            memcpy(HISTORY+app.head*BLOCK,app.block,BLOCK*2U);
+            app.head=(app.head+1)%PRE;
+            if (app.held<PRE) app.held++;
+            if (!voice) continue;
+            for (unsigned k=0;k<app.held;k++)
+            {
+                unsigned n=(app.head+PRE-app.held+k)%PRE;
+                memcpy(RAW+app.count,HISTORY+n*BLOCK,BLOCK*2U);
+                app.count+=BLOCK;
+            }
+            SetPhase(RECORD,"正在录音");
+            Caption("你","停顿两秒后自动发送，轻触可取消");
+        }
+        else
+        {
+            memcpy(RAW+app.count,app.block,BLOCK*2U);
+            app.count+=BLOCK;
+            app.quiet=voice ? 0U : app.quiet+1U;
+        }
+        if (app.quiet>=QUIET || app.count>=VOICE_CHAT_SAMPLES)
+        {
+            bool valid=BspMicStream_Stop();
+            g_chat.adc=0; app.mic=false;
+            if (!valid) Error(41,"录音不完整，请再说一次",false);
+            else Open();
+            return;
+        }
+    }
+    if (rc<0) Error(42,"录音中断",false);
+}
+
+static bool Receive(Turn *t,VoiceMessage *m)
+{
+    if (m->kind==VOICE_IDLE || m->session!=t->session) return true;
+    g_chat.lastKind=m->kind; g_chat.lastSeq=m->sequence;
+    if (m->kind==VOICE_ERROR)
+    {
+        Error(50U+m->code,m->code==VOICE_LINK ? "请检查网络和电脑语音服务" : "电脑处理失败，请查看服务日志",false);
+        return true;
+    }
+    if (m->sequence!=t->in++) return false;
+    g_chat.packets=t->in;
+    t->last=NOW;
+    if (m->kind==VOICE_READY && !t->ready) {t->ready=true;return true;}
+    if (!t->ended) return false;
+    if (m->kind==VOICE_CHAT_WAIT) return true;
+    if (m->kind==VOICE_CHAT_TEXT && !t->received && m->size<sizeof(app.transcript))
+    {
+        memcpy(app.transcript,m->payload,m->size);
+        app.transcript[m->size]=0;
+        Caption("你",m->size ? app.transcript : "刚才没有听清");
+        return true;
+    }
+    if (m->kind==VOICE_FINAL || m->kind==VOICE_SILENCE)
+    {
+        if ((t->received<3U && t->lines[t->received].length) ||
+            (m->kind==VOICE_FINAL && t->received==0)) return false;
+        t->silent=m->kind==VOICE_SILENCE;
+        t->done=true; t->active=false;
+        return true;
+    }
+    if (t->received>=3U) return false;
+    Line *l=&t->lines[t->received];
+    if (m->kind==VOICE_CHAT_LINE && !l->length && m->size>8U &&
+        m->size-8U<sizeof(l->title) && m->code>0U && m->code<=10U)
+    {
+        l->action=m->code;
+        l->length=U32(m->payload); l->crc=U32(m->payload+4);
+        memcpy(l->title,m->payload+8,m->size-8U);
+        l->title[m->size-8U]=0;
+        return l->length && l->length<=CAP;
+    }
+    if (m->kind!=VOICE_CHAT_AUDIO || !m->size || (m->size&1) || m->size/2U>l->length-l->got) return false;
+    int16_t *pcm=AUDIO(t->received);
+    memcpy(pcm+l->got,m->payload,m->size);
+    l->got+=m->size/2U;
+    g_chat.received+=m->size/2U;
+    if (l->got==l->length)
+    {
+        g_chat.crc=ChatMedia_Crc(pcm,l->length*2U);
+        if (g_chat.crc!=l->crc) return false;
+        g_chat.lines=++t->received;
+    }
+    return true;
+}
+
+static void Exchange(void)
+{
+    Turn *t=&app.t;
+    uint32_t now=NOW;
+    if (!t->active) return;
+    if (now-t->last>(t->ended ? VOICE_CHAT_WAIT_MS : 12000U) || now-t->opened>180000U)
+    {
+        Error(60,"连接超时，请检查电脑服务",false);
+        return;
+    }
+    if (now-t->lastPoll<(t->ended && t->received==0U && !t->lines[0].length ? 6U : 1U)) return;
+    uint32_t gen=BspVoiceBus_Ready();
+    if (!gen || gen==app.generation) return;
+    g_chat.generation=app.generation=gen;
+    t->lastPoll=now;
+    VoiceMessage *m=&app.msg;
+    m->session=m->sequence=m->size=m->code=0;
+    m->kind=VOICE_IDLE;
+    if (t->out==0)
+    {
+        uint32_t begin[]={VOICE_CHAT_SIGNATURE,app.dialog,app.test ? 1U : 0U};
+        m->kind=VOICE_BEGIN; m->code=VOICE_CHAT_MODE;
+        m->size=sizeof(begin); memcpy(m->payload,begin,sizeof(begin));
+    }
+    else if (t->ready && !t->ended)
+    {
+        if (t->sent<app.count)
+        {
+            uint32_t n=app.count-t->sent;
+            if (n>480) n=480;
+            m->kind=VOICE_PCM; m->size=n*2U;
+            memcpy(m->payload,RAW+t->sent,m->size);
+            t->sent+=n;
+        }
+        else
+        {
+            m->kind=VOICE_END;
+            uint32_t end[]={app.count,ChatMedia_Crc(RAW,app.count*2U),0};
+            m->size=sizeof(end); memcpy(m->payload,end,sizeof(end));
+            t->ended=true;
+            SetPhase(THINK,"思考中");
+        }
+    }
+    if (m->kind!=VOICE_IDLE)
+    {
+        m->session=t->session; m->sequence=t->out++;
+        t->last=NOW;
+    }
+    size_t n=VoiceWire_Encode(app.tx,m);
+    memset(app.tx+n,0,1024-n);
+    if (!BspVoiceBus_Exchange(app.tx,app.rx)) {Error(61,"板间通信中断",false);return;}
+    if (!VoiceWire_Decode(app.rx,1024,m))
+    {
+        if (++app.bad>=2) Error(62,"返回数据不完整",false);
+        return;
+    }
+    app.bad=0;
+    if (!Receive(t,m)) Error(63,"语音数据校验失败",false);
+}
+
+static void Rest(void)
+{
+    app.wake=NOW+480U;
+    SetPhase(REST,"准备中");
+}
+
+static void Playback(void)
+{
+    Turn *t=&app.t;
+    if (t->played<t->received)
+    {
+        Line *l=&t->lines[t->played];
+        int16_t *pcm=AUDIO(t->played);
+        bool begin=!t->playing;
+        if (begin)
+        {
+            unsigned status=BspAudio_StreamStart();
+            if (status!=BSP_AUDIO_OK) {Error(70+status,"喇叭启动失败",false);return;}
+            t->pos=0; t->playing=true; t->started=NOW;
+            SetPhase(SPEAK,"轻触打断");
+            Caption("七宫",l->title);
+            /* 在本句 I2S 入队前提交字幕，避免动画或下一包抢先刷新。 */
+            lv_refr_now(lv_display_get_default());
+            g_portrait.lineNo=t->played+1U;
+            Motion(l->action);
+        }
+        if (BspAudio_StreamError() || NOW-t->started>20000U)
+        {
+            Error(78,"语音播放中断",false);
+            return;
+        }
+        while (t->pos<l->length)
+        {
+            unsigned n=BspAudio_StreamFree()/3U;
+            if (!n) break;
+            if (n>256U) n=256U;
+            if (n>l->length-t->pos) n=l->length-t->pos;
+            for (unsigned i=0;i<n;i++)
+            {
+                unsigned j=t->pos+i;
+                int a=app.test ? 0 : pcm[j],b=app.test || j+1>=l->length ? a : pcm[j+1];
+                app.play[3*i]=a;
+                app.play[3*i+1]=(2*a+b)/3;
+                app.play[3*i+2]=(a+2*b)/3;
+            }
+            BspAudio_StreamWrite(app.play,n*3U);
+            t->pos+=n;
+            if (t->pos==l->length) BspAudio_StreamEnd();
+        }
+        if (begin) BspAudio_StreamBegin();
+        if (t->pos==l->length && BspAudio_StreamFrames()>=3U*l->length)
+        {
+            g_chat.underruns+=BspAudio_StreamUnderruns();
+            BspAudio_StreamStop();
+            g_chat.played+=l->length;
+            t->playing=false;
+            t->played++;
+            if (!t->done && t->played==t->received)
+            {
+                SetPhase(THINK,"思考中");
+                Motion(3);
+            }
+        }
+    }
+    if (t->done && t->played==t->received)
+    {
+        g_chat.turnMs=NOW-t->opened;
+        if (app.test)
+        {
+            app.clip=0;
+            SetPhase(CHECKED,"自检完成");
+        }
+        else
+        {
+            if (t->silent) Caption("七宫","我在听，请说话");
+            Rest();
+        }
+    }
+}
+
+/* 角色每行是变长 L8 像素，源起点未必对齐。仅程序 5 将已初始化的
+ * SDRAM 设为普通不可缓存共享内存，保留不可执行及特权访问限制。 */
+static void MotionRam(void)
+{
+    uint32_t previous=MPU->RNR;
+    __DSB();
+    MPU->RNR=1U;
+    uint32_t config=MPU->RASR;
+    MPU->RASR=0;
+    MPU->RASR=config | (1UL<<MPU_RASR_TEX_Pos);
+    MPU->RNR=previous;
+    __DSB();
+    __ISB();
+}
+
+void AppChat_Run(uint8_t *pixels,bool *enabled,uint32_t mode)
+{
+    uint32_t start=NOW;
+    app.test=mode!=BOOT_CHAT_MAGIC;
+    g_chat.mode=app.mode=mode;
+    app.screen=pixels;
+    *enabled=true;
+    memset(pixels,0,384000U);
+    /* LVGL 在读触摸时做逆变换，保留 Goodix 已有的物理横屏坐标。 */
+    lv_display_set_rotation(lv_display_get_default(),LV_DISPLAY_ROTATION_270);
+    lv_obj_t *screen=lv_screen_active();
+    lv_obj_set_style_bg_color(screen,lv_color_black(),0);
+    lv_obj_set_scrollable(screen,false);
+    lv_obj_set_clickable(screen,true);
+    lv_obj_add_event_cb(screen,Tap,LV_EVENT_CLICKED,NULL);
+    Label(screen,10,20,116,"返回菜单");
+    app.status=Label(screen,STATE_X,20,124,"正在加载");
+    app.who=Label(screen,24,710,432,"七宫");
+    app.body=Label(screen,22,737,436,"正在读取动画");
+    lv_label_set_long_mode(app.body,LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_height(app.body,54);
+    g_chat.phase=app.phase=LOAD;
+    lv_refr_now(NULL);
+    uint32_t err=BspSdram_Init()==BSP_SDRAM_OK ? ChatMedia_Load(mode==BOOT_CHAT_EXPORT,Progress) : 10U;
+    g_chat.assetsMs=NOW-start;
+    if (!err)
+    {
+        MotionRam();
+        Portrait_Init(&portrait,pixels,CHAT_PACK);
+        TintInit();
+        if (BspLcd_SetPalette((uint32_t *)(CHAT_INDEX+64),256)!=BSP_LCD_OK) err=18;
+        else
+        {
+            app.display=true;
+            lv_obj_invalidate(screen);
+            if (!Draw(90U)) err=19;
+        }
+    }
+    if (err) Error(err,err>=30 ? "安装包更新未完成，请检查存储卡" : "请检查存储卡中的七宫资源",true);
+    else if (mode==BOOT_CHAT_EXPORT)
+    {
+        SetPhase(CHECKED,"安装完成");
+        Caption("七宫","程序包已写入存储卡并校验");
+    }
+    else if (app.test && !InspectPortrait()) Error(21,"竖屏动画校验失败",true);
+    else if (!BspVoiceBus_Init()) Error(20,"语音通信启动失败",true);
+    else
+    {
+        app.dialog=(DWT->CYCCNT ^ NOW ^ g_chat.assetsMs<<16U)|1U;
+        Caption("七宫","我在听，请说话");
+        if (app.test)
+        {
+            /* 不开 ADC，发送 4 秒已知递增样本以检查完整上行链路。自检播放只输出零。 */
+            app.count=4*VOICE_RATE;
+            for (unsigned i=0;i<app.count;i++) RAW[i]=(int16_t)i;
+            Open();
+        }
+        else Listen();
+    }
+    lv_refr_now(NULL);
+    for (;;)
+    {
+        g_chat.elapsed=NOW-start;
+        g_chat.scan=BspLcd_ScanResult();
+        lv_timer_handler();
+        if (app.back) {Cancel();BspBoot_ReturnToMenu();}
+        if (app.interrupt && !app.test)
+        {
+            app.interrupt=false;
+            Cancel();
+            Caption("七宫","我在听，请说话");
+            Rest();
+        }
+        if (app.phase==LISTEN || app.phase==RECORD) Capture();
+        else if (app.phase>=SEND && app.phase<=SPEAK)
+        {
+            Exchange();
+            if (app.phase!=FAILED) Playback();
+        }
+        else if (app.phase==REST && (int32_t)(NOW-app.wake)>=0) Listen();
+        if (!Animate()) {app.clip=0;app.display=false;Error(21,"动画数据损坏",true);}
+        BspBoot_Idle();
+    }
+}
+
