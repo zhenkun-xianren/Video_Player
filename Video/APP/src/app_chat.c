@@ -19,6 +19,12 @@ static ChatScene scene;
 static uint8_t edgeTable[EDGE_TABLE] __attribute__((aligned(32)));
 _Static_assert(0xC1730000U+EDGE_INDEX<=0xC1800000U,"persistent edge tables");
 static unsigned visibleFrame;
+enum { N_IDLE, N_REQUEST, N_WAVE, N_HANDS, N_CLOSED, N_RISE };
+enum { WAVE=1U, BOW=6U, HANDS=15U, CLOSED=12U };
+volatile struct {
+    uint32_t stage,previous,target,bedFrames,wakeFrames,check,dim,lightAt,started,closed,awake;
+} g_night;
+volatile uint16_t g_nightTrace[66];
 volatile uint32_t g_sceneStatus[4];
 /* SDRAM 的 16 位总线不适合逐行的非对齐字读取。先把整个 32 字节对齐帧
  * 连续拷入片内 SRAM，再拆变长行。411 帧最大长度为 62162 字节。 */
@@ -111,6 +117,7 @@ static void Tap(lv_event_t *event)
     if (!lv_indev_active()) return;
     lv_indev_get_point(lv_indev_active(),&p);
     if (p.x<136 && p.y<64) app.back=true;
+    else if (g_night.stage==N_CLOSED && (app.phase==LISTEN || app.phase==REST)) app.interrupt=true;
     else if (app.phase>=RECORD && app.phase<=SPEAK) app.interrupt=true;
     else if (app.phase==FAILED && !app.locked && !app.test) app.interrupt=true;
 }
@@ -197,6 +204,15 @@ static bool Draw(unsigned frame)
     Scene_ClearFx(&scene,app.screen);
     if (!Portrait_Frame(&portrait,app.screen,scene.plane,packedFrame,bytes)) return false;
     visibleFrame=frame;
+    if (app.test && g_night.stage>=N_WAVE && g_night.stage!=N_CLOSED){
+        unsigned n=g_night.bedFrames+g_night.wakeFrames;
+        if (n<66U) g_nightTrace[n]=(uint16_t)frame;
+        /* These three slots are reserved for the muted, single-line test. */
+        if (frame==24U || (frame==162U && g_night.stage==N_HANDS) || frame==172U){
+            unsigned slot=frame==24U ? 0U : (frame==162U ? 1U : 2U);
+            memcpy((void *)(0xC1C00000UL+slot*0x60000UL),app.screen,384000U);
+        }
+    }
     uint32_t elapsed=NOW-start;
     if (elapsed>g_portrait.worst) g_portrait.worst=elapsed;
     if (elapsed>U16(entry+12)) g_portrait.late++;
@@ -277,6 +293,7 @@ static void Motion(unsigned id)
 {
     static const uint8_t enter[]={0,11,12,13,0,14,15,16,0,0,0};
     if (id>10 || !id) return;
+    if (g_night.stage==N_RISE){g_night.target=id;return;}
     unsigned clip=app.action==5 && id==7 ? 17 : (app.action==7 && id==3 ? 18 : enter[id]);
     app.clip=clip ? clip : id;
     app.action=g_chat.action=id;
@@ -286,17 +303,43 @@ static void Motion(unsigned id)
 
 static bool Animate(void)
 {
+    if (g_night.stage==N_RISE && !app.clip && (int32_t)(NOW-app.next)>=0){
+        g_night.stage=N_IDLE;
+        g_night.awake=NOW;
+        Motion(g_night.target);
+    }
     if (!app.clip || (int32_t)(NOW-app.next)<0) return true;
+    /* Same forward-only spans as the desktop goodnight cue. Preserve the
+     * native deadline across the cut, including on a late display tick. */
+    if (g_night.stage==N_WAVE && app.clip==WAVE){
+        if (app.frame==16U) app.frame=20U;
+        if (app.frame==25U){
+            g_night.stage=N_HANDS;
+            app.action=g_chat.action=BOW;
+            app.clip=HANDS;
+            app.frame=6U;
+        }
+    }
+    if (g_night.stage==N_HANDS && app.clip==HANDS && app.frame==8U) app.frame=11U;
     const uint8_t *c=CLIP(app.clip);
     unsigned index=U16(c+16)+app.frame;
     if (!Draw(index)) return false;
+    if (g_night.stage==N_WAVE || g_night.stage==N_HANDS) g_night.bedFrames++;
+    if (g_night.stage==N_RISE) g_night.wakeFrames++;
+    if (g_night.stage==N_HANDS && app.clip==BOW && app.frame==CLOSED){
+        app.clip=app.frame=0;
+        g_night.stage=N_CLOSED;
+        g_night.closed=NOW;
+        scene.sleeping=true;
+        return true;
+    }
     app.next+=U16(ENTRY(index)+12);
     if ((int32_t)(NOW-app.next)>100) app.next=NOW+16U;
     if (++app.frame>=U16(c+18))
     {
         app.frame=0;
         if (app.clip>10) app.clip=app.action;
-        else if (!(U32(c+28)&1U)) app.clip=(app.phase==SPEAK ? 4U : 0U);
+        else if (!(U32(c+28)&1U)) app.clip=(app.phase==SPEAK && g_night.stage!=N_RISE ? 4U : 0U);
     }
     return true;
 }
@@ -335,9 +378,47 @@ static void Cancel(void)
     t->active=false;
 }
 
+/* Fade only the 32 scenery entries, keeping the character and text palette.
+ * Issue at most one update per refresh and never wait on LTDC during audio. */
+static void NightLight(void)
+{
+    if (g_night.dim>=8U || NOW-g_night.lightAt<52U) return;
+    uint32_t colors[48];
+    memcpy(colors,scene.palette,sizeof(colors));
+    unsigned scale=256U-8U*(g_night.dim+1U);
+    for (unsigned k=16;k<48;k++){
+        uint32_t rgb=colors[k];
+        colors[k]=(((rgb&0xff00ffU)*scale>>8)&0xff00ffU) |
+                  (((rgb&0x00ff00U)*scale>>8)&0x00ff00U);
+    }
+    if (BspLcd_SetPalette(colors,48U)==BSP_LCD_OK) g_night.dim++;
+    g_night.lightAt=NOW;
+}
+
+static bool LeaveRoom(bool rise)
+{
+    if (g_night.stage==N_IDLE) return true;
+    bool wasClosed=g_night.stage==N_CLOSED;
+    g_night.stage=N_IDLE;
+    scene.sleeping=false;
+    Scene_ClearFx(&scene,app.screen);
+    bool ok=scene.state!=g_night.previous ? ChangeScene(g_night.previous) :
+        (!g_night.dim || BspLcd_SetPalette(scene.palette,256U)==BSP_LCD_OK);
+    g_night.dim=0;
+    if (ok && rise && wasClosed){
+        g_night.stage=N_RISE;
+        g_night.target=2U;
+        app.action=g_chat.action=app.clip=BOW;
+        app.frame=CLOSED;
+        app.next=NOW;
+    }
+    return ok;
+}
+
 static void Error(unsigned code,const char *why,bool fatal)
 {
     Cancel();
+    if (g_night.stage!=N_IDLE) (void)LeaveRoom(false);
     g_chat.error=code;
     app.locked=fatal;
     SetPhase(FAILED,"暂时停止");
@@ -359,8 +440,8 @@ static void Listen(void)
     }
     app.mic=true;
     g_chat.adc=1;
-    SetPhase(LISTEN,"正在听");
-    Motion(2);
+    if (g_night.stage==N_CLOSED) SetPhase(LISTEN,"轻触唤醒");
+    else {SetPhase(LISTEN,"正在听");Motion(2);}
 }
 
 static void Open(void)
@@ -400,6 +481,12 @@ static void Capture(void)
                 memcpy(RAW+app.count,HISTORY+n*BLOCK,BLOCK*2U);
                 app.count+=BLOCK;
             }
+            /* Pre-roll is already copied. The DMA ring keeps capturing
+             * during the one-time palette/background restore. */
+            if (g_night.stage==N_CLOSED && !LeaveRoom(true)){
+                Error(21,"背景恢复失败",false);
+                return;
+            }
             SetPhase(RECORD,"正在录音");
             Caption("你","停顿两秒后自动发送，轻触可取消");
         }
@@ -438,7 +525,12 @@ static bool Receive(Turn *t,VoiceMessage *m)
     if (m->kind==VOICE_CHAT_WAIT) return true;
     if (m->kind==VOICE_CHAT_TEXT && !t->received && m->size<sizeof(app.transcript))
     {
-        if ((m->code & BG_REPLY) && !ChangeScene(m->code & 0x7fU)) return false;
+        if (m->code==BG_GOODNIGHT){
+            if (g_night.stage!=N_IDLE || !ChatMedia_HasScenes()) return false;
+            g_night.previous=scene.state;
+            g_night.stage=N_REQUEST;
+            if (!ChangeScene(BG_ROOM)) return false;
+        }else if ((m->code & BG_REPLY) && !ChangeScene(m->code & 0x7fU)) return false;
         memcpy(app.transcript,m->payload,m->size);
         app.transcript[m->size]=0;
         Caption("你",m->size ? app.transcript : "刚才没有听清");
@@ -498,7 +590,7 @@ static void Exchange(void)
     if (t->out==0)
     {
         uint32_t flags=app.test ? 1U : 0U;
-        if (ChatMedia_HasScenes()) flags=BG_HEADER | (flags<<8) | scene.state;
+        if (ChatMedia_HasScenes()) flags=BG_HEADER | BG_NIGHT_CAP | (flags<<8) | scene.state;
         uint32_t begin[]={VOICE_CHAT_SIGNATURE,app.dialog,flags};
         m->kind=VOICE_BEGIN; m->code=VOICE_CHAT_MODE;
         m->size=sizeof(begin); memcpy(m->payload,begin,sizeof(begin));
@@ -542,7 +634,7 @@ static void Exchange(void)
 static void Rest(void)
 {
     app.wake=NOW+480U;
-    SetPhase(REST,"准备中");
+    SetPhase(REST,g_night.stage==N_CLOSED ? "轻触唤醒" : "准备中");
 }
 
 static void Playback(void)
@@ -563,7 +655,12 @@ static void Playback(void)
             /* 在本句 I2S 入队前提交字幕，避免动画或下一包抢先刷新。 */
             lv_refr_now(lv_display_get_default());
             g_portrait.lineNo=t->played+1U;
-            Motion(l->action);
+            if (g_night.stage==N_REQUEST){
+                g_night.bedFrames=g_night.wakeFrames=0;
+                g_night.started=NOW;
+                g_night.stage=N_WAVE;
+                Motion(WAVE);
+            }else Motion(l->action);
         }
         if (BspAudio_StreamError() || NOW-t->started>20000U)
         {
@@ -596,7 +693,7 @@ static void Playback(void)
             g_chat.played+=l->length;
             t->playing=false;
             t->played++;
-            if (!t->done && t->played==t->received)
+            if (!t->done && t->played==t->received && g_night.stage==N_IDLE)
             {
                 SetPhase(THINK,"思考中");
                 Motion(3);
@@ -605,11 +702,17 @@ static void Playback(void)
     }
     if (t->done && t->played==t->received)
     {
+        if (g_night.stage==N_WAVE || g_night.stage==N_HANDS) return;
+        if (g_night.stage==N_REQUEST) (void)LeaveRoom(false);
         g_chat.turnMs=NOW-t->opened;
         if (app.test)
         {
             app.clip=0;
-            SetPhase(CHECKED,"自检完成");
+            if (g_night.stage==N_CLOSED){
+                g_night.check=1U;
+                app.wake=NOW+1250U;
+                SetPhase(CHECKED,"轻触唤醒");
+            }else SetPhase(CHECKED,"自检完成");
         }
         else
         {
@@ -709,9 +812,21 @@ void AppChat_Run(uint8_t *pixels,bool *enabled,uint32_t mode)
         if (app.interrupt && !app.test)
         {
             app.interrupt=false;
-            Cancel();
-            Caption("七宫","我在听，请说话");
-            Rest();
+            bool tapWake=g_night.stage==N_CLOSED && (app.phase==LISTEN || app.phase==REST);
+            if (tapWake){
+                if (!LeaveRoom(true)) Error(21,"背景恢复失败",false);
+                else {
+                    if (app.phase==LISTEN) SetPhase(LISTEN,"正在听");
+                    Caption("七宫","我醒啦。");
+                }
+            }else{
+                Cancel();
+                if (!LeaveRoom(true)) Error(21,"背景恢复失败",false);
+                else {
+                    Caption("七宫","我在听，请说话");
+                    Rest();
+                }
+            }
         }
         if (app.phase==LISTEN || app.phase==RECORD) Capture();
         else if (app.phase>=SEND && app.phase<=SPEAK)
@@ -720,7 +835,18 @@ void AppChat_Run(uint8_t *pixels,bool *enabled,uint32_t mode)
             if (app.phase!=FAILED) Playback();
         }
         else if (app.phase==REST && (int32_t)(NOW-app.wake)>=0) Listen();
+        if (g_night.stage==N_CLOSED && (app.phase==REST || app.phase==CHECKED)) NightLight();
+        if (app.test && g_night.check==1U && (int32_t)(NOW-app.wake)>=0){
+            g_night.check=2U;
+            if (!LeaveRoom(true)) Error(21,"背景恢复失败",true);
+            else Caption("七宫","我醒啦。");
+        }
         if (!Animate()) {app.clip=0;app.display=false;Error(21,"动画数据损坏",true);}
+        if (app.test && g_night.check==2U && g_night.stage==N_IDLE && visibleFrame==30U){
+            app.clip=0;
+            g_night.check=3U;
+            SetPhase(CHECKED,"自检完成");
+        }
         if (app.display && !app.test) Scene_Effects(&scene,app.screen,NOW);
         BspBoot_Idle();
     }

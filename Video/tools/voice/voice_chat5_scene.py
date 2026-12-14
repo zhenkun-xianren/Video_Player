@@ -85,13 +85,24 @@ def parse(text):
 AUTO = 16
 REPLY = 128
 HEADER = 0x42470000
+NIGHT_CAP = 0x400
+GOODNIGHT = REPLY | 0x20 | 8
+BEDTIME = re.compile(
+    r'(?:(?:你好|嗨)?' + ADDRESS + r')?(?:晚安(?:' + ADDRESS + r')?|'
+    r'我(?:要|想|先|准备|要去|该|得|打算|去)睡(?:觉)?|该睡觉|睡觉去)(?:了|啦|咯|喽|呀|吧|啊|哦|呢){0,2}'
+)
+
+
+def bedtime(text):
+    return bool(BEDTIME.fullmatch(re.sub(r'[\s，。！？、.!?,～~：:]', '', text)))
+
 KEYS = ('original',) + ORDER
 
 
 def decode_flags(flags):
     if flags in (0, 1):
         return bool(flags), None  # V19, or V20 without the optional card pack
-    if flags & ~0x11f != HEADER or flags & 15 >= len(KEYS):
+    if flags & ~(0x11f | NIGHT_CAP) != HEADER or flags & 15 >= len(KEYS):
         raise ValueError('背景参数无效')
     return bool(flags & 0x100), flags & 31
 
@@ -116,10 +127,13 @@ def automatic():
             'dawn' if now.hour < 8 else 'day' if now.hour < 17 else 'dusk')
 
 
-def route(text, state):
+def route(text, state, *, night_capable=False):
     """Return VOICE_CHAT_TEXT.code and optional ordinary speech lines."""
     if state is None or not text:
         return 0, None
+    if night_capable and bedtime(text):
+        return GOODNIGHT, [('greet', '晚安，魔王大人，做个好梦，明天见哦。',
+                            'おやすみ、魔王さん。いい夢を見てね。また明日。')]
     intent = parse(text)
     if not intent:
         if state & AUTO:

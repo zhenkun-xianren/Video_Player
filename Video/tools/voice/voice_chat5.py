@@ -162,11 +162,12 @@ def recognize(server, pcm, sid, save):
     return text, raw, clean, bool(enhanced.speech_intervals)
 
 
-def work(server, key, sid, pcm, test, save, events, stop, scene=None):
+def work(server, key, sid, pcm, test, save, events, stop, scene=None, night_capable=False):
     acquired = False
     try:
         if test:
-            text = "把背景切换成雪景" if scene is not None else "你好，七宫！请用一句话打个招呼。"
+            text = ("七宫，晚安。" if night_capable else
+                    "把背景切换成雪景" if scene is not None else "你好，七宫！请用一句话打个招呼。")
             speech = True
         else:
             text, raw, clean, speech = recognize(server, pcm, sid, save)
@@ -174,7 +175,7 @@ def work(server, key, sid, pcm, test, save, events, stop, scene=None):
                 events.put((18, b"", 0))
                 return
         from voice_chat5_scene import route
-        bg_code, scene_lines = route(text, scene)
+        bg_code, scene_lines = route(text, scene, night_capable=night_capable)
         if stop.is_set():
             return
         events.put((21, text[:130].encode(), bg_code))
@@ -261,7 +262,7 @@ def warmup(root):
 def serve(handler, sid, seq, payload, parser, frame, save):
     if seq or len(payload) != 12:
         raise ValueError("对话请求头错误")
-    from voice_chat5_scene import decode_flags
+    from voice_chat5_scene import decode_flags, NIGHT_CAP
     magic, dialog, flags = struct.unpack("<4sII", payload)
     test, scene = decode_flags(flags)
     if magic != b"CG51" or not dialog:
@@ -300,7 +301,7 @@ def serve(handler, sid, seq, payload, parser, frame, save):
         raise ValueError("对话录音时长错误")
     events, stop = queue.Queue(), threading.Event()
     key = handler.client_address[0], dialog
-    threading.Thread(target=work, args=(handler.server, key, sid, bytes(data), test, save, events, stop, scene), daemon=True).start()
+    threading.Thread(target=work, args=(handler.server, key, sid, bytes(data), test, save, events, stop, scene, bool(flags & NIGHT_CAP)), daemon=True).start()
     last = started = time.monotonic()
     try:
         while time.monotonic() - started < 150:

@@ -30,6 +30,27 @@ class BackgroundCommands(unittest.TestCase):
             self.assertEqual(backdrop.route('换成'+name+'背景',n)[0],0)
             self.assertEqual(backdrop.route('换成'+name+'背景',0)[0],128+n)
 
+    def test_goodnight_on_capable_board(self):
+        for n in range(11):
+            for mode in (0, backdrop.AUTO):
+                flags=backdrop.HEADER | backdrop.NIGHT_CAP | mode | n
+                self.assertEqual(backdrop.decode_flags(flags), (False, mode|n))
+                self.assertEqual(backdrop.decode_flags(flags|256), (True, mode|n))
+        for text in ('晚安', '晚安，七宫。', '七宫，晚安呀！', '7公我要睡觉了', '我先睡啦', '我要睡觉了'):
+            with self.subTest(text=text):
+                for state in (0,8,9,19):
+                    code,lines=backdrop.route(text,state,night_capable=True)
+                    self.assertEqual(code,0xa8)
+                    self.assertEqual(len(lines),1)
+                    self.assertEqual(lines[0][0],'greet')
+                    self.assertIn('晚安',lines[0][1])
+                    self.assertIn('おやすみ',lines[0][2])
+        for text in ('不要说晚安','晚安是什么意思','我还不想睡觉','我不睡了','晚安可以怎么翻译','如果我说晚安'):
+            self.assertEqual(backdrop.route(text,9,night_capable=True),(0,None))
+        for text in ('切换到卧室背景','换成晚安背景'):
+            self.assertEqual(backdrop.route(text,9,night_capable=True)[0],136)
+        self.assertEqual(backdrop.route('晚安',None,night_capable=True),(0,None))
+
     def test_do_not_switch(self):
         for text in ('泰安下雪了吗？','明天会下雨吗','今天白天多少度','现在几点了','晚安','换上冬装',
                      '不换背景','请别换成星空背景','我不想切换背景','请换装','换成睡衣',

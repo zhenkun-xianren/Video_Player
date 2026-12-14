@@ -8,11 +8,14 @@
 enum { BG_DAWN=1,BG_DAY,BG_DUSK,BG_NIGHT,BG_WINTER,BG_RAIN,BG_HEAT,BG_ROOM,
        BG_SNOW,BG_WIND,BG_AUTO=16,BG_REPLY=128,BG_POINTS=512 };
 #define BG_HEADER 0x42470000U
+#define BG_NIGHT_CAP 0x400U   /* Advertise support in the existing BEGIN flags. */
+#define BG_GOODNIGHT (BG_REPLY|0x20U|BG_ROOM)
 typedef struct {
     uint32_t palette[256], pos[BG_POINTS];
     uint8_t saved[BG_POINTS];
     const uint8_t *image,*plane;
     unsigned count,lastTick,state;
+    bool sleeping;
 } ChatScene;
 
 static bool Scene_Valid(unsigned state)
@@ -28,6 +31,7 @@ static void Scene_Prepare(ChatScene *s,unsigned state)
 {
     unsigned id=state&15U;
     s->state=state;
+    s->sleeping=false;
     s->count=0;
     s->plane=CHAT_PACK;
     s->image=NULL;
@@ -77,6 +81,19 @@ static void Scene_Effects(ChatScene *s,uint8_t *dst,uint32_t now)
     Scene_ClearFx(s,dst);
     s->lastTick=now;
     unsigned tick=now/80U,id=s->state&15U;
+    /* Reuse the effect backing store, including its foreground and UI guards. */
+    if (id==BG_ROOM && s->sleeping){
+        for(unsigned j=0;j<2;j++){
+            unsigned t=(tick+j*18U)%36U;
+            unsigned x=366U+t, y=182U-t*3U, size=6U+t/6U;
+            if(t<3U || t>32U) continue;
+            for(unsigned i=0;i<=size;i++){
+                Scene_Spot(s,dst,x+i,y,1);
+                Scene_Spot(s,dst,x+size-i,y+i,1);
+                Scene_Spot(s,dst,x+i,y+size,1);
+            }
+        }
+    }
     bool flakes=id==BG_SNOW || id==BG_WINTER, rain=id==BG_RAIN;
     unsigned n=rain ? 72U : id==BG_SNOW ? 104U : flakes ? 36U : id==BG_WIND ? 18U : 25U;
     for (unsigned i=0;i<n;i++){
