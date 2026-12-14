@@ -16,6 +16,8 @@ static struct {
     float re[N], im[N], sinT[N/2], cosT[N/2], window[N], noise[LAST];
     int16_t tail[N-320];
     unsigned votes, frames;
+    uint8_t sustained[LAST];
+    float ambient;
 } state FAST;
 
 /* 来自本板无语音录音的频谱中值。用缓慢分位数跟踪适应工作环境。 */
@@ -70,12 +72,30 @@ static void Spectrum(const int16_t *in)
 unsigned ChatVad_Step(const int16_t *in, bool recording)
 {
     Spectrum(in);
-    float best=0;
+    /* 以板上静音频谱为基准跟踪整帧底噪。各频点限幅后再求均值，
+     * 避免个别很强的人声谐波把整段的起录门限拉高。 */
+    float best=0,total=0;
     for (unsigned i=FIRST;i<LAST;i++)
     {
         float re=state.re[i], im=state.im[i], mag=sqrtf(re*re+im*im);
         float ref=state.noise[i];
-        float score=mag/ref;
+        float baseline=(i-FIRST < sizeof(quiet) ? quiet[i-FIRST]:15.0f)*256.0f;
+        float raw=mag/baseline;
+        total+=raw<2.5f ? raw:2.5f;
+        float level=baseline*state.ambient;
+        float score=mag/(level>ref ? level:ref);
+        /* 单个频点持续突出约一秒时吸收到噪声参考，避免稳态干扰
+         * 在录音期间一直清空尾静音计数。只更新检测器，不改 PCM。 */
+        if (score>2.5f)
+        {
+            if (state.sustained[i]<50U) state.sustained[i]++;
+        }
+        else if (state.sustained[i]) state.sustained[i]--;
+        if (state.sustained[i]>=50U)
+        {
+            state.noise[i]=mag;
+            continue;
+        }
         if (score>best) best=score;
         if (!recording)
         {
@@ -85,12 +105,18 @@ unsigned ChatVad_Step(const int16_t *in, bool recording)
             state.noise[i]=ref<low ? low : ref;
         }
     }
+    float instant=total/(LAST-FIRST);
+    /* 只在待机时压低宽带突发噪声的票值，已起录时保留较弱的尾音。 */
+    if (!recording && instant>state.ambient*1.12f && state.ambient>0.0f)
+        best*=state.ambient*1.12f/instant;
+    if (!state.frames) state.ambient=instant;
+    else state.ambient+=(instant-state.ambient)*(state.frames<20U ? .15f:.035f);
     if (state.frames<20U) state.frames++;
-    state.votes=(state.votes<<1) | (best>3.45f && state.frames>2U);
+    state.votes=(state.votes<<1) | (best>(recording ? 3.35f : 3.45f) && state.frames>2U);
     unsigned v=state.votes & (recording ? 0xffU : 0xfffffU);
     unsigned n=0;
     while (v) {n++; v&=v-1U;}
-    /* 回传挂起期间只算新的命中，避免把约两秒的尾静音继续延长。 */
-    if (recording) return ((state.votes & 1U) && n>=2U);
-    return n>=5U || (best>8 && n>=3U);
+    /* 只有本帧命中且近期有其他命中才能延长录音。零星尖峰不续时。 */
+    if (recording) return (state.votes&1U) && (n>=3U || (best>4.5f && n>=2U));
+    return (state.votes&1U) && (n>=(state.ambient>1.2f ? 7U : 5U) || (best>8 && n>=3U));
 }

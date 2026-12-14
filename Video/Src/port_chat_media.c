@@ -11,9 +11,9 @@
 #define PACK_BYTES 24285696U
 #define INDEX_CRC 0xbce49540U
 #define PACK_CRC 0x5b2729c8U
-#define TEMP "0:/BOOT/V21NEW.TMP"
-#define OLD "0:/BOOT/VOICE20.VAP"
-#define CHAT_APP_RELEASE 21U
+#define TEMP "0:/BOOT/V22NEW.TMP"
+#define OLD "0:/BOOT/VOICE21.VAP"
+#define CHAT_APP_RELEASE 22U
 #define FINAL "0:/BOOT/VOICE.VAP"
 #define BUF_SIZE 8192U
 /* SDMMC1 内部 DMA 可直接访问 AXI SRAM。D2 仅用于 CPU 处理的动画及声音。 */
@@ -86,20 +86,20 @@ static bool CheckPackage(const char *path, const uint8_t *app, uint32_t length)
     return f_close(&target)==FR_OK && ok;
 }
 
-/* 只允许迁移经过完整校验的原版 V20。使用自检期间空闲的音频区暂存包体。 */
-static bool Original20(const char *path)
+/* 只允许迁移经过完整校验的原版 V21。使用自检期间空闲的音频区暂存包体。 */
+static bool Original21(const char *path)
 {
-    const uint32_t length=1284928U;
+    const uint32_t length=1286208U;
     uint8_t *scratch=(uint8_t *)0xC1BA0000U;
     UINT got=0;
     if (f_open(&target,path,FA_READ)!=FR_OK) return false;
     bool ok=f_size(&target)==length+512U && f_read(&target,buffer,512,&got)==FR_OK && got==512U;
     uint32_t fields[8];
     memcpy(fields,buffer,sizeof(fields));
-    const uint32_t expected[]={0x31504156U,1U,BOOT_BOARD_ID,BOOT_VOICE_ID,20U,BOOT_APP_BASE,1284928U,0x74E465F2U};
+    const uint32_t expected[]={0x31504156U,1U,BOOT_BOARD_ID,BOOT_VOICE_ID,21U,BOOT_APP_BASE,1286208U,0x30D886BDU};
     uint32_t sum;
     memcpy(&sum,buffer+96,4);
-    ok=ok && !memcmp(fields,expected,sizeof(fields)) && sum==0x491F71DEU && ChatMedia_Crc(buffer,96U)==sum;
+    ok=ok && !memcmp(fields,expected,sizeof(fields)) && sum==0xDDBFBEDBU && ChatMedia_Crc(buffer,96U)==sum;
     for (uint32_t pos=0;ok && pos<length;pos+=BUF_SIZE)
     {
         uint32_t n=length-pos;
@@ -129,30 +129,37 @@ static unsigned Publish(void)
     FRESULT status=f_stat(FINAL,NULL);
     bool replace=status==FR_OK;
     if (replace && CheckPackage(FINAL,app,length))
-        return Original20(OLD) ? 0U : 39U;
+        return Original21(OLD) ? 0U : 39U;
     if (replace)
     {
-        if (!Original20(FINAL) || f_stat(OLD,NULL)!=FR_NO_FILE) return 32U;
+        if (!Original21(FINAL) || f_stat(OLD,NULL)!=FR_NO_FILE) return 32U;
     }
-    else if (status!=FR_NO_FILE || !Original20(OLD)) return 33U;
-    status=f_stat(TEMP,NULL);
-    if (status==FR_NO_FILE)
+    else if (status!=FR_NO_FILE || !Original21(OLD)) return 33U;
+    /* 上次写卡中断时，目录中可能只留下空的本版本临时文件。
+     * 不截断已有文件，非空临时包只能在逐字节校验通过后使用。 */
+    FILINFO info;
+    status=f_stat(TEMP,&info);
+    bool empty=status==FR_OK && !info.fsize && !(info.fattrib & (AM_DIR|AM_RDO));
+    if (status==FR_NO_FILE || empty)
     {
-        if (f_open(&target,TEMP,FA_WRITE|FA_CREATE_NEW)!=FR_OK) return 34U;
+        BYTE flags=FA_WRITE|(empty ? FA_OPEN_EXISTING : FA_CREATE_NEW);
+        if (f_open(&target,TEMP,flags)!=FR_OK) return 34U;
+        if (f_size(&target)!=0U) { (void)f_close(&target); return 34U; }
         UINT wrote=0;
         bool ok=f_write(&target,header,512U,&wrote)==FR_OK && wrote==512U;
         for (uint32_t pos=0;ok && pos<length;pos+=BUF_SIZE)
         {
             uint32_t n=length-pos;
             if (n>BUF_SIZE) n=BUF_SIZE;
-            ok=f_write(&target,app+pos,n,&wrote)==FR_OK && wrote==n;
+            memcpy(buffer,app+pos,n);
+            ok=f_write(&target,buffer,n,&wrote)==FR_OK && wrote==n;
             g_media[7]=pos+wrote;
         }
         if (f_close(&target)!=FR_OK || !ok) return 35U;
     }
     if (!CheckPackage(TEMP,app,length)) return 36U;
     if (replace && f_rename(FINAL,OLD)!=FR_OK) return 37U;
-    if (!Original20(OLD) || f_rename(TEMP,FINAL)!=FR_OK)
+    if (!Original21(OLD) || f_rename(TEMP,FINAL)!=FR_OK)
     {
         if (replace && f_stat(FINAL,NULL)==FR_NO_FILE) (void)f_rename(OLD,FINAL);
         return 38U;
@@ -171,7 +178,7 @@ static unsigned Publish(void)
 #define EDGE_CRC 0x7AE624D0U
 _Static_assert(0xC0000000U+INDEX_BYTES+PACK_BYTES<=0xC1730000U,"QGP1 pack");
 _Static_assert(0xC1730000U+EDGE_BYTES<=0xC1BA0000U,"edge staging");
-_Static_assert(0xC1BA0000U+1284928U<=0xC1D20000U,"V20 verification area");
+_Static_assert(0xC1BA0000U+1286208U<=0xC1D20000U,"V21 verification area");
 #define SCENE_CRC 0x604EE134U
 _Static_assert(0xC1D20000U+SCENE_BYTES<=0xC1E80000U,"background pack");
 _Static_assert(0xC1E80000U+800U*480U<=0xC2000000U,"background workspace");
