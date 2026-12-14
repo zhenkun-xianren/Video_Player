@@ -8,7 +8,7 @@ workspace = location.parent if location.name == 'Video_Player' else location
 board = Path("D:/desktop/internship_program/Video/Video")
 repo = workspace / "Video_Player"
 original = workspace / "outputs/七宫聊天屏_20261210/七宫实时动作桌面版"
-weather_tests = workspace / "outputs/程序5_北京时间与泰安天气_20261214/验证/test_weather.py"
+weather_tests = workspace / "outputs/程序5_北京时间日期星期_20261214/验证/test_weather.py"
 remote = "https://github.com/zhenkun-xianren/Video_Player.git"
 
 

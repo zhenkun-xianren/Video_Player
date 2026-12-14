@@ -1,4 +1,4 @@
-"""程序 5 只在用户询问时查询北京时间和泰安市区天气。"""
+"""程序 5 按北京时间回答时间、日期、星期和泰安市区天气。"""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -112,14 +112,65 @@ def _conditions(day, entry, cached, now):
             f"泰安は{when}、{ja}、気温は{_jp(temp)}度だよ。")
 
 
+# Keep the Beijing day marker with its question. In "今天几号，明天天气呢"
+# the word 今天 describes the date request, not a second weather forecast.
+_CALENDAR = re.compile(
+    r"(?P<today>今天|今日|现在|当前)?(?:的日期是|是什么|的|是)?"
+    r"(?:(?P<date>几月(?:几[号日])?|几[号日]|几几年|日期(?:是多少|是什么|是几号)?)|"
+    r"(?P<weekday>(?:星期|礼拜|周)几|星期多少|礼拜多少)|"
+    r"(?P<short>星期|礼拜|周|几|周期气节)(?=[呢啊呀啦和还]|今天|现在|当前|$))"
+)
+
+
+def _calendar_query(text):
+    """Recognize today's date/weekday and short ASR endings only in context."""
+    if re.search(r"农历|阴历|生日|节日|纪念日|保质期|生产日期|出生|截止|开学|考试|有效期|过期|星期几的歌", text):
+        return False, False, text
+    want_date = want_day = False
+
+    def take(match):
+        nonlocal want_date, want_day
+        short = match["short"]
+        if not match["today"]:
+            # Do not answer questions about another date with today's date.
+            before = text[:match.start()]
+            if short or not (want_date or want_day or re.search(
+                    r"^$|(?:七宫|请问|告诉我|查一下|查查|报一下|知道|时间|几点了|和|以及|跟|还有)$", before)):
+                return match[0]
+        want_date |= bool(match["date"]) or short == "几"
+        want_day |= bool(match["weekday"] or short)
+        return ""
+
+    remainder = _CALENDAR.sub(take, text)
+    return want_date, want_day, remainder
+
+
+def _calendar_line(now, want_date, want_day, clock):
+    zh, ja = [], []
+    if want_date:
+        value = f"{now.year}年{now.month}月{now.day}日"
+        zh.append(value)
+        ja.append(value)
+    if want_day:
+        zh.append("星期" + "一二三四五六日"[now.weekday()])
+        ja.append("月火水木金土日"[now.weekday()] + "曜日")
+    cn = "今天是" + "，".join(zh) + "。" if zh else ""
+    jp = "今日は" + "、".join(ja) + "だよ。" if ja else ""
+    if clock:
+        cn += f"现在是北京时间{now.hour}点{now.minute:02d}分。"
+        jp += f"今は北京時間で{now.hour}時{now.minute}分だよ。"
+    return "speak", cn, jp
+
+
 def answer(text, history=(), *, now=None):
     """Return (action, Chinese subtitle, Japanese speech) or None for normal chat."""
     t = re.sub(r"[\s，。、！？,!?.：:～]+", "", text)
     if re.search(r"翻译|怎么说|是什么意思|讲.{0,10}故事|写.{0,3}[诗文歌]|歌词|假如|如果|喜欢|讨厌|原理|为什么|设置|闹钟|提醒我|换背景|换个背景", t):
         return None
+    want_date, want_day, weather_text = _calendar_query(t)
     clock = bool(re.search(r"现在(?:是)?(?:北京)?(?:几[点时]|多少点|什么时间|的?时间)|"
                            r"北京的?时间(?:是|几|多少|现在|呢|了|和|以及|还|跟|$)|当前的?时间|报(?:一下|个|下)?时|告诉我(?:一下)?时间|"
-                           r"几点(?:钟|几分)?(?:了|啦|啊|呀|呢|$)|^时间$|^现在是什么时候|时间是多少", t))
+                           r"几点(?:钟|几分)?(?:了|啦|啊|呀|呢|$)|^时间$|^现在是什么时候|时间是多少|日期和时间|时间和日期", t))
     if re.search(r"几点(?:钟)?(?:起|睡|吃|下|上|开|去|到|出|回)|日出|日落|时差|时间过得|时间旅行|时间管理|时间安排", t):
         clock = False
     weather = bool(re.search(r"天气|气温|温度|几度|多少度|冷不冷|热不热|冷吗|热吗|"
@@ -128,16 +179,16 @@ def answer(text, history=(), *, now=None):
         weather = False
     if not weather and re.fullmatch(r"那?(?:今天|现在|明天|后天)(?:呢|呐|怎么样|如何)?", t) and history:
         weather = bool(re.search(r"泰安(?:现在|明天|后天|昨天|\d{2}:)", history[-1]["content"]))
-    if not clock and not weather:
+    if not (clock or want_date or want_day or weather):
         return None
 
     now = datetime.now(BEIJING) if now is None else now.astimezone(BEIJING)
     lines = []
-    if clock:
-        lines.append(("speak", f"现在是北京时间{now.hour}点{now.minute:02d}分。",
-                      f"今は北京時間で{now.hour}時{now.minute}分だよ。"))
+    if clock or want_date or want_day:
+        lines.append(_calendar_line(now, want_date, want_day, clock))
     if not weather:
         return lines
+    t = weather_text
     if re.search(r"北京|上海|广州|深圳|青岛|济南|南京|杭州|成都|天津|武汉|重庆|东京|纽约|西安|泰山顶", re.sub(r"北京(?:的?时间|现在几点)", "", t)):
         return lines + [("speak", "我目前只能查询山东泰安市区的天气。", "今は泰安市内の天気だけ調べられるよ。")]
     if re.search(r"大后天|昨天|(?<!当)前天|下周|上周|一周|七天|未来三天|下星期", t):
