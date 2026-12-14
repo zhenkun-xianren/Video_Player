@@ -20,6 +20,16 @@ const voice=process.argv.includes('--voice');
     await page.goto(base+'#outfit=normal&background=rain');
     await check(()=>window.companion&&companion.inspect().background==='rain');
     if(!voice)await page.locator('#voice').evaluate(el=>{el.checked=false;el.dispatchEvent(new Event('change'))});
+    // Record every change of native source frame in the actual browser.
+    await page.evaluate(()=>{
+      const trace=window.farewellFrames=[];
+      const watch=()=>{
+        const s=window.companion.inspect().clip;
+        if(s.night&&s.index!==trace.at(-1))trace.push(s.index);
+        if(s.night!=='sleep')requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
     await page.locator('.prompts').getByText('晚安',{exact:true}).click();
     await check(()=>companion.inspect().clip.night==='wave');
     let s=await state();
@@ -33,6 +43,10 @@ const voice=process.argv.includes('--voice');
     await page.locator('[data-camera="full"]').click();
     await check(()=>companion.inspect().clip.night==='bow');
     await check(()=>companion.inspect().sleeping&&!companion.inspect().busy);
+    const trace=await page.evaluate(()=>window.farewellFrames);
+    const handoff=trace.slice(trace.indexOf(15),trace.indexOf(150)+1);
+    assert.deepEqual(handoff,[15,20,21,22,23,24,359,360,364,365,366,367,368,369,150]);
+    console.log('Verified open palm and single inward return',handoff.join(' '));
     const refreshed=page.waitForResponse(r=>r.url().includes('/api/environment'));
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await refreshed;

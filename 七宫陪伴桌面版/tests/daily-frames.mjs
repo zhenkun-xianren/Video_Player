@@ -42,8 +42,8 @@ int main(void){
   FILE *f=fopen("INDEX.BIN","rb");
   if(!f||fread(idx,1,sizeof(idx),f)!=sizeof(idx))return 1;
   fclose(f);
-  unsigned id,phase,night=0,change_at=0;
-  const unsigned last=U16(CLIP(1)+16)+U16(CLIP(1)+18)-1;
+  unsigned id,phase,night=0;
+  const unsigned wave=U16(CLIP(1)+16), hands=U16(CLIP(15)+16);
   const unsigned closed=U16(CLIP(6)+16)+12;
   while(scanf("%u%u%u",&NOW,&id,&phase)==3){
     app.phase=phase;
@@ -52,13 +52,16 @@ int main(void){
     if(id==101){night=1;Motion(1);}
     else if(id==102){night=4;app.action=app.clip=6;app.frame=12;app.next=NOW;}
     else if(id){night=0;Motion(id);}
-    if(night==2 && NOW>=change_at){night=3;Motion(6);}
     if(night==4 && !app.clip && NOW>=app.next){night=0; Motion(2);}
     if(!Animate())return 2;
-    if(night==1 && shown==last){
-      change_at=NOW+U16(ENTRY(last-1)+12);
-      night=2;
+    /* The desktop selects ranges of the original film. Retain the C
+       driver's own deadline at the boundary, including on delayed ticks. */
+    if(night==1 && shown==wave+15)app.frame=20;
+    if(night==1 && shown==wave+24){
+      unsigned due=app.next;
+      Motion(6);app.next=due;app.frame=6;night=3;
     }
+    if(night==3 && shown==hands+7)app.frame=11;
     if(night==3 && shown==closed){night=0;app.clip=0;}
     printf("%u\\n",shown);
   }
@@ -114,10 +117,13 @@ run(5,1200,true);run(7,1600,true);run(3,2700);
 for(let i=0;i<160;i++)run((i*7)%10+1,150+i%8*31,i%2===0);
 run(4,3500,true,210);
 const ordinary=samples.length;
-const expectedNight=[11,1,15,6].flatMap(id=>{
-  const row=rows[id-1];
-  return Array.from({length:id===6?13:row.length},(_,i)=>row.start+i);
-});
+const span=(id,first,last)=>Array.from({length:last-first+1},(_,i)=>rows[id-1].start+first+i);
+// Palm open → hand at chest level → hands on scarf → closed eyes.
+// Ordinary greet and shy continue to use their complete untrimmed clips.
+const expectedNight=[
+  ...span(11,0,5),...span(1,0,15),...span(1,20,24),
+  ...span(15,6,7),...span(15,11,16),...span(6,0,12)
+];
 for(const step of [1000/60,1000/30,1000/120,52]){
   run(3,850);
   const sequence=[];

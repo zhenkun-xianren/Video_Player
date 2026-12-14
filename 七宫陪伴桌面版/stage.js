@@ -1,6 +1,6 @@
 import {createJoints} from './joints.js?v=arm-motion-3';
 import {createPortrait,paintOutfit,outfitTransform} from './portrait.js';
-import {createSpriteAvatar} from './sprite-avatar.js?v=night-native-5';
+import {createSpriteAvatar} from './sprite-avatar.js?v=night-native-6';
 
 const panels = ['dawn','day','dusk','night','winter','rain','heat','bedroom'];
 const sleep = {sky:'night',background:'bedroom',outfit:'pajamas',effect:'clear',action:'bed'};

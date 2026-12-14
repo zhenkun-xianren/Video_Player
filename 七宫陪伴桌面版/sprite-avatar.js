@@ -31,10 +31,11 @@ export async function createSpriteAvatar(){
   const [,,width,height]=source.crop;
   let action=0,clip=0,frame=0,next=null,speaking=false,zoom=1;
   let shown=SPEAK,cell=0,framesRendered=0;
-  // Same Motion / Animate pair as app_chat.c. Goodnight supplies two
-  // commands to this player. Waking resumes the same clip at the closed-eye pose.
+  // Use the board player and its native cell durations. Only the bedtime
+  // route trims the overlap between the two gestures (zero-based cells).
   const WAVE=1,BOW=6,CLOSED=12;
-  let night=null,cue=null,waking=null;
+  const HANDS=entry[BOW];
+  let night=null,waking=null;
   function motion(id,inSpeech){
     speaking=inSpeech;
     if(!id){
@@ -50,7 +51,6 @@ export async function createSpriteAvatar(){
   }
   function change(name,inSpeech=false,reduced=false){
     const id=ids.get(name)??aliases[name]??(inSpeech?SPEAK:0);
-    cue=null;
     if(name==='bed'){
       waking=null;
       night='lift';
@@ -81,16 +81,24 @@ export async function createSpriteAvatar(){
       waking=null;
       motion(target.id,target.speaking);
     }
-    if(cue!==null&&now>=cue){
-      cue=null;
-      night='hands';
-      motion(BOW,false);
-    }
     // app_chat.c Animate(). Draw at most one new source frame per refresh.
     // Keep the absolute deadlines, including the first and last frame holds.
     if(!clip)return;
     if(next===null)next=now;
     if(now<next)return;
+    if(night==='wave'&&clip===WAVE){
+      // Keep the palm open for the farewell; 16..19 close and reopen it.
+      if(frame===16)frame=20;
+      // At 24 the wrist is still raised. The rest of the standalone wave
+      // drops it to the skirt. Go directly to the matching raised elbow.
+      if(frame===25){
+        night='hands';
+        action=BOW;clip=HANDS;frame=6;
+      }
+    }
+    // 8..10 briefly change the character's scale and move the hand back
+    // outward. 7 and 11 share the shoulder line and continue inward.
+    if(night==='hands'&&clip===HANDS&&frame===8)frame=11;
     shown=clip;
     cell=frame;
     framesRendered++;
@@ -100,9 +108,6 @@ export async function createSpriteAvatar(){
     if(night){
       if(shown===WAVE){
         night='wave';
-        // Like a new line on the board, issue Motion(6) before the static
-        // tail of the greeting expires. Keep its final moving frame cadence.
-        if(cell===delays.length-1)cue=now+delays[cell-1];
       }else if(shown===BOW){
         night='bow';
         if(cell===CLOSED){
