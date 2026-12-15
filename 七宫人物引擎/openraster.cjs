@@ -30,7 +30,7 @@ async function main(){
  p.scale(1.5,1.5);p.imageSmoothingQuality='high'
  rig.draw(p,meta,imgs,ctl.pose('idle',0))
  const thumb=createCanvas(160,240);thumb.getContext('2d').drawImage(full,0,0,160,240)
- const names=[['handR','右手掌'],['foreR','右前臂与袖口'],['capeR','披肩前缘'],['upperR','右上臂'],['coat','外套与扶领侧手臂'],['mouth3','口型 · 圆',true],['mouth2','口型 · 开',true],['mouth1','口型 · 小',true],['blink','闭眼',true],['head','头部与双马尾'],['legs','下肢与落脚点']]
+ const names=meta.layersOrder.map(([k,link,title,hide])=>[k,title,hide]).reverse()
  let xml='<?xml version="1.0" encoding="UTF-8"?>\n<image w="720" h="1080" name="七宫 · 日常装" version="0.0.3" xres="96" yres="96"><stack>\n'
  for(const [k,name,hide] of names){
     const [x,y]=meta.layers[k].box
@@ -40,7 +40,7 @@ async function main(){
  }
  xml+='</stack></image>'
  entries.push(['stack.xml',xml],['mergedimage.png',full.toBuffer('image/png')],['Thumbnails/thumbnail.png',thumb.toBuffer('image/png')])
- const dest=path.join(root,'Art','Daily-v1')
+ const dest=path.join(root,'Art','Daily-v2')
  fs.mkdirSync(dest,{recursive:true})
  const out=path.join(dest,'七宫_日常装_分层源稿.ora')
  if(fs.existsSync(out))throw Error('Source exists. Save a new revision before exporting.')

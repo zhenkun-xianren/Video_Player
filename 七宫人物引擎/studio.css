@@ -73,3 +73,45 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
 .picture{min-height:465px;max-height:calc(100svh - 188px)}footer{padding-top:10px}
 }
 @media(max-width:830px){body{padding:0 14px 20px}header,footer,main{max-width:540px}header{height:69px}h1{font-size:18px}.brand{gap:7px}.brand svg{width:33px}.brand b,.headinfo i,footer span:first-child{display:none}main{grid-template-columns:1fr;gap:16px}.picture{min-height:380px;max-height:none;aspect-ratio:.76}.panel{padding:22px 18px;gap:19px}.controls{gap:10px}.transport{padding:4px 13px 9px}#buttons button{gap:5px;font-size:12px}#switches{gap:14px 20px}footer{justify-content:center}}
+
+.handBar{display:flex;align-items:center;gap:14px;margin-top:15px}
+.handBar h3{font-size:13px;white-space:nowrap}
+#hands{background:#f6f0f3;flex:1;border-radius:10px;padding:3px;display:grid;grid-template-columns:repeat(5,1fr)}
+#hands button{font-size:12px;min-height:28px;border-radius:8px;color:#785865}
+#hands button[aria-pressed=true]{background:#fff;color:#942d57;font-weight:700;box-shadow:0 1px 5px #65204324}
+#hands button:hover{color:#9a345b}
+#buttons button{padding:10px 1px}
+#buttons button:nth-child(-n+3){color:#923756;border-color:#e5b7c8}
+@media (min-width:831px){
+ .picture{max-height:none;min-height:0;aspect-ratio:unset;flex:1 0 0}
+ .panel{gap:15px;padding:22px 26px}
+ .row{margin-bottom:10px}
+ .options,.backgrounds{padding-top:14px}
+ #views span{height:48px}
+}
+@media (max-height:855px) and (min-width:831px){
+ .panel{gap:12px;padding:15px 23px}
+ .title h2{font-size:28px}
+ .options,.backgrounds{padding-top:12px}
+ .demo{padding:7px 12px}
+ .row{margin-bottom:8px}
+ #buttons{gap:7px;margin-top:9px}
+ #buttons button{padding:8px 0}
+ .handBar{margin-top:10px}
+ #switches{gap:9px 26px}
+ #views span{height:39px}
+}
+@media (max-height:777px) and (min-width:831px){
+ header{height:56px}
+ .panel{gap:10px;padding:13px 20px}
+ .options,.backgrounds{padding-top:10px}
+ #buttons button{padding:6px 0}
+ .demo{padding:5px 10px}
+ .handBar{margin-top:8px}
+ #views span{height:34px}
+ h3{font-size:15px}
+ .row{margin-bottom:7px}
+ .transport{height:68px}
+}
+@media(max-width:940px) and (min-width:831px){header,main,footer{width:100%}.panel{padding:15px} .controls{gap:9px}}
+@media(max-width:830px){.handBar{gap:10px}#buttons button{padding:10px 0;gap:4px}#hands button{min-height:32px}}

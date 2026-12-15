@@ -5,7 +5,7 @@ const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const rig=require('./daily-rig.json')
 const root=process.env.QG_STUDIO||'D:/QigongStudio'
 const source=path.join(root,'Originals',rig.source)
-const target=path.join(root,'Models/Daily-v1')
+const target=path.join(root,'Models/Daily-v2')
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex')
 const write=(name,data)=>fs.writeFileSync(path.join(target,name),data)
 const read=name=>fs.readFileSync(path.join(source,name))
@@ -13,12 +13,12 @@ async function main(){
  fs.mkdirSync(target,{recursive:true})
  const files=JSON.parse(read('manifest.json'))
  for(const {file,sha256} of files)if(hash(read(file))!==sha256)throw Error('Changed original '+file)
- const names=['speak','speak-point','speak-both','speak-chest']
+ const names=['speak','speak-point','speak-both','speak-chest','nod']
  const input=await Promise.all(names.map(n=>loadImage(read('motion/action-'+n+'.png'))))
- const atlas=new Map([[90,input[0]],[210,input[1]],[240,input[2]],[270,input[3]]])
+ const atlas=new Map([[90,input[0]],[210,input[1]],[240,input[2]],[270,input[3]],[120,input[4]]])
  const c=createCanvas(320,480),g=c.getContext('2d')
  let signature=''
- for(const a of input){
+ for(const a of input.slice(0,4)){
    g.clearRect(0,0,320,480);g.drawImage(a,0,0)
    const current=hash(c.data())
    if(current!=='78a1046f5cefef4239c81a6e8ccc1b692c2e206cca442b14a74337898ef9495e')throw Error('Unexpected idle pose')
@@ -56,8 +56,22 @@ async function main(){
  layer('coat',[42,140,386,430],(draw,p)=>{
    p.clip(new Path2D(m.collar));draw(90)
    draw(null,m.clearR)
+   // Cell 123 reveals the original ribbon and embroidery behind her lifted arm.
+   draw(null,m.shoulderLeftEdge)
+   draw(123,m.revealL,-1,-3);draw(null,m.capEdge)
+   draw(90,m.lineL,-22,5);draw(90,m.lineL2,-40,5)
  })
  for(const [k,box] of Object.entries({upperR:[134,230,90,100],foreR:[114,268,80,76],handR:[60,298,100,98],capeR:[136,190,102,88]}))layer(k,box,draw=>draw(90,m[k]))
+ layer('capeL',[284,180,86,96],draw=>draw(123,m.capeL,-1,-3))
+ layer('upperL',[290,212,48,72],(draw,p)=>{
+   p.save();p.clip(new Path2D(m.upperL));p.translate(318,250);p.scale(1.11,1.7);p.translate(-321,-243);draw(90);p.restore()
+ })
+ layer('foreL',[296,192,52,94],draw=>{draw(90,m.foreL);draw(90,m.elbowL,-4,16);draw(90,m.cuffL,0,-12)})
+ layer('handL',[278,170,52,52],draw=>draw(90,m.handL))
+ for(const [key] of rig.digits){
+   const box=key.endsWith('R')?[70,314,60,76]:[268,172,40,38]
+   layer(key,box,draw=>draw(90,m[key]))
+ }
  const scenery=await loadImage(path.join(source,'art/views.png'))
  for(const [k,i] of [['dawn',0],['night',3],['room',7]]){
    const scene=createCanvas(360,540)
@@ -65,7 +79,7 @@ async function main(){
    const buf=scene.toBuffer('image/png');write(k+'.png',buf)
    layers[k]={box:[0,0,480,720],sha256:hash(buf)}
  }
- const meta={id:rig.id,revision:rig.revision,source:rig.source,reference:signature,space:rig.space,joints:rig.joints,limits:rig.limits,layers}
+ const meta={id:rig.id,revision:rig.revision,source:rig.source,reference:signature,space:rig.space,joints:rig.joints,limits:rig.limits,digits:rig.digits,layersOrder:rig.layersOrder,layers}
  write('model.json',JSON.stringify(meta,null,2)+'\n')
  console.log('Verified',files.length,'files and 4 matching rest cells. Baked',Object.keys(layers).length,'assets')
 }

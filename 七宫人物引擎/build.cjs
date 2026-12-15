@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto')
 const {root,model}=require('./local.cjs')
-const version='0.1.0'
+const version=require('./package.json').version
 const out=path.join(root,'Previews',version)
 const lib=require('./motions.json')
 const metadata=JSON.parse(fs.readFileSync(path.join(model,'model.json')))
@@ -16,9 +16,9 @@ const inline='window.ASSETS='+JSON.stringify({lib,model:metadata,data}).replace(
 const scripts=['engine.js','scene.js','studio.js'].map(get).join(';\n')
 const html=get('index.template.html').replace('/*STYLE*/',()=>get('studio.css')).replace('/*BUNDLE*/',()=>inline+scripts)
 fs.mkdirSync(out,{recursive:true})
-fs.mkdirSync(path.join(root,'Motions/v1'),{recursive:true})
-fs.copyFileSync(path.join(__dirname,'motions.json'),path.join(root,'Motions/v1/motions.json'))
+fs.mkdirSync(path.join(root,'Motions/v2'),{recursive:true})
+fs.copyFileSync(path.join(__dirname,'motions.json'),path.join(root,'Motions/v2/motions.json'))
 fs.copyFileSync(path.join(__dirname,'daily-rig.json'),path.join(model,'daily-rig.json'))
 fs.writeFileSync(path.join(out,'七宫动作工坊.html'),html)
-fs.writeFileSync(path.join(root,'七宫动作工坊.html'),html)
-console.log(path.join(root,'七宫动作工坊.html'))
+if(!process.env.QG_STAGE)fs.writeFileSync(path.join(root,'七宫动作工坊.html'),html)
+console.log(path.join(out,'七宫动作工坊.html'))

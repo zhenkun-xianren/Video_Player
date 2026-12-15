@@ -33,6 +33,7 @@ function studio(rig,model,images){
      }
      line([model.joints.hip,q.points[1],q.points[0]],'#ffec9f')
      line(q.points.slice(1),'#87ffe1')
+     line([q.points[1],...q.left],'#fea7c7')
    }
    g.restore()
    return q

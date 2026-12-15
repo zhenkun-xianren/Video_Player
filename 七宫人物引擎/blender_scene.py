@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
-assets = base / 'Models' / 'Daily-v1'
-out = base / 'Animation' / 'Daily-v1'
+assets = base / 'Models' / 'Daily-v2'
+out = base / 'Animation' / 'Daily-v2'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
@@ -17,7 +17,7 @@ meta = json.loads((assets/'model.json').read_text('utf-8'))
 clip = json.loads((out/'performance.json').read_text('utf-8'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
-scene.name='七宫 · 基础动作'
+scene.name='七宫 · 双臂与手型'
 scene.frame_start=1
 scene.frame_end=len(clip['frames'])-1
 scene.render.fps=clip['fps']
@@ -29,7 +29,8 @@ scene.view_settings.view_transform='Standard'
 scene.render.film_transparent=True
 scene.render.engine='CYCLES'
 scene.cycles.device='CPU'
-scene.cycles.samples=2
+scene.cycles.samples=32
+scene.cycles.use_adaptive_sampling=False
 scene.cycles.use_denoising=False
 scene.cycles.transparent_max_bounces=32
 scene.render.filepath='//renders/七宫_'
@@ -65,9 +66,21 @@ neck=joint('领口  |  颈部连接',J['neck'],hip)
 head=joint('头部  |  侧倾',J['neck'])
 constraint=head.constraints.new('COPY_LOCATION')
 constraint.target=neck
-shoulder=joint('右肩  |  抬臂',J['shoulderR'],hip)
-elbow=joint('右肘  |  屈伸',J['elbowR'],shoulder)
-wrist=joint('右腕  |  挥手',J['wristR'],elbow)
+links={'root':None, 'torso':hip, 'head':head}
+motions=[(head,'tilt')]
+for side,label in [('R','右'),('L','左')]:
+    suffix='' if side=='R' else 'L'
+    holder=joint(label+'锁骨  |  肩带联动',J['collar'],hip)
+    links['collar'+side]=holder
+    motions.append((holder,'clav'+side))
+    for name,key,title,channel in [('upper','shoulder','肩  |  抬臂','upper'),('fore','elbow','肘  |  屈伸','fore'),('hand','wrist','腕  |  转腕','palm')]:
+        holder=joint(label+title,J[key+side],holder)
+        motions.append((holder,channel+suffix))
+        links[name+suffix]=holder
+wrist=links['handL']
+titles={key:title for key,link,title,*rest in meta['layersOrder']}
+for key,parent,at,drive,angle,depth in meta['digits']:
+    links['digit_'+key]=joint(titles[key]+'  |  指根',at,links[parent])
 def sprite(key,title,parent,z):
     x,y,w,h=meta['layers'][key]['box']
     origin=parent['origin'] if parent else [240,360]
@@ -109,15 +122,11 @@ def sprite(key,title,parent,z):
     mesh.materials.append(mat)
     return obj
 sprite('dawn','晨光背景',None,-2)
-sprite('legs','下肢',None,0)
-sprite('head','头部和双马尾',head,1)
-eye=sprite('blink','闭眼',head,2)
-mouths=[sprite('mouth'+str(i),'口型 '+str(i),head,3+i) for i in [1,2,3]]
-sprite('coat','日常装与扶领手',hip,7)
-sprite('upperR','右上臂',shoulder,8)
-sprite('capeR','披肩',hip,9)
-sprite('foreR','右前臂',elbow,10)
-sprite('handR','右手掌',wrist,11)
+layers={}
+for z,(key,link,title,*rest) in enumerate(meta['layersOrder']):
+    layers[key]=sprite(key,title,links[link],z)
+eye=layers['blink']
+mouths=[layers['mouth'+str(i)] for i in [1,2,3]]
 for t,label in clip['markers']:
     scene.timeline_markers.new(label,frame=1+round(t*clip['fps']))
 def angular(obj,v,i):
@@ -133,8 +142,18 @@ for i,p in enumerate(clip['frames'],1):
     angular(hip,math.degrees(math.atan2(p['lean'],d)),i)
     hip.scale.y=math.hypot(p['lean'],d)/length
     hip.keyframe_insert('scale',index=1,frame=i)
-    for obj,k in [(head,'tilt'),(shoulder,'upper'),(elbow,'fore'),(wrist,'palm')]:
+    for obj,k in motions:
         angular(obj,p[k],i)
+    reach=1+.115*min(1,max(0,p['foreL']/130))
+    links['foreL'].scale=(reach,reach,1)
+    links['foreL'].keyframe_insert('scale',frame=i)
+    for key,parent,at,drive,angle,depth in meta['digits']:
+        obj=links['digit_'+key]
+        val=p[drive]
+        angular(obj,angle*val*(.45 if val<0 else 1),i)
+        size=1+depth*min(0,val)
+        obj.scale=(size,1,1) if key.endswith('L') else (1,size,1)
+        obj.keyframe_insert('scale',frame=i)
     visible(eye,p['eyes'],i)
     for k,obj in enumerate(mouths,1):
         visible(obj,p['mouth']==k,i)
@@ -150,7 +169,7 @@ for screen in bpy.data.screens:
             space.region_3d.view_perspective='CAMERA'
             space.overlay.show_overlays=False
             space.shading.type='MATERIAL'
-scene.frame_set(46)
+scene.frame_set(49)
 bpy.context.view_layer.objects.active=wrist
 wrist.select_set(True)
 bpy.ops.wm.save_as_mainfile(filepath=str(target),compress=True)

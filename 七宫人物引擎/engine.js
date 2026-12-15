@@ -16,12 +16,21 @@ function interpolate(frames,t,k){
  return l[k]+(r[k]-l[k])*u*u*(3-2*u)+h*u*v*(v*rate(j-1)-u*rate(j))
 }
 function validate(model,lib){
+ if(new Set(lib.channels).size!==lib.channels.length||lib.channels.length!==Object.keys(model.limits).length||lib.channels.some(k=>!Object.hasOwn(model.limits,k)))throw Error('关节通道不匹配')
  if(lib.rig!==model.id||lib.schema!==1)throw Error('骨架或动作版本不匹配')
+ for(const {values} of Object.values(lib.handPoses)){
+   if(values.length!==lib.handChannels.length||values.some((v,i)=>{
+     const bound=model.limits[lib.handChannels[i]]
+     return !bound||!Number.isFinite(v)||v<bound[0]||v>bound[1]
+   }))throw Error('手型参数无效')
+ }
  for(const a of Object.values(lib.actions)){
+   if(!Number.isFinite(a.duration)||a.duration<=0)throw Error('无效动作时长')
    const spans={}
    for(const [start,id] of a.parts){
      const c=lib.curves[id]
      if(!c||!Number.isFinite(start)||start<0||c.keys.length<2||start+c.keys.at(-1)[0]>a.duration)throw Error('动作长度无效 '+id)
+     if(c.keys[0][0]!==0||[c.keys[0],c.keys.at(-1)].some(f=>f.slice(1).some(v=>v!==0)))throw Error('动作须从基准姿势起止 '+id)
      for(const [k,name] of c.tracks.entries()){
        const range=model.limits[name]
        if(!range||!lib.channels.includes(name))throw Error('未知关节 '+name)
@@ -86,7 +95,13 @@ function create(model,lib){
        id=Object.hasOwn(lib.actions,next)?next:'idle'
        const goal=pose(id,0),offset=zero(),speed=zero()
        for(const k of channels){offset[k]=origin[k]-goal[k];speed[k]=(origin[k]-prior[k])/h}
-       const duration=.29+.41*Math.min(1,Math.abs(offset.fore)/96)
+       const travel=Math.max(Math.abs(offset.fore)/96,Math.abs(offset.foreL)/106,Math.abs(offset.palmL)/49)
+       const duration=.30+.44*Math.min(1,travel)
+       // Constrain incoming tangent at rapid interruptions to avoid overshooting a joint stop.
+       for(const k of channels){
+         const [lo,hi]=model.limits[k]
+         speed[k]=clamp(speed[k],3*(lo-origin[k])/duration,3*(hi-origin[k])/duration)
+       }
        blend=instant?null:{offset,speed,duration}
        age=0
      },
@@ -102,7 +117,30 @@ function create(model,lib){
    if(settings.speaking)p.mouth=[1,2,2,1,0,1,3,1,0,1,2,1,0][Math.floor(t*22)%13]
    return p
  }
- return {pose,player,decorate}
+ // The hand pose overlay has its own clock. Changing it never restarts an action.
+ function hands(){
+   let id='auto',from=null,age=0
+   const duration=.26
+   function sample(p){
+     if(!from&&id==='auto')return p
+     const u=clamp(age/duration,0,1),mix=u*u*(3-2*u)
+     const q={...p}
+     lib.handChannels.forEach((k,i)=>{
+       const target=id==='auto'?p[k]:lib.handPoses[id].values[i]
+       q[k]=from?from[k]+mix*(target-from[k]):target
+     })
+     return q
+   }
+   return {sample,get id(){return id},get moving(){return !!from},
+     set(key,p,instant=false){
+       if(key!=='auto'&&!Object.hasOwn(lib.handPoses,key))throw Error('未知手型 '+key)
+       from=instant?null:sample(p)
+       age=0;id=key
+     },
+     advance(dt){if(from&&Number.isFinite(dt)&&dt>=0){age+=dt;if(age>=duration)from=null}}
+   }
+ }
+ return {pose,player,decorate,hands}
 }
 const translate=(x,y)=>[1,0,0,1,x,y]
 function mul(a,b){
@@ -121,24 +159,34 @@ function solve(model,p){
  const torso=mul(mul(translate(hx,hy),[c,s,-s*length,c*length,0,0]),translate(-hx,-hy))
  const neck=xy(torso,j.neck)
  const head=about(translate(neck[0]-nx,neck[1]-ny),j.neck,p.tilt)
- const upper=about(torso,j.shoulderR,p.upper),fore=about(upper,j.elbowR,p.fore),hand=about(fore,j.wristR,p.palm)
- return {root:translate(0,0),torso,head,upper,fore,hand,
-  points:[xy(head,[243,101]),neck,xy(torso,j.shoulderR),xy(upper,j.elbowR),xy(fore,j.wristR),xy(hand,j.palmR)]}
+ const collarR=about(torso,j.collar,p.clavR??0),collarL=about(torso,j.collar,p.clavL??0)
+ const upper=about(collarR,j.shoulderR,p.upper),fore=about(upper,j.elbowR,p.fore),hand=about(fore,j.wristR,p.palm)
+ // The bent forearm is foreshortened in the reference. Restore length around
+ // the elbow as it turns out, leaving the shoulder and the wrist joint welded.
+ const reach=1+.115*clamp((p.foreL??0)/130,0,1)
+ const [ex,ey]=j.elbowL
+ const upperL=about(collarL,j.shoulderL,p.upperL??0)
+ const foreL=mul(about(upperL,j.elbowL,p.foreL??0),[reach,0,0,reach,ex*(1-reach),ey*(1-reach)])
+ const handL=about(foreL,j.wristL,p.palmL??0)
+ const q={root:translate(0,0),torso,head,collarR,collarL,upper,fore,hand,upperL,foreL,handL,
+  points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(fore,j.wristR),xy(hand,j.palmR)],
+  left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(foreL,j.wristL),xy(handL,j.palmL)]}
+ // One rigid link per finger or group. Use local foreshortening for a curled pose.
+ for(const [name,parent,pivot,drive,angle,depth] of model.digits){
+   const value=p[drive]??0, [x,y]=pivot
+   const s=1+depth*Math.min(0,value)
+   const rot=about(q[parent],pivot,angle*(value<0?value*.45:value))
+   const squash=name.endsWith('L')?[s,0,0,1,x*(1-s),0]:[1,0,0,s,0,y*(1-s)]
+   q['digit_'+name]=mul(rot,squash)
+ }
+ return q
 }
 function draw(g,model,images,p){
  const q=solve(model,p)
- function paint(name,m){
-   g.save();g.transform(...m);g.drawImage(images[name],...model.layers[name].box);g.restore()
+ for(const [name,link] of model.layersOrder){
+   if(name==='blink'&&!p.eyes||name.startsWith('mouth')&&name!=='mouth'+p.mouth)continue
+   g.save();g.transform(...q[link]);g.drawImage(images[name],...model.layers[name].box);g.restore()
  }
- paint('legs',q.root)
- paint('head',q.head)
- if(p.eyes)paint('blink',q.head)
- if(p.mouth)paint('mouth'+p.mouth,q.head)
- paint('coat',q.torso)
- paint('upperR',q.upper)
- paint('capeR',q.torso)
- paint('foreR',q.fore)
- paint('handR',q.hand)
  return q
 }
 const api={create,solve,draw,xy,validate}

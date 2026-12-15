@@ -1,12 +1,20 @@
-# 七宫动作工坊 0.1.0
+# 七宫动作工坊 0.2.0
 
-电脑端独立的日常装人物制作与检查工具。打开生成的 `七宫动作工坊.html` 即可离线播放，成品不依赖 Node、Krita 或 Blender。组合演示 12 秒，另有九个可单独切换的动作。空格暂停，Esc 让七宫收手倾听。打开“显示骨骼”，用 0.25 倍速观察颈部和手臂。
+离线二维动作预览。V0.2 使用程序 5 的日常装原图，新增左右独立的肩、肘、腕，肩带联动及手指控制。共有 22 个角色图层和 14 个连续通道。首页有 12 个单独动作和 16 秒组合演示，播放器同时保留第一版的 basic 组合用于回归检查。
 
-## 资源与构建
+## 直接查看
 
-本机资源库默认位于 `D:\QigongStudio`。仓库只提供本工具源码，原始图集、绘画工程及预览保存在本机。生成前请用独立的资源目录，避免重新编译时改动已编辑的图层。
+在已有资源库的电脑上打开 `D:\QigongStudio\七宫动作工坊.html`，或双击项目目录的启动七宫动作工坊.cmd。成品只需浏览器，无需启动服务。按空格暂停，按 Esc 收手倾听，可拖动进度和切换背景。
 
-开发环境使用 Node.js 22.23，依赖版本见 package.json。在本目录运行 PowerShell 命令。已有可用依赖时可跳过 npm install。
+选择双手摊开，约 1.2 秒时暂停，在自然、张开、收拢、抬指间切换。切回跟随后会恢复当前动作的手型。打开显示骨骼可以观察两条肩肘腕关节链。手型覆盖有独立的时间进度，打断时平滑退出。
+
+## 版本
+
+人物系统的源码分支为 `feature/character-system`。标签 `character-v0.1.0` 对应首版，`character-v0.2.0` 对应双臂版。V0.1 的程序、素材和两个编辑工程仍在本机各自的版本目录。Git 只存放工坊源码、配置、测试、文档和启动脚本。本机原始画稿与导出文件独立存放。
+
+## 从原始图集构建
+
+开发环境为 Node.js 22.23，依赖见 package.json。下列 PowerShell 命令在本目录中运行，示例使用单独的资源目录以保留已编辑的内容。
 
 ```powershell
 npm install
@@ -16,18 +24,22 @@ node prepare.cjs
 node build.cjs
 node check.cjs
 node browser-test.cjs
+node render.cjs
 ```
 
-- 首次归档从本机已有的 motion 和 art 文件夹复制素材，第二个可选参数为原帧索引 INDEX.BIN 的路径。已存在 `Originals\Program5-v1` 时跳过 snapshot。归档脚本拒绝覆盖旧版。
-- prepare 校验归档中的 SHA-256 清单和四张图集共用的待机姿势，再生成 `Models\Daily-v1`。修改动作时只需重跑 build 和测试。build 会核对图层校验值，把模型、动作和背景打包进单个 HTML。
-- check 检查关节连接、活动范围、遮挡接缝、边缘裁切及动作打断，写入 `Reports\0.1.0\motion-check.json`。浏览器测试可用 CHROME_PATH 指定 Chrome 可执行文件。
-- render 需要支持 libx264 的 FFmpeg，可用环境变量 FFMPEG 指定路径。运行 `node render.cjs` 生成 720 × 1080 静音视频和六姿势对照图。
+- 首次归档从已有工程的 motion 和 art 文件夹导入素材。原帧索引 INDEX.BIN 的路径是可选的第二个参数。资源库已有 Originals/Program5-v1 时可跳过 snapshot，它不会覆盖已有归档。
+- prepare 校验归档的 SHA-256 清单、四张图集的共同待机帧，再生成 Models/Daily-v2。手和身体来自第 90 帧，左手移开后的领结与披肩取自第 123 帧。保留原版头发、脸部、口型和腿部。手型在现有部件上连续变化，不切换整个人物。
+- 修改 motions.json 后重跑 build 和测试即可。build 把图层、动作和播放代码打包到 Previews/0.2.0 下的 HTML，并更新资源根目录入口。如果仅需分版预览，可先设置环境变量 QG_STAGE 为 1。
+- check 检查关键帧、角度范围、左右臂与指根的连接、动作打断时的连续性和快速连续切换。另有透明边界、独立色块、袖口和腿部接缝检查。结果写入 Reports/0.2.0/motion-check.json。若 V0.1 模型位于同一资源库，还会比对六个图层的校验值。
+- browser-test 可用 CHROME_PATH 指定 Chrome。render 使用支持 libx264 的 FFmpeg，环境变量 FFMPEG 可指定可执行文件。输出 720 × 1080 的 30 fps 静音 MP4 和六姿势对照。
 
 ## 继续制作
 
-`daily-rig.json` 定义人物关节、角度范围与分层轮廓。坐标空间为 480 × 720，原画图层输出比例为 1.5。`motions.json` 存储曲线和组合动作。每条 key 的首项是从片段开始计算的秒数，后续值与 tracks 一一对应。lean 和 bow 为像素位移，其他通道为角度。一个动作内，同一时段同一关节只接受一条曲线。
+daily-rig.json 中的关节和图层沿用角色自身的左右方向。坐标为 480 × 720 逻辑像素，角度用度，时间用秒。layersOrder 给出由后至前的可见层、父级变换与名称。digits 指定每组指根、父手掌、控制通道、旋转和弯曲缩短比例。右手五指分别绑定，协调张合。左食指独立控制，其他可见手指成组。
 
-`engine.js` 从躯干求出颈部位置，头部、眨眼和口型共用头部变换。角色右臂依次通过肩、肘、腕连接。换动作时保留当前位姿与估算速度，再平滑过渡。`scene.js` 在浏览器和视频导出中共用同一绘制顺序。
+motions.json 中每条曲线的首列为时间，其余列对应 tracks。lean 和 bow 控制躯干，tilt 控制头部。upper、fore、palm 控制右臂，左臂使用同名加 L。clavR 和 clavL 控制肩带。fanR、fanL、indexL 控制手指。最后三个通道也可以通过 handPoses 的数值覆盖。每个片段从基准姿势出发并收回，同一时段每个关节只使用一条动作曲线。
+
+engine.js 用躯干变换确定领口和肩膀位置。每侧独立求解肩、肘、腕和指根。切换动作时保留当下姿势和估算速度，并限制关节范围。scene.js 供浏览器和视频导出共用。
 
 ```powershell
 node openraster.cjs
@@ -35,6 +47,6 @@ node performance.cjs
 & 'D:\tool\Blender-4.5.18\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 --python .\blender_scene.py -- $env:QG_STUDIO
 ```
 
-用 Krita 打开 `Art\Daily-v1` 下的 ORA，可另存为 KRA。Blender 工程在 `Animation\Daily-v1` 下，预置 360 帧和 6 个控制对象，资源已内嵌。ORA 和 Blend 生成器保护已有工程。编辑器中的改动目前需手动同步到工坊，网页不会读取编辑中的原稿。
+用 Krita 打开 Art/Daily-v2 下的 ORA，可另存为 KRA。Blender 工程在 Animation/Daily-v2，含 480 帧、18 个控制对象和内嵌图层。两种工程导出器均拒绝覆盖已有文件。网页目前读取编译后的图层和动作数据，编辑器中的修改需要手动同步。
 
-首版独立控制角色右臂，扶领侧手臂仍随外套移动，头发随头部移动。口型为静音演示，尚未连接语音服务或开发板。
+本版仅供电脑端动作验证。没有连接实际播报、识别服务和开发板。左手受扶领原图透视限制，尚不能进行逐指抓握。下肢保持站姿，双马尾依附头部。

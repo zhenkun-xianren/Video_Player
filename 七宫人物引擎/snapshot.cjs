@@ -16,7 +16,7 @@ if(process.argv[3]||fs.existsSync(index)){
   if(!fs.statSync(index).isFile())throw Error('Invalid INDEX.BIN')
   inputs.set('INDEX.BIN',index)
 }
-for(const rel of ['art/views.png',...['speak','speak-point','speak-both','speak-chest'].map(k=>'motion/action-'+k+'.png')]){
+for(const rel of ['art/views.png',...['nod','speak','speak-point','speak-both','speak-chest'].map(k=>'motion/action-'+k+'.png')]){
   if(!inputs.has(rel))throw Error('Missing reference file '+rel)
 }
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
