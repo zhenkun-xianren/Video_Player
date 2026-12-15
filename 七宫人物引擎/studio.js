@@ -29,7 +29,7 @@ await Promise.all(Object.entries(data).map(async([k,v])=>{
 const engine=Qigong.create(model,lib),player=engine.player('demo')
 const hands=engine.hands()
 const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
-let renderer=''
+let renderer='',detail=false
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
 const keys=['breath','blink','speaking','bones']
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
@@ -38,7 +38,12 @@ function redraw(){
  const state=config(),raw=hands.sample(player.sample()),p=engine.decorate(raw,player.elapsed,state)
  g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
- renderer=scene(g,p,{...state,backdrop,width}).renderer
+ if(detail){
+    const q=Qigong.solve(model,p),[x,y]=q.points[5]
+    const zoom=Math.min(width/165,4.45)
+    g.translate(240,360);g.scale(zoom,zoom);g.translate(-x,-y)
+ }
+ renderer=scene(g,p,{...state,backdrop,width,detail}).renderer
  const d=player.duration,t=player.age
  $('time').max=d;$('time').value=t;$('time').style.setProperty('--pos',100*t/d+'%')
  $('clock').textContent=t.toFixed(2)+' / '+d.toFixed(2)+' s'
@@ -46,6 +51,13 @@ function redraw(){
  $('active').textContent=last?last[1]:a.title
  dirty=false
 }
+function focusHand(active){
+ detail=active
+ $('detail').setAttribute('aria-pressed',String(active))
+ $('detail').querySelector('span').textContent=active?'返回全身':'手部特写'
+ dirty=true
+}
+$('detail').onclick=()=>{focusHand(!detail);redraw()}
 function layout(){
  const box=canvas.parentElement.getBoundingClientRect()
  const h=1260,w=Math.max(840,Math.round(h*box.width/box.height))
@@ -108,7 +120,7 @@ for(const [id,label] of [['dawn','晨光'],['night','星夜'],['room','卧室'],
 $('reset').onclick=()=>{
  for(const k of keys)$(k).checked=$(k).defaultChecked
  speed=1;$('speed').value='1';repeat=true;$('repeat').setAttribute('aria-pressed','true')
- setHand('auto',true);changeView('dawn');player.seek(0);choose('demo',true)
+ focusHand(false);setHand('auto',true);changeView('dawn');player.seek(0);choose('demo',true)
 }
 $('full').onclick=async()=>{
  try{
@@ -133,7 +145,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,detail,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

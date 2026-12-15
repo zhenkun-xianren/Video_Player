@@ -1,5 +1,5 @@
 const {loadImage,createCanvas}=require('@napi-rs/canvas'),path=require('path'),fs=require('fs')
-const root=process.env.QG_STUDIO||'D:/QigongStudio',model=path.join(root,'Models/Daily-v2.1')
+const root=process.env.QG_STUDIO||'D:/QigongStudio',model=path.join(root,'Models/Daily-v2.2')
 async function read(){
  const meta=JSON.parse(fs.readFileSync(path.join(model,'model.json')))
  const imgs={}

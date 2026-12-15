@@ -6,13 +6,14 @@
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 46 46" width="40" height="40" fill="none"><rect x="1" y="1" width="44" height="44" rx="14" fill="#992f57"/><path d="M23 6C25 18 28 21 40 23Q25 25 23 40C21 28 18 25 6 23Q21 21 23 6" fill="#ffedc5"/><path d="M11 13Q9 29 33 35M13 11Q32 12 35 32" stroke="#f8c3be" stroke-width="1.55" stroke-linecap="round"/><circle cx="11" cy="12" r="2.5" fill="#fff"/><circle cx="35" cy="34" r="2.5" fill="#fff"/></svg>
-<h1>七宫动作工坊</h1><b>v0.2.1</b></div>
-<div class="headinfo"><span class="dot"></span><span>全身联动</span><i></i><button id="full" title="全屏显示" aria-label="全屏显示" data-icon="full"></button></div></header>
+<h1>七宫动作工坊</h1><b>v0.2.2</b></div>
+<div class="headinfo"><span class="dot"></span><span>手掌与指节</span><i></i><button id="full" title="全屏显示" aria-label="全屏显示" data-icon="full"></button></div></header>
 <main>
  <section class="preview">
   <div class="picture">
    <canvas width="864" height="1296" id="stage" aria-label="七宫人物预览"></canvas>
    <span id="tag"><span class="glint">✦</span> <span id="active">待机</span></span>
+   <button id="detail" aria-pressed="false" title="查看挥手侧掌心和指节"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="M15 15l6 6M7 10h6M10 7v6"/></svg><span>手部特写</span></button>
    <div id="loading" role="status">正在加载原版人物…</div>
   </div>
   <div class="transport">

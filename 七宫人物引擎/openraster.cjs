@@ -30,17 +30,23 @@ async function main(){
  p.scale(1.5,1.5);p.imageSmoothingQuality='high'
  rig.draw(p,meta,imgs,ctl.pose('idle',0))
  const thumb=createCanvas(160,240);thumb.getContext('2d').drawImage(full,0,0,160,240)
+ // A single rendered rest pose is included in the drawing file only.
+ const flat=createCanvas(180,150),cg=flat.getContext('2d')
+ cg.scale(1.5,1.5);cg.translate(-52,-294)
+ const idle=ctl.pose('idle',0)
+ rig.handModel.draw(cg,meta,idle,rig.solve(meta,idle),4)
  const names=meta.layersOrder.map(([k,link,title,hide])=>[k,title,hide]).reverse()
+ names.unshift(['rightHandRest','右手 · 立体模型待机参考',false])
  let xml='<?xml version="1.0" encoding="UTF-8"?>\n<image w="720" h="1080" name="七宫 · 日常装" version="0.0.3" xres="96" yres="96"><stack>\n'
  for(const [k,name,hide] of names){
-    const [x,y]=meta.layers[k].box
+    const [x,y]=k==='rightHandRest'?[52,294]:meta.layers[k].box
     const file='data/'+k+'.png'
-    entries.push([file,fs.readFileSync(path.join(model,k+'.png'))])
+    entries.push([file,k==='rightHandRest'?flat.toBuffer('image/png'):fs.readFileSync(path.join(model,k+'.png'))])
     xml+='<layer name="'+name+' · '+k+'" opacity="1.0" visibility="'+(hide?'hidden':'visible')+'" composite-op="svg:src-over" x="'+x*1.5+'" y="'+y*1.5+'" src="'+file+'"/>\n'
  }
  xml+='</stack></image>'
  entries.push(['stack.xml',xml],['mergedimage.png',full.toBuffer('image/png')],['Thumbnails/thumbnail.png',thumb.toBuffer('image/png')])
- const dest=path.join(root,'Art','Daily-v2.1')
+ const dest=path.join(root,'Art','Daily-v2.2')
  fs.mkdirSync(dest,{recursive:true})
  const out=path.join(dest,'七宫_日常装_分层源稿.ora')
  if(fs.existsSync(out))throw Error('Source exists. Save a new revision before exporting.')

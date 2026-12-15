@@ -5,7 +5,7 @@ function studio(rig,model,images){
  function scene(g,p,options={}){
    const backdrop=options.backdrop||'dawn'
    g.save()
-   const width=options.width||480, x=(480-width)/2
+   const width=options.detail?Math.max(options.width||480,680):options.width||480, x=(480-width)/2
    if(images[backdrop]){
      const h=width*1.5
      g.drawImage(images[backdrop],x,(720-h)*.53,width,h)
@@ -36,6 +36,20 @@ function studio(rig,model,images){
      line([knee,hip,q.points[1],q.points[0]],'#ffec9f')
      line(q.points.slice(1),'#87ffe1')
      line([q.points[1],...q.left],'#fea7c7')
+     if(options.detail){
+       g.lineWidth=.85
+       const wrist=q.points[4]
+       for(const finger of q.rightHand.joints){
+         const pts=finger.world.map(v=>rig.handModel.world(model,q.hand,v))
+         g.beginPath();g.moveTo(...wrist)
+         for(const pt of pts)g.lineTo(...pt)
+         g.strokeStyle='#782e5cce';g.stroke()
+         for(const pt of pts){
+           g.beginPath();g.arc(...pt,1.05,0,2*Math.PI)
+           g.fillStyle='#ffe699';g.fill();g.stroke()
+         }
+       }
+     }
    }
    g.restore()
    return q

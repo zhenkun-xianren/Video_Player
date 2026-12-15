@@ -11,7 +11,24 @@ const bindFrames=frames.map(p=>{
  const q=rig.solve(meta,p)
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v2.1')
+const folder=path.join(root,'Animation','Daily-v2.2')
 fs.mkdirSync(folder,{recursive:true})
-fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers:a.markers,meshes,bones,bindFrames,frames}))
+// The animated hand remains real geometry in Blender. Absolute shape keys
+// consume a compact Float32 cache of unique, wrist-relative poses.
+let geometry,previous
+const poses=[],sequence=[]
+for(const p of frames){
+ const values=JSON.stringify([p.fanR,p.palmTurn,p.palmPitch,p.cup,...meta.rightHand.fingers.map(f=>p[f.id+'Bend'])])
+ if(values!==previous){
+   const {triangles,points,parts}=rig.handModel.build(meta.rightHand,p)
+   geometry??={triangles,parts,vertices:points.length}
+   poses.push(Buffer.from(new Float32Array(points.flat()).buffer))
+   previous=values
+ }
+ sequence.push(poses.length-1)
+}
+fs.writeFileSync(path.join(folder,'hand-poses.bin'),Buffer.concat(poses))
+const hand={...geometry,sequence,count:poses.length,angle:meta.rightHand.baseAngle}
+fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers:a.markers,meshes,bones,bindFrames,frames,hand}))
+console.log('Waving hand',hand.vertices,'vertices',hand.triangles.length,'faces',hand.count,'poses')
 console.log(frames.length,'samples including loop boundary')

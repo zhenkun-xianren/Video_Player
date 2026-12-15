@@ -5,7 +5,7 @@ const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const rig=require('./daily-rig.json')
 const root=process.env.QG_STUDIO||'D:/QigongStudio'
 const source=path.join(root,'Originals',rig.source)
-const target=path.join(root,'Models/Daily-v2.1')
+const target=path.join(root,'Models/Daily-v2.2')
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex')
 const write=(name,data)=>fs.writeFileSync(path.join(target,name),data)
 const read=name=>fs.readFileSync(path.join(source,name))
@@ -61,7 +61,7 @@ async function main(){
    draw(123,m.revealL,-1,-3);draw(null,m.capEdge)
    draw(90,m.lineL,-22,5);draw(90,m.lineL2,-40,5)
  })
- for(const [k,box] of Object.entries({upperR:[134,230,90,100],foreR:[114,268,80,76],handR:[60,298,100,98],capeR:[136,190,102,88]}))layer(k,box,draw=>draw(90,m[k]))
+ for(const [k,box] of Object.entries({upperR:[134,230,90,100],foreR:[114,268,80,76],capeR:[136,190,102,88]}))layer(k,box,draw=>draw(90,m[k]))
  layer('capeL',[284,180,86,96],draw=>draw(123,m.capeL,-1,-3))
  layer('upperL',[290,212,48,72],(draw,p)=>{
    p.save();p.clip(new Path2D(m.upperL));p.translate(318,250);p.scale(1.11,1.7);p.translate(-321,-243);draw(90);p.restore()
@@ -79,7 +79,7 @@ async function main(){
    const buf=scene.toBuffer('image/png');write(k+'.png',buf)
    layers[k]={box:[0,0,480,720],sha256:hash(buf)}
  }
- const meta={id:rig.id,revision:rig.revision,source:rig.source,reference:signature,space:rig.space,joints:rig.joints,limits:rig.limits,digits:rig.digits,layersOrder:rig.layersOrder,layers}
+ const meta={id:rig.id,revision:rig.revision,source:rig.source,reference:signature,space:rig.space,joints:rig.joints,rightHand:rig.rightHand,limits:rig.limits,digits:rig.digits,layersOrder:rig.layersOrder,layers}
  write('model.json',JSON.stringify(meta,null,2)+'\n')
  console.log('Verified',files.length,'files and 4 matching rest cells. Baked',Object.keys(layers).length,'assets')
 }

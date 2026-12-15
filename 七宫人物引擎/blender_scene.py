@@ -2,6 +2,7 @@
 Run with Blender 4.5 in background factory mode; no automatic scripts in the blend.
 """
 import bpy
+from array import array
 import math
 from mathutils import Matrix
 import json
@@ -9,8 +10,8 @@ import sys
 from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
-assets = base / 'Models' / 'Daily-v2.1'
-out = base / 'Animation' / 'Daily-v2.1'
+assets = base / 'Models' / 'Daily-v2.2'
+out = base / 'Animation' / 'Daily-v2.2'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
@@ -18,7 +19,7 @@ meta = json.loads((assets/'model.json').read_text('utf-8'))
 clip = json.loads((out/'performance.json').read_text('utf-8'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
-scene.name='七宫 · 全身联动'
+scene.name='七宫 · 立体挥手'
 scene.frame_start=1
 scene.frame_end=len(clip['frames'])-1
 scene.render.fps=clip['fps']
@@ -78,7 +79,7 @@ for side,label in [('R','右'),('L','左')]:
         holder=joint(label+title,J[key+side],holder)
         motions.append((holder,channel+suffix))
         links[name+suffix]=holder
-wrist=links['handL']
+wrist=links['hand']
 titles={key:title for key,link,title,*rest in meta['layersOrder']}
 for key,parent,at,drive,angle,depth in meta['digits']:
     links['digit_'+key]=joint(titles[key]+'  |  指根',at,links[parent])
@@ -170,6 +171,66 @@ sprite('dawn','晨光背景',None,-2)
 layers={}
 for z,(key,link,title,*rest) in enumerate(meta['layersOrder']):
     layers[key]=sprite(key,title,links[link],z)
+def add_hand():
+    data=clip['hand']
+    count=data['vertices']
+    cache=array('f')
+    with (out/'hand-poses.bin').open('rb') as f:
+        cache.fromfile(f,count*3*data['count'])
+    def coordinates(i):
+        start=count*3*i
+        return [v*.01 for v in cache[start:start+count*3]]
+    xyz=coordinates(0)
+    mesh=bpy.data.meshes.new('右手 · 掌弓及五指')
+    mesh.from_pydata(list(zip(xyz[0::3],xyz[1::3],xyz[2::3])),[],data['triangles'])
+    mesh.update()
+    for poly in mesh.polygons:
+        poly.use_smooth=True
+    hand=bpy.data.objects.new('右手 · 三维曲面',mesh)
+    parts.objects.link(hand)
+    hand.parent=wrist
+    hand.location.z=1.1
+    hand.rotation_euler.z=-math.radians(data['angle'])
+    for index,name in enumerate(['手掌','小指','无名指','中指','食指','拇指']):
+        hand.vertex_groups.new(name=name).add([i for i,v in enumerate(data['parts']) if v==index],1,'REPLACE')
+    basis=hand.shape_key_add(name='待机',from_mix=False)
+    keys=mesh.shape_keys
+    keys.use_relative=False
+    for index in range(1,data['count']):
+        key=hand.shape_key_add(name=f'手势 {index:03}',from_mix=False)
+        key.data.foreach_set('co',coordinates(index))
+        key.interpolation='KEY_LINEAR'
+    basis.interpolation='KEY_LINEAR'
+    for frame,index in enumerate(data['sequence'],1):
+        keys.eval_time=keys.key_blocks[index].frame
+        keys.keyframe_insert(data_path='eval_time',frame=frame)
+    for curve in keys.animation_data.action.fcurves:
+        for point in curve.keyframe_points:
+            point.interpolation='LINEAR'
+    mat=bpy.data.materials.new('右手 · 肌肤与轮廓')
+    mat.use_nodes=True
+    nodes=mat.node_tree.nodes
+    nodes.clear()
+    facing=nodes.new('ShaderNodeLayerWeight')
+    facing.location=(-500,0)
+    ramp=nodes.new('ShaderNodeValToRGB')
+    ramp.location=(-260,0)
+    grad=ramp.color_ramp
+    grad.elements[0].color=(.99,.723,.58,1)
+    grad.elements[1].color=(.265,.09,.091,1)
+    grad.elements.new(.55).color=(.88,.527,.41,1)
+    grad.elements.new(.85).color=(.65,.345,.25,1)
+    ink=nodes.new('ShaderNodeEmission')
+    ink.location=(10,0)
+    output=nodes.new('ShaderNodeOutputMaterial')
+    output.location=(240,0)
+    wire=mat.node_tree.links.new
+    wire(facing.outputs['Facing'],ramp.inputs['Fac'])
+    wire(ramp.outputs['Color'],ink.inputs['Color'])
+    wire(ink.outputs[0],output.inputs['Surface'])
+    mesh.materials.append(mat)
+    print('HAND_MESH',count,len(mesh.polygons),len(keys.key_blocks))
+add_hand()
 eye=layers['blink']
 mouths=[layers['mouth'+str(i)] for i in [1,2,3]]
 for t,label in clip['markers']:
@@ -225,7 +286,7 @@ for screen in bpy.data.screens:
             space.region_3d.view_perspective='CAMERA'
             space.overlay.show_overlays=False
             space.shading.type='MATERIAL'
-scene.frame_set(49)
+scene.frame_set(148)
 bpy.context.view_layer.objects.active=wrist
 wrist.select_set(True)
 bpy.ops.wm.save_as_mainfile(filepath=str(target),compress=True)

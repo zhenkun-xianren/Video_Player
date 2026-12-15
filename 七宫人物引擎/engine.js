@@ -2,6 +2,7 @@
 ;(function(global){
 'use strict'
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
+const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
 const rad=Math.PI/180
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 function interpolate(frames,t,k){
@@ -228,7 +229,9 @@ function solve(model,p){
   skirt:about(pelvis,j.hip,p.hem),
   points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(fore,j.wristR),xy(hand,j.palmR)],
   left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(foreL,j.wristL),xy(handL,j.palmL)]}
- // One rigid link per finger or group. Use local foreshortening for a curled pose.
+ q.rightHand=handModel.solve(model.rightHand,p)
+ q.points[5]=handModel.world(model,hand,q.rightHand.rotate([0,31,0]))
+ // The small collar-side hand retains the supplied grouping. Use local foreshortening for a curled pose.
  for(const [name,parent,pivot,drive,angle,depth] of model.digits){
    const value=p[drive]??0, [x,y]=pivot
    const s=1+depth*Math.min(0,value)
@@ -240,16 +243,19 @@ function solve(model,p){
 }
 function draw(g,model,images,p){
  const q=solve(model,p)
- if(skin.gpu(g,model,images,p,q)){q.renderer='WebGL2';return q}
+ if(skin.gpu(g,model,images,p,q)){
+   q.renderer='WebGL2';handModel.draw(g,model,p,q);return q
+ }
  q.renderer='CPU'
  for(const [name,link] of model.layersOrder){
    if(name==='blink'&&!p.eyes||name.startsWith('mouth')&&name!=='mouth'+p.mouth)continue
    if(skin.has(name)){skin.draw(g,model,images[name],name,q);continue}
    g.save();g.transform(...q[link]);g.drawImage(images[name],...model.layers[name].box);g.restore()
  }
+ handModel.draw(g,model,p,q)
  return q
 }
-const api={create,solve,draw,xy,validate}
+const api={handModel,create,solve,draw,xy,validate}
 if(typeof module==='object')module.exports=api
 else global.Qigong=api
 })(globalThis)

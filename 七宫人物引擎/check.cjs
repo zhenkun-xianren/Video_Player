@@ -1,7 +1,7 @@
 const {read,root,model}=require('./local.cjs')
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
 const {createCanvas,loadImage}=require('@napi-rs/canvas')
-const out=path.join(root,'Reports/0.2.1')
+const out=path.join(root,'Reports/0.2.2')
 const verify=(v,msg)=>assert(v,msg)
 async function test(){
  const {rig,meta,lib,imgs,ctl}=await read()
@@ -120,14 +120,21 @@ async function test(){
  const still=Buffer.from(canvas.data())
  g.clearRect(0,0,480,720);rig.draw(g,meta,imgs,ctl.pose('idle',0))
  const base=Buffer.from(canvas.data())
- let sum=0,big=0
+ let sum=0,big=0,unchangedSum=0,unchangedBig=0
  for(let i=0;i<base.length;i+=4){
   const delta=(Math.abs(still[i]-base[i])+Math.abs(still[i+1]-base[i+1])+Math.abs(still[i+2]-base[i+2]))/3
   sum+=delta;if(delta>35)big++
+  const x=(i/4)%480,y=Math.floor(i/(4*480))
+  // Only the waving hand has been replaced. Keep the original regression
+  // thresholds outside the new hand, and check it separately in 3D.
+  if(x<61||x>154||y<300||y>389){
+    unchangedSum+=delta;if(delta>35)unchangedBig++
+  }
  }
  stats.meanIdleRgb=+(sum/(480*720)).toFixed(3)
  stats.changedIdlePixelsAbove35=big
- assert(stats.meanIdleRgb<1&&big<2000,'idle differs from the original')
+ stats.changedOutsideRightHand=unchangedBig
+ assert(unchangedSum/(480*720)<1&&unchangedBig<2000,'idle body differs from the original')
  // The face, hair, mouth shapes and feet must stay identical to our first rig.
  const v1=path.join(root,'Models/Daily-v1/model.json')
  if(fs.existsSync(v1)){
@@ -151,7 +158,7 @@ async function test(){
  let seed=45
  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
  const stress=ctl.player('demo')
- const tips=[[84,341],[105,370],[95,375],[89,377],[81,373],[279,189],[281,181]]
+ const tips=[[279,189],[281,181]]
  stats.rapidChanges=0;stats.minSideMargin=480
  for(let n=0;n<500;n++){
    const id=names[Math.floor(random()*names.length)]
@@ -161,6 +168,11 @@ async function test(){
    for(let t=0;t<hold;t++){
      stress.advance(1/60,true)
      const q=rig.solve(meta,stress.sample())
+     for(const finger of q.rightHand.joints){
+       const [x,y]=rig.handModel.world(meta,q.hand,finger.world.at(-1))
+       stats.minSideMargin=Math.min(stats.minSideMargin,480-x,x)
+       assert(y>0&&y<720)
+     }
      for(const [idx,[digit]] of meta.digits.entries()){
        const [x]=rig.xy(q['digit_'+digit],tips[idx])
        stats.minSideMargin=Math.min(stats.minSideMargin,480-x,x)
