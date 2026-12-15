@@ -157,15 +157,17 @@ function bind(strip){
  const loose='M257 273L264 264L277 252Q294 241 302 249L315 249Q338 251 340 275Q338 298 309 289L295 273L290 268L276 286L260 296L258 291L262 276L257 277Z'
  function prepare(g,u,from){
    const [x,y,a]=curve(u,[[0,322,257,0],[.26,322,260,-17],[.51,321,264,-46],[.8,320,268,-78],[1,320,271,-93]])
-   // Lead with the hand. Keep the opposite shoulder in its old pose
-   // until the wrist clears the bow. The two gestures have distinct exits.
-   g.save()
-   const lean=u<.52?-.5*span(u,0,.52):.5*(1-span(u,.52,1))
-   g.translate(240,674);g.rotate(lean*radians);g.translate(-240,-674)
+   // The shared torso handles the lean for both plates.
    if(u<.52){
      g.drawImage(plate('collar',h=>{
        sprite(h,211)
-       crop(h,'M272 177Q292 171 318 160L381 161L409 248L345 256L322 244L298 218L274 201Z',212,5,-1,true)
+       // The scarf is opaque. Clear the old silhouette only outside the
+       // shoulder to avoid an antialiased pinhole under the moving wrist.
+       const patch='M272 177Q292 171 318 160L381 161L409 248L345 256L322 244L298 218L274 201Z'
+       h.save();h.beginPath();h.rect(317,150,106,120);h.clip()
+       crop(h,patch,null,0,0,true)
+       h.restore()
+       crop(h,patch,212,5,-1)
      }),0,0,480,720)
    }else if(from===236){
      g.drawImage(plate('relaxed',h=>{
@@ -178,7 +180,6 @@ function bind(strip){
      crop(h,'M255 270L268 244L301 244L309 264L298 281L280 298L251 300Z',211,-5,-1,true)
      crop(h,'M291 259Q309 245 322 257L331 266Q329 290 302 286Z',212,-18,0)
    }),0,0,480,720)
-   g.restore()
    if(u<.22)bone(g,211,collar,322,257,x,y,a)
    else if(u<.63)bone(g,244,highR,321,254,x,y,a+28)
    else if(from===236)bone(g,236,'M261 284L289 267L300 267L308 262Q344 259 338 293L325 306L302 302L296 296L268 322L258 318L261 301L272 287L263 291Z',320,281,x-7*(1-span(u,.64,1)),y-6+15*span(u,.63,1),(a+93)*1.4)

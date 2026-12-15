@@ -19,6 +19,7 @@ const clips=[
 const strip=[];
 const {bind}=require('./joints.cjs')
 let rig,portrait
+const {solve}=require('./motion.cjs')
 const {createPortrait}=require("./portrait.cjs")
 const bridges=new Map([
  [211,'prepare'],[218,'point'],[226,'lower'],[236,'prepare'],[274,'across'],[277,'chest'],
@@ -598,9 +599,13 @@ function render(c,t,mode='all'){
    backgroundSpells(t)
  }
  if(mode==='body')drawBody(g,row)
- if(mode==='all'||mode==='actor')portrait.draw(g,row,t,drawBody)
+ if(mode==='all'||mode==='actor'||mode==='torso'){
+   const p=solve(row,t*FPS)
+   if(mode==='torso')portrait.torso(g,row,p,drawBody)
+   else portrait.draw(g,row,t,p,drawBody)
+ }
  if(mode==='identity')portrait.sample(g,t)
- if(mode==='pose'){portrait.position(g,t);portrait.sample(g,t)}
+ if(mode==='pose'){portrait.position(g,solve(row,t*FPS));portrait.sample(g,t)}
  if(mode==='all'||mode==='front'){
    g.save()
    g.beginPath();g.rect(0,56,480,652);g.clip()

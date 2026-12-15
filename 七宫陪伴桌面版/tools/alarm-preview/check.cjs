@@ -14,6 +14,41 @@ function diff(a,b){
  for(let k=0;k<a.length;k++)sum+=Math.abs(a[k]-b[k])
  return sum/(.75*a.length)
 }
+const {solve,motion}=require('./motion.cjs')
+function patch(b,x,y,w,h){
+ const values=[]
+ for(let j=y;j<y+h;j+=2)for(let i=x;i<x+w;i+=2)values.push(b[(j*480+i)*4])
+ return values
+}
+function locate(ref,data,x,y,w,h){
+ // Independent patch search on the actual composite. The neck model and
+ // key times are not used to predict the offset of any of these regions.
+ const base=patch(ref,x,y,w,h)
+ let best=Infinity,match
+ for(let dy=-4;dy<=16;dy++)for(let dx=-5;dx<=12;dx++){
+    const now=patch(data,x+dx,y+dy,w,h)
+    let err=0
+    for(let j=0;j<base.length;j++)err+=Math.abs(base[j]-now[j])
+    if(err<best){best=err;match=[dx,dy]}
+ }
+ return match
+}
+function verifyNod(frames){
+ const ref=frames.get(231),bottom=frames.get(243)
+ for(const [name,x,y,w,h] of [['forehead',212,61,56,32],['scarf',210,158,52,24],['shoulder',181,188,41,33]]){
+   const [dx,dy]=locate(ref,bottom,x,y,w,h)
+   const zone=b=>hash(Buffer.from(patch(b,x,y,w,h)))
+   const firstAfter=i=>{
+     for(let j=i+1;j<=253;j++)if(zone(frames.get(j))!==zone(frames.get(i)))return j
+     return -1
+   }
+   const start=firstAfter(231),rise=firstAfter(245)
+   console.log(name,'first motion',start,'return',rise,'drop',dy,'px','side',dx,'px')
+   assert.equal(start,232)
+   assert.equal(rise,246)
+   assert(dy>=6&&dy<=14,'nod not carried by '+name)
+ }
+}
 async function check(){
  await init()
  const ref=createCanvas(480,800),actual=createCanvas(480,800)
@@ -24,8 +59,11 @@ async function check(){
  const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i)
  const expected=[...range(210,239),...range(271,299),...range(241,262),266,267,268,'idle']
  let prev=null,previousMinutes=0,changes=0,section=null
- const stats=[]
- const {tracking,expression,BASE}=require('./portrait.cjs')
+ const stats=[],nod=new Map()
+ const trace=['frame,t_seconds,cell,collar_x,collar_y,tilt_deg,projection,alpha_min']
+ let worstAlpha=255,miss=-1,stalled=0,lastShirt
+
+ const {expression,BASE}=require('./portrait.cjs')
  assert.equal(BASE,210)
  const actor=createCanvas(480,800),face=createCanvas(480,800)
  const facialStates=new Set()
@@ -94,6 +132,7 @@ async function check(){
    render(face,t,'pose')
    // No native head is visible in the upper portion of the composited image.
    assert.equal(Buffer.compare(actor.data().subarray(0,480*4*128),face.data().subarray(0,480*4*128)),0,'hair at '+i)
+   const curl=face.getContext('2d').getImageData(240,138,60,60).data
    render(face,t,'identity')
    facialStates.add(hash(face.data()))
    // Test the full head without its rigid stage transform. Exclude only
@@ -104,7 +143,29 @@ async function check(){
    const signature=hash(face.data())
    if(!i)still=signature
    assert.equal(signature,still,'head changed at '+i)
-   const [x,y,r]=tracking(t)
+   const p=solve(row,i),[x,y,r]=motion(i)
+   assert(Math.hypot(p.joint[0]-246-x,p.joint[1]-155-y)<1e-6)
+   const raw=actor.data()
+   // A translucent hair curl lies above the scarf on the right. Test the
+   // entire neck seam below that curl, and the full central neck above it.
+   let alpha=255
+   for(let v=0;v<=34;v++)for(let u=-36;u<=35;u++){
+     const j=Math.round(p.joint[1]+v),k=Math.round(p.joint[0]+u)
+     if(u>21&&v<7){
+       // Outside the neck, preserve the transparency of the source curl.
+       const n=4*((j-138)*60+k-240)+3
+       assert(raw[4*(j*480+k)+3]>=curl[n],'missing curl at '+i)
+       continue
+     }
+     alpha=Math.min(alpha,raw[4*(j*480+k)+3])
+   }
+   if(alpha<worstAlpha){worstAlpha=alpha;miss=i}
+   assert.equal(Buffer.compare(raw.subarray(4*480*570),actual.data().subarray(4*480*570)),0,'shoe motion '+i)
+   if(i>=230&&i<=253)nod.set(i,Buffer.from(raw))
+   const shirt=hash(Buffer.from(patch(raw,193,201,80,42)))
+   if(prior&&Math.hypot(x-prior[0],y-prior[1])>.025&&shirt===lastShirt)stalled++
+   lastShirt=shirt
+   trace.push([i,t.toFixed(4),id,...p.joint.map(n=>n.toFixed(3)),r.toFixed(3),p.projection.toFixed(5),alpha].join(','))
    if(prior){
      const [a,b,q]=prior
      peak=Math.max(peak,Math.hypot(x-a,y-b))
@@ -120,7 +181,12 @@ async function check(){
    if(d.confirm>0)assert.equal(d.total,450)
  }
  console.log('Fixed head verified on',D*FPS,'frames,',facialStates.size,'eye/mouth combinations. Max translation',peak.toFixed(2),'pixels per frame. Matched first and last actor.')
- assert(peak<2.4&&facialStates.size>=5)
+ console.log('Neck alpha min',worstAlpha,'at',miss,'torso stalls with moving head',stalled)
+ fs.writeFileSync(process.argv[3]||'motion.csv',trace.join('\n')+'\n')
+ verifyNod(nod)
+ assert(worstAlpha>=240,'visible gap')
+ assert.equal(stalled,0)
+ assert(peak<3.6&&facialStates.size>=5)
  assert.deepEqual(stats,sides)
  assert.deepEqual(native,expected)
  assert.equal(changes,3)
