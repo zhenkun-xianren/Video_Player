@@ -16,6 +16,7 @@ typedef struct {
     const uint8_t *image,*plane;
     unsigned count,lastTick,state;
     bool sleeping;
+    unsigned alert;
 } ChatScene;
 
 static bool Scene_Valid(unsigned state)
@@ -73,14 +74,40 @@ static void Scene_Spot(ChatScene *s,uint8_t *dst,unsigned x,unsigned y,uint8_t c
     s->saved[s->count++]=dst[at];
     dst[at]=color;
 }
+/* The bell swings about its hanger. Reuse the weather pixel mask to keep
+ * every stroke behind the sprite and restore the background on each tick. */
+static void Scene_Bell(ChatScene *s,uint8_t *dst,unsigned tick)
+{
+    static const int8_t tilt[]={0,2,4,2,0,-2,-4,-2};
+    int angle=tilt[tick%8];
+    for (int y=0;y<=31;y++){
+        int center=427+angle*y/16;
+        int w=y<4 ? 2 : y<10 ? 5+y-4 : y<23 ? 11+(y-10)/5 : 13+(y-23);
+        if (y>26) w=3;
+        for (int x=-w;x<=w;x++){
+            int a=x<0?-x:x;
+            if (y>4 && y<25 && a<w-2 && x!=-6) continue;
+            unsigned color=a==w || y==0 || y==26 ? 2 : y<25 && x==-6 ? 1 : 4;
+            Scene_Spot(s,dst,center+x,96+y-angle*x/16,color);
+        }
+        if (y>=6 && y<21){
+            int dx=20+(int)(tick%3)*2-(y-13)*(y-13)/11;
+            for (int k=0;k<2;k++){
+                Scene_Spot(s,dst,427+dx+k,96+y,1);
+                Scene_Spot(s,dst,427-dx-k,96+y,1);
+            }
+        }
+    }
+}
 /* Sparse background effects update independently of the 411 animation cells.
  * No extra display layer and no writes to buttons or the caption area. */
 static void Scene_Effects(ChatScene *s,uint8_t *dst,uint32_t now)
 {
-    if (!s->image || (s->count && now-s->lastTick<80U)) return;
+    if ((!s->image && !s->alert) || (s->count && now-s->lastTick<80U)) return;
     Scene_ClearFx(s,dst);
     s->lastTick=now;
     unsigned tick=now/80U,id=s->state&15U;
+    if (s->alert) Scene_Bell(s,dst,tick);
     /* Reuse the effect backing store, including its foreground and UI guards. */
     if (id==BG_ROOM && s->sleeping){
         for(unsigned j=0;j<2;j++){

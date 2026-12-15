@@ -1,5 +1,6 @@
 """Program 5 background commands. The board reports the selected scene on every turn."""
 import re
+from voice_chat5_clock import CLOCK_CAP
 
 ADDRESS = r'(?:七宫|七公|七工|西公|鸡公|七功|西宫|柒宫|[7７][宫公工功])'
 REQUEST = r'(?:你好|嗨|哈喽)?(?:'+ADDRESS+r')?(?:请你?|求你?|麻烦你?|能不能|可以|能|来|给我|帮我|让你|你|我想看你|再|快|赶紧|试试|现在){0,5}'
@@ -102,7 +103,7 @@ KEYS = ('original',) + ORDER
 def decode_flags(flags):
     if flags in (0, 1):
         return bool(flags), None  # V19, or V20 without the optional card pack
-    if flags & ~(0x11f | NIGHT_CAP) != HEADER or flags & 15 >= len(KEYS):
+    if flags & ~(0x11f | NIGHT_CAP | CLOCK_CAP) != HEADER or flags & 15 >= len(KEYS):
         raise ValueError('背景参数无效')
     return bool(flags & 0x100), flags & 31
 

@@ -1,5 +1,6 @@
 #include "app_chat.h"
 #include "chat_scene.h"
+#include "chat_clock.h"
 #include "chat_edges.h"
 #include "bsp_boot.h"
 #include "bsp_sdram.h"
@@ -60,7 +61,7 @@ typedef struct {
     uint32_t started;
     Line lines[3];
 } Turn;
-typedef enum {LOAD=1,LISTEN=2,RECORD=3,SEND=4,THINK=5,SPEAK=6,REST=7,CHECKED=8,FAILED=9} Phase;
+typedef enum {LOAD=1,LISTEN=2,RECORD=3,SEND=4,THINK=5,SPEAK=6,REST=7,CHECKED=8,FAILED=9,RINGING=10} Phase;
 volatile struct {
     uint32_t phase,error,mode,assetsMs,frames,action,adc,blocks,level,samples,sid,packets;
     uint32_t lines,crc,received,played,underruns,scan,lastKind,lastSeq,generation,loadPct,turnMs,elapsed;
@@ -110,6 +111,52 @@ static lv_obj_t *Label(lv_obj_t *parent,int x,int y,int width,const char *text)
     return label;
 }
 
+/* Time is kept by the board even while a dialog is being processed. */
+static ChatClock reminders;
+static struct {
+    lv_obj_t *alarm,*timer,*left,*right;
+    uint32_t shownAlarm,shownTimer,started,samples,nextCue;
+    unsigned ringing,command,attempt;
+    bool audio;
+} bell;
+volatile struct {
+    uint32_t test,op,delay,alarmRings,timerRings,snoozed,stopped,audioFaults,late,alarmLeft,timerLeft,started,captures,retries;
+} g_clockStatus;
+
+static void ClockLabels(void)
+{
+    uint32_t status[3];
+    Clock_Report(&reminders,NOW,status);
+    unsigned a=(status[0]+999)/1000,t=(status[1]+999)/1000;
+    g_clockStatus.alarmLeft=a;
+    g_clockStatus.timerLeft=t;
+    unsigned left=!a ? 0U : reminders.later ? 2000U+a : reminders.minute+1U;
+    unsigned right=t+(reminders.held ? 100000U : 0U);
+    if (left!=bell.shownAlarm){
+        bell.shownAlarm=left;
+        if (!a) lv_label_set_text(bell.alarm,"");
+        else if (reminders.later) lv_label_set_text_fmt(bell.alarm,"再响 %02u:%02u",a/60,a%60);
+        else lv_label_set_text_fmt(bell.alarm,"闹钟 %02u:%02u",reminders.minute/60,reminders.minute%60);
+    }
+    if (right!=bell.shownTimer){
+        bell.shownTimer=right;
+        if (!t) lv_label_set_text(bell.timer,"");
+        else lv_label_set_text_fmt(bell.timer,"%s %02u:%02u:%02u",reminders.held?"暂停":"计时",t/3600,t/60%60,t%60);
+    }
+}
+
+static bool ClockCommand(VoiceMessage *m)
+{
+    if (m->size<16U || U32(m->payload)!=CLOCK_MAGIC) return false;
+    uint32_t op=U32(m->payload+4),delay=U32(m->payload+8),minute=U32(m->payload+12);
+    if (!Clock_Apply(&reminders,NOW,op,delay,minute)) return false;
+    g_clockStatus.op=op;
+    g_clockStatus.delay=delay;
+    if (op==SET_TIMER) g_clockStatus.started=NOW;
+    ClockLabels();
+    return true;
+}
+
 static void Tap(lv_event_t *event)
 {
     (void)event;
@@ -117,6 +164,8 @@ static void Tap(lv_event_t *event)
     if (!lv_indev_active()) return;
     lv_indev_get_point(lv_indev_active(),&p);
     if (p.x<136 && p.y<64) app.back=true;
+    else if (bell.ringing) bell.command=(p.y>=737 && p.x<240) ? 2U : 1U;
+    else if (app.phase==REST && g_night.stage==N_IDLE) app.wake=NOW;
     else if (g_night.stage==N_CLOSED && (app.phase==LISTEN || app.phase==REST)) app.interrupt=true;
     else if (app.phase>=RECORD && app.phase<=SPEAK) app.interrupt=true;
     else if (app.phase==FAILED && !app.locked && !app.test) app.interrupt=true;
@@ -164,6 +213,8 @@ void AppChat_Flush(const lv_area_t *area,const uint8_t *buf)
                 if (x<10 || x>=470 || y>=795 || LV_MIN(x-10,469-x)+LV_MIN(y-PANEL_Y,794-y)<11)
                     continue;
                 if (v) value=v>9 ? (y<736 ? 4 : 1) : v>3 ? 6 : 5;
+                else if (bell.ringing && y>=739 && y<=787 && x>18 && x<462 && (x<236 || x>244))
+                    value=(y==739 || y==787) ? 6 : x<240 ? 10 : 2;
                 else if (y==PANEL_Y || y==794) value=6;
                 else value=app.display ? tint[Scene_Pixel(&scene,x,y)] : 0;
             }
@@ -444,11 +495,13 @@ static void Listen(void)
     else {SetPhase(LISTEN,"正在听");Motion(2);}
 }
 
-static void Open(void)
+static void Upload(unsigned attempt)
 {
     Turn *t=&app.t;
     memset(t,0,sizeof(*t));
+    bell.attempt=attempt;
     t->session=(app.dialog ^ NOW ^ DWT->CYCCNT)|1U;
+    if (attempt && t->session==g_chat.sid) t->session^=0x10000000U;
     t->active=true;
     t->last=t->opened=NOW;
     g_chat.sid=t->session;
@@ -456,9 +509,14 @@ static void Open(void)
     g_chat.samples=app.count;
     g_chat.packets=g_chat.received=g_chat.played=g_chat.lines=0;
     app.bad=0;
-    SetPhase(SEND,"正在发送");
+    SetPhase(SEND,attempt ? "正在重传" : "正在发送");
     Caption("你",app.test ? "连接自检" : "正在识别语音");
-    Motion(3);
+    if (!attempt) Motion(3);
+}
+
+static void Open(void)
+{
+    Upload(0U);
 }
 
 static void Capture(void)
@@ -514,7 +572,16 @@ static bool Receive(Turn *t,VoiceMessage *m)
     g_chat.lastKind=m->kind; g_chat.lastSeq=m->sequence;
     if (m->kind==VOICE_ERROR)
     {
-        Error(50U+m->code,m->code==VOICE_LINK ? "请检查网络和电脑语音服务" : "电脑处理失败，请查看服务日志",false);
+        /* The PC cannot dispatch any command before a verified END.
+         * Only replay an incomplete upload with the same local PCM. */
+        if ((m->code==VOICE_INCOMPLETE || m->code==VOICE_LINK) && !t->ended && bell.attempt<2U){
+            g_clockStatus.retries++;
+            Cancel();
+            Upload(bell.attempt+1U);
+            return true;
+        }
+        Error(50U+m->code,m->code==VOICE_LINK ? "请检查网络和电脑语音服务" :
+              m->code==VOICE_INCOMPLETE ? "录音上传不完整，请轻触重试" : "电脑处理失败，请查看服务日志",false);
         return true;
     }
     if (m->sequence!=t->in++) return false;
@@ -525,14 +592,18 @@ static bool Receive(Turn *t,VoiceMessage *m)
     if (m->kind==VOICE_CHAT_WAIT) return true;
     if (m->kind==VOICE_CHAT_TEXT && !t->received && m->size<sizeof(app.transcript))
     {
-        if (m->code==BG_GOODNIGHT){
+        unsigned skip=0;
+        if (m->code==CLOCK_CODE){
+            if (!ClockCommand(m)) return false;
+            skip=16U;
+        }else if (m->code==BG_GOODNIGHT){
             if (g_night.stage!=N_IDLE || !ChatMedia_HasScenes()) return false;
             g_night.previous=scene.state;
             g_night.stage=N_REQUEST;
             if (!ChangeScene(BG_ROOM)) return false;
         }else if ((m->code & BG_REPLY) && !ChangeScene(m->code & 0x7fU)) return false;
-        memcpy(app.transcript,m->payload,m->size);
-        app.transcript[m->size]=0;
+        memcpy(app.transcript,m->payload+skip,m->size-skip);
+        app.transcript[m->size-skip]=0;
         Caption("你",m->size ? app.transcript : "刚才没有听清");
         return true;
     }
@@ -569,6 +640,11 @@ static bool Receive(Turn *t,VoiceMessage *m)
     return true;
 }
 
+static bool ClockCapable(void)
+{
+    return !app.test || g_clockStatus.test==3U;
+}
+
 static void Exchange(void)
 {
     Turn *t=&app.t;
@@ -579,7 +655,11 @@ static void Exchange(void)
         Error(60,"连接超时，请检查电脑服务",false);
         return;
     }
-    if (now-t->lastPoll<(t->ended && t->received==0U && !t->lines[0].length ? 6U : 1U)) return;
+    /* Bound outstanding PCM packets on the ESP's 26-frame queue. Leave
+     * the audio download cadence unchanged to keep the speaker fed. */
+    unsigned spacing=(t->ended && t->received==0U && !t->lines[0].length) ? 6U : 1U;
+    if (t->ready && !t->ended) spacing=bell.attempt==0U ? 6U : bell.attempt==1U ? 14U : 24U;
+    if (now-t->lastPoll<spacing) return;
     uint32_t gen=BspVoiceBus_Ready();
     if (!gen || gen==app.generation) return;
     g_chat.generation=app.generation=gen;
@@ -589,8 +669,9 @@ static void Exchange(void)
     m->kind=VOICE_IDLE;
     if (t->out==0)
     {
-        uint32_t flags=app.test ? 1U : 0U;
-        if (ChatMedia_HasScenes()) flags=BG_HEADER | BG_NIGHT_CAP | (flags<<8) | scene.state;
+        uint32_t flags=BG_HEADER | (app.test ? 0x100U : 0U);
+        if (ChatMedia_HasScenes()) flags|=BG_NIGHT_CAP | scene.state;
+        if (ClockCapable()) flags|=CLOCK_CAP;
         uint32_t begin[]={VOICE_CHAT_SIGNATURE,app.dialog,flags};
         m->kind=VOICE_BEGIN; m->code=VOICE_CHAT_MODE;
         m->size=sizeof(begin); memcpy(m->payload,begin,sizeof(begin));
@@ -608,8 +689,10 @@ static void Exchange(void)
         else
         {
             m->kind=VOICE_END;
-            uint32_t end[]={app.count,ChatMedia_Crc(RAW,app.count*2U),0};
-            m->size=sizeof(end); memcpy(m->payload,end,sizeof(end));
+            uint32_t end[6]={app.count,ChatMedia_Crc(RAW,app.count*2U),0};
+            Clock_Report(&reminders,NOW,end+3);
+            m->size=ClockCapable() ? sizeof(end) : 12U;
+            memcpy(m->payload,end,m->size);
             t->ended=true;
             SetPhase(THINK,"思考中");
         }
@@ -722,6 +805,155 @@ static void Playback(void)
     }
 }
 
+/* Non-musical alarm buzzer, two short pulses at the same frequency.
+ * Feed the existing 48 kHz DMA queue; never block waiting for a pulse. */
+static void RingAudio(void)
+{
+    static const int16_t cycle[24]={0,2071,4000,5657,6928,7727,8000,7727,6928,5657,4000,2071,
+                             0,-2071,-4000,-5657,-6928,-7727,-8000,-7727,-6928,-5657,-4000,-2071};
+    if (!bell.audio) return;
+    if (BspAudio_StreamError()){
+        BspAudio_StreamStop();
+        bell.audio=false;
+        g_clockStatus.audioFaults++;
+        return;
+    }
+    uint32_t free=BspAudio_StreamFree();
+    while (free){
+        unsigned n=free>768U ? 768U : free;
+        for (unsigned i=0;i<n;i++){
+            unsigned j=bell.samples++;
+            if (bell.samples>=72000U) bell.samples=0;
+            if (j>=14400U) j-=14400U;
+            int value=0;
+            if (j<8640U){
+                unsigned fade=j<480U ? j : j>8160U ? 8640U-j : 480U;
+                value=cycle[(j/2U)%24U]*(int)fade/480;
+            }
+            app.play[i]=app.test ? 0 : value;
+        }
+        BspAudio_StreamWrite(app.play,n);
+        free-=n;
+    }
+}
+
+static void RingStop(bool later)
+{
+    if (bell.audio){
+        g_chat.underruns+=BspAudio_StreamUnderruns();
+        BspAudio_StreamStop();
+        bell.audio=false;
+    }
+    if (later){
+        Clock_Snooze(&reminders,NOW,bell.ringing);
+        g_clockStatus.snoozed++;
+    }else g_clockStatus.stopped++;
+    bell.command=bell.ringing=scene.alert=0;
+    Scene_ClearFx(&scene,app.screen);
+    lv_label_set_text(bell.left,"");
+    lv_label_set_text(bell.right,"");
+    Caption("七宫",later ? "好，五分钟后再提醒你。" : "好，提醒已停止。");
+    ClockLabels();
+    Motion(later ? 6U : 5U);
+    Rest();
+    /* Give the confirmation gesture its own time before returning to listen. */
+    app.wake=NOW+(later ? 3350U : 2750U);
+    SetPhase(REST,"轻触继续");
+    lv_obj_invalidate(app.body);
+}
+
+static void RingStart(unsigned due,uint32_t now)
+{
+    if (due & ALARM_BIT) g_clockStatus.alarmRings++;
+    if (due & TIMER_BIT) g_clockStatus.timerRings++;
+    uint32_t late=now-((due&ALARM_BIT) ? reminders.alarmAt : reminders.timerAt);
+    if (late>g_clockStatus.late) g_clockStatus.late=late;
+    if (!bell.ringing){
+        Cancel();
+        app.interrupt=false;
+        if (g_night.stage!=N_IDLE && !LeaveRoom(true)) g_chat.error=21;
+        bell.samples=0;
+        bell.audio=BspAudio_StreamStart()==BSP_AUDIO_OK;
+        if (bell.audio){RingAudio();BspAudio_StreamBegin();}
+        else g_clockStatus.audioFaults++;
+    }
+    bell.ringing|=due;
+    scene.alert=bell.ringing;
+    bell.started=NOW;
+    bell.nextCue=NOW+4700U;
+    bell.command=0;
+    Motion((bell.ringing&ALARM_BIT) ? WAVE : 9U);
+    SetPhase(RINGING,"轻触停止");
+    Caption(bell.ringing==3U ? "同时到点" : bell.ringing==1U ? "闹钟响了" : "时间到了","");
+    lv_label_set_text(bell.left,"5分钟后再响");
+    lv_label_set_text(bell.right,"停止提醒");
+    lv_obj_invalidate(app.body);
+    lv_refr_now(NULL);
+}
+
+static void ReminderTick(void)
+{
+    uint32_t now=NOW;
+    unsigned due=Clock_Due(&reminders,now);
+    if (due || reminders.active || bell.shownAlarm || bell.shownTimer) ClockLabels();
+    if (due) RingStart(due,now);
+    if (!bell.ringing) return;
+    RingAudio();
+    now=NOW;
+    if (app.test){
+        unsigned elapsed=now-bell.started;
+        if (g_clockStatus.test==1U && elapsed>=3900U){
+            bell.command=2U;
+            g_clockStatus.test=2U;
+        }else if (g_clockStatus.test==3U && elapsed>=2700U){
+            bell.command=1U;
+            g_clockStatus.test=4U;
+        }
+    }
+    if (bell.command || now-bell.started>=60000U){
+        RingStop(bell.command==2U);
+        return;
+    }
+    /* Smoothly finish the native wave. Alternate the two gestures only at
+     * a clip boundary. The countdown starts with the two-handed reminder. */
+    if ((int32_t)(now-bell.nextCue)>=0 && g_night.stage==N_IDLE &&
+        (!app.clip || (app.clip==9U && app.frame==0U))){
+        Motion(app.action==WAVE ? 9U : WAVE);
+        bell.nextCue=now+3000U;
+    }
+}
+
+/* SWD-only test. Wake from real sleep using an alarm, snooze it, then
+ * request an independent timer over the actual ESP link. No mic or sound. */
+static void ClockCheck(void)
+{
+    if (app.phase==FAILED || !app.test || app.mode!=BOOT_CHAT_CHECK) return;
+    if (!g_clockStatus.test && g_night.check==1U){
+        Clock_Apply(&reminders,NOW,SET_ALARM,1250U,420U);
+        g_night.check=2U;
+        g_clockStatus.test=1U;
+    }
+    if (g_clockStatus.test==2U && (int32_t)(NOW-app.wake)>=0){
+        if (g_night.wakeFrames!=18U || !reminders.later){Error(84,"唤醒自检失败",true);return;}
+        g_night.check=3U;
+        g_clockStatus.test=3U;
+        Open();
+    }
+    if (g_clockStatus.test==4U && (int32_t)(NOW-app.wake)>=0){
+        if (g_clockStatus.op!=SET_TIMER || g_clockStatus.audioFaults ||
+            g_clockStatus.alarmRings!=1U || g_clockStatus.timerRings!=1U ||
+            g_clockStatus.snoozed!=1U || g_clockStatus.stopped!=1U){
+            Error(85,"计时自检失败",true);return;
+        }
+        Clock_Apply(&reminders,NOW,CANCEL_BOTH,0,0);
+        ClockLabels();
+        g_clockStatus.test=5U;
+        app.clip=0;
+        SetPhase(CHECKED,"自检完成");
+        Caption("七宫","闹钟和倒计时自检完成。");
+    }
+}
+
 /* 角色每行是变长 L8 像素，源起点未必对齐。仅程序 5 将已初始化的
  * SDRAM 设为普通不可缓存共享内存，保留不可执行及特权访问限制。 */
 static void MotionRam(void)
@@ -754,10 +986,14 @@ void AppChat_Run(uint8_t *pixels,bool *enabled,uint32_t mode)
     lv_obj_add_event_cb(screen,Tap,LV_EVENT_CLICKED,NULL);
     Label(screen,10,20,116,"返回菜单");
     app.status=Label(screen,STATE_X,20,124,"正在加载");
-    app.who=Label(screen,24,710,432,"七宫");
+    app.who=Label(screen,182,710,116,"七宫");
+    bell.alarm=Label(screen,16,710,164,"");
+    bell.timer=Label(screen,300,710,164,"");
     app.body=Label(screen,22,737,436,"正在读取动画");
     lv_label_set_long_mode(app.body,LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_height(app.body,54);
+    bell.left=Label(screen,22,750,211,"");
+    bell.right=Label(screen,247,750,211,"");
     g_chat.phase=app.phase=LOAD;
     lv_refr_now(NULL);
     uint32_t err=BspSdram_Init()==BSP_SDRAM_OK ? ChatMedia_Load(mode==BOOT_CHAT_EXPORT,Progress) : 10U;
@@ -808,7 +1044,11 @@ void AppChat_Run(uint8_t *pixels,bool *enabled,uint32_t mode)
         g_chat.elapsed=NOW-start;
         g_chat.scan=BspLcd_ScanResult();
         lv_timer_handler();
-        if (app.back) {Cancel();BspBoot_ReturnToMenu();}
+        if (app.back) {
+            if (bell.audio) BspAudio_StreamStop();
+            Cancel();BspBoot_ReturnToMenu();
+        }
+        ReminderTick();
         if (app.interrupt && !app.test)
         {
             app.interrupt=false;
@@ -836,18 +1076,20 @@ void AppChat_Run(uint8_t *pixels,bool *enabled,uint32_t mode)
         }
         else if (app.phase==REST && (int32_t)(NOW-app.wake)>=0) Listen();
         if (g_night.stage==N_CLOSED && (app.phase==REST || app.phase==CHECKED)) NightLight();
-        if (app.test && g_night.check==1U && (int32_t)(NOW-app.wake)>=0){
-            g_night.check=2U;
-            if (!LeaveRoom(true)) Error(21,"背景恢复失败",true);
-            else Caption("七宫","我醒啦。");
-        }
+        ClockCheck();
         if (!Animate()) {app.clip=0;app.display=false;Error(21,"动画数据损坏",true);}
-        if (app.test && g_night.check==2U && g_night.stage==N_IDLE && visibleFrame==30U){
-            app.clip=0;
-            g_night.check=3U;
-            SetPhase(CHECKED,"自检完成");
+        if (app.display && (!app.test || bell.ringing)) Scene_Effects(&scene,app.screen,NOW);
+        if (app.test && g_clockStatus.test){
+            unsigned slot=3U;
+            if (bell.ringing==1U && NOW-bell.started>2400U) slot=0;
+            if (bell.ringing==2U && NOW-bell.started>800U) slot=2;
+            if (g_clockStatus.test==3U && !bell.ringing && g_clockStatus.timerLeft==7U) slot=1;
+            if (slot<3U && !(g_clockStatus.captures & (1U<<slot))){
+                lv_refr_now(NULL);
+                memcpy((void *)(0xC1C00000UL+slot*0x60000UL),app.screen,384000U);
+                g_clockStatus.captures|=1U<<slot;
+            }
         }
-        if (app.display && !app.test) Scene_Effects(&scene,app.screen,NOW);
         BspBoot_Idle();
     }
 }

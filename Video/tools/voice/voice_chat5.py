@@ -19,6 +19,7 @@ import zlib
 
 import numpy as np
 from scipy.signal import resample_poly
+import voice_chat5_clock as clock
 
 LIVE = Path(os.environ.get("CHAT5_DESKTOP", "D:/desktop/视频播放器/outputs/七宫聊天屏_20261210/七宫实时动作桌面版"))
 ACTIONS = ("greet", "listen", "think", "speak", "nod", "shy", "laugh", "speakPoint", "speakBoth", "speakChest")
@@ -162,11 +163,13 @@ def recognize(server, pcm, sid, save):
     return text, raw, clean, bool(enhanced.speech_intervals)
 
 
-def work(server, key, sid, pcm, test, save, events, stop, scene=None, night_capable=False):
+def work(server, key, sid, pcm, test, save, events, stop, scene=None, night_capable=False, snapshot=None):
     acquired = False
+    started = time.monotonic()
     try:
         if test:
-            text = ("七宫，晚安。" if night_capable else
+            text = ("倒计时十秒" if snapshot is not None else
+                    "七宫，晚安。" if night_capable else
                     "把背景切换成雪景" if scene is not None else "你好，七宫！请用一句话打个招呼。")
             speech = True
         else:
@@ -175,10 +178,21 @@ def work(server, key, sid, pcm, test, save, events, stop, scene=None, night_capa
                 events.put((18, b"", 0))
                 return
         from voice_chat5_scene import route
-        bg_code, scene_lines = route(text, scene, night_capable=night_capable)
+        packet = b""
+        answer_clock = None
+        if snapshot is not None:
+            a, t, flags = snapshot
+            elapsed = int(1000*(time.monotonic()-started))
+            state = (max(0,a-elapsed), t if flags & clock.PAUSED else max(0,t-elapsed), flags)
+            answer_clock = clock.route(text, state)
+        if answer_clock:
+            packet, scene_lines = answer_clock
+            bg_code = clock.CLOCK_CODE if packet else 0
+        else:
+            bg_code, scene_lines = route(text, scene, night_capable=night_capable)
         if stop.is_set():
             return
-        events.put((21, text[:130].encode(), bg_code))
+        events.put((21, packet + text[:130].encode(), bg_code))
         for _ in range(800):
             if stop.is_set():
                 return
@@ -271,6 +285,8 @@ def serve(handler, sid, seq, payload, parser, frame, save):
     sock.settimeout(10)
     handler.emit(20)
     expected, data = 1, bytearray()
+    snapshot = None
+    capable = bool(flags & clock.CLOCK_CAP)
     deadline = time.monotonic() + 45
     while True:
         packet = sock.recv(16384)
@@ -287,7 +303,9 @@ def serve(handler, sid, seq, payload, parser, frame, save):
                 return
             if kind == 2 and 0 < len(chunk) <= 960 and len(chunk)%2 == 0 and len(data)+len(chunk) <= 640000:
                 data.extend(chunk)
-            elif kind == 3 and chunk == struct.pack("<III", len(data)//2, zlib.crc32(data), 0):
+            elif kind == 3 and len(chunk)==(24 if capable else 12) and chunk[:12] == struct.pack("<III", len(data)//2, zlib.crc32(data), 0):
+                if capable:
+                    snapshot = struct.unpack_from("<III",chunk,12)
                 done = True
             else:
                 raise ValueError("对话录音校验失败")
@@ -301,7 +319,7 @@ def serve(handler, sid, seq, payload, parser, frame, save):
         raise ValueError("对话录音时长错误")
     events, stop = queue.Queue(), threading.Event()
     key = handler.client_address[0], dialog
-    threading.Thread(target=work, args=(handler.server, key, sid, bytes(data), test, save, events, stop, scene, bool(flags & NIGHT_CAP)), daemon=True).start()
+    threading.Thread(target=work, args=(handler.server, key, sid, bytes(data), test, save, events, stop, scene, bool(flags & NIGHT_CAP), snapshot), daemon=True).start()
     last = started = time.monotonic()
     try:
         while time.monotonic() - started < 150:

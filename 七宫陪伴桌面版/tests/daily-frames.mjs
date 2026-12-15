@@ -1,5 +1,5 @@
 // node tests/daily-frames.mjs from the desktop folder. Requires Node 22+ and gcc.
-// Use the installed V23 or previous V22 source and card index as the playback oracle.
+// Use the installed V24, V23 or previous V22 source and card index as the playback oracle.
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync,mkdtempSync,rmSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -12,11 +12,12 @@ const path=rel=>fileURLToPath(new URL('../../outputs/'+rel,import.meta.url));
 const indexFile=path('程序5_七宫对话_20261213/SD/QIGONG/INDEX.BIN');
 const cFile=process.env.VOICE_CHAT_C||['../../Video','../../Video_Player/Video']
   .map(dir=>fileURLToPath(new URL(dir+'/APP/src/app_chat.c',import.meta.url))).find(existsSync);
-assert(cFile,'Set VOICE_CHAT_C to the V23 or V22 app_chat.c');
+assert(cFile,'Set VOICE_CHAT_C to the V24, V23 or V22 app_chat.c');
 const index=readFileSync(indexFile),source=readFileSync(cFile);
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 assert.equal(sha(index),'19bb885304d24077b566e581061cf79cb04f640be122705e463d837e118aa660');
-const v23=sha(source)==='d9918723f25572ea7f4c34beb4dea09cf481bb0498e3fc719962e0fdce9e936a';
+const v24=sha(source)==='e18ecb7796869be44219449e0cf59a53c269128ce39add97a2550b5d8df3f7ba';
+const v23=v24||sha(source)==='d9918723f25572ea7f4c34beb4dea09cf481bb0498e3fc719962e0fdce9e936a';
 if(!v23)assert.equal(sha(source),'8a6558caf512e75383d7f0486db82337351b3e80e60e7ff7c080995945dd7ee0');
 const c=source.toString(),functions=c.slice(c.indexOf('static void Motion('),c.indexOf('static void StopMic('));
 assert(functions.includes('static bool Animate('));
