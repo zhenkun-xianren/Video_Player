@@ -1,0 +1,235 @@
+// Bind the portrait-space artwork to a weighted triangle mesh. Faces, shoes,
+// cuffs and individual finger links have rigid zones. The same bind data is
+// exported for Blender's Armature modifier. No cross-fading between poses.
+;(function(global){
+'use strict'
+const smooth=(x,a,b)=>{
+ const u=Math.max(0,Math.min(1,(x-a)/(b-a)))
+ return u*u*(3-2*u)
+}
+const has=k=>k==='legs'||k==='head'||k==='coat'
+function weights(k,x,y){
+ if(k==='legs'){
+   const hip=1-smooth(y,458,522),shoe=smooth(y,507,586)
+   return {pelvis:hip,knees:1-hip-shoe,root:shoe}
+ }
+ if(k==='head'){
+   const outer=smooth(y,65,196)
+   // Mouth, eyelids, jawline and fringe remain on the same rigid skull.
+   const r=(1-smooth(x,138,205))*outer,l=smooth(x,287,356)*outer
+   return {head:1-r-l,strandR:r,strandL:l}
+ }
+ const back=smooth(x,338,382)*smooth(y,294,366)
+ const front=(1-smooth(x,85,158))*(1-smooth(y,299,329))*smooth(y,180,238)
+ const cloth=(1-back-front)
+ const lower=smooth(y,261,361)
+ const skirt=smooth(y,321,397)*(1-smooth(y,397,436))*smooth(Math.abs(x-246),28,112)
+ const shoulder=smooth(y,162,225)*(1-smooth(y,245,296))
+ const r=(1-smooth(x,157,230))*shoulder*.86,l=smooth(x,280,351)*shoulder*.86
+ return {torso:cloth*(1-lower)*(1-r-l),collarR:cloth*(1-lower)*r,
+   collarL:cloth*(1-lower)*l,pelvis:cloth*lower*(1-skirt),skirt:cloth*lower*skirt,
+   frontRibbon:front,backRibbon:back}
+}
+const meshes=new WeakMap()
+function mesh(model,k){
+ let cache=meshes.get(model)
+ if(!cache){cache={};meshes.set(model,cache)}
+ if(cache[k])return cache[k]
+ const [x,y,w,h]=model.layers[k].box
+ const nx=Math.ceil(w/15),ny=Math.ceil(h/15),verts=[],tri=[]
+ for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
+   const u=x+w*i/nx,v=y+h*j/ny
+   const influences=Object.entries(weights(k,u,v)).filter(([,w])=>w>1e-9)
+   verts.push([u,v,influences])
+   if(i&&j){
+     const d=verts.length-1,c=d-1,b=d-nx-1,a=b-1
+     tri.push([a,b,d],[a,d,c])
+   }
+ }
+ cache[k]={verts,tri}
+ return cache[k]
+}
+function bind([x,y,influences],q){
+ let u=0,v=0
+ for(const [key,weight] of influences){
+   const a=q[key]
+   u+=weight*(a[0]*x+a[2]*y+a[4]);v+=weight*(a[1]*x+a[3]*y+a[5])
+ }
+ return [u,v]
+}
+const canvas=(w,h)=>{
+ if(typeof document==='object'){
+   const el=document.createElement('canvas');el.width=w;el.height=h;return el
+ }
+ return require('@napi-rs/canvas').createCanvas(w,h)
+}
+const surfaces=new WeakMap()
+function surface(img,model,k){
+ const old=surfaces.get(img)
+ if(old&&old.model===model)return old
+ const [x,y,w,h]=model.layers[k].box
+ const sw=img.width,sh=img.height,pad=48,scale=sw/w
+ const tw=sw+pad*2,th=sh+pad*2
+ const buffer=canvas(tw,th),g=buffer.getContext('2d',{willReadFrequently:true})
+ g.drawImage(img,0,0)
+ const pixels=g.getImageData(0,0,sw,sh).data
+ const src=new Uint32Array(pixels.buffer)
+ const dest=g.createImageData(tw,th),dst=new Uint32Array(dest.data.buffer)
+ const {verts,tri}=mesh(model,k)
+ const pts=verts.map(([u,v])=>[0,0,(u-x)*scale,(v-y)*scale])
+ // No time-varying cutout, so empty triangles can be discarded once.
+ const faces=tri.filter(([a,b,c])=>{
+   const px=Math.max(0,Math.floor(pts[a][2])-1),py=Math.max(0,Math.floor(pts[a][3])-1)
+   const right=Math.min(sw,Math.ceil(Math.max(pts[c][2],pts[b][2]))+2),low=Math.min(sh,Math.ceil(pts[c][3])+2)
+   for(let i=py;i<low;i++)for(let j=px;j<right;j++)if(src[i*sw+j]>>>24)return true
+   return false
+ })
+ const info={buffer,g,src,sw,sh,dest,dst,tw,th,verts,faces,pts,pad,scale,x,y,model}
+ surfaces.set(img,info)
+ return info
+}
+// A shared scan conversion rule fills neighboring triangles exactly once.
+// Bilinear filtering at silhouettes uses coverage-weighted colors.
+function fill(s,a,b,c){
+ const {src,sw,sh,dst,tw,th}=s
+ const x=a[0],y=a[1],u=a[2],v=a[3]
+ const bx=b[0]-x,by=b[1]-y,cx=c[0]-x,cy=c[1]-y
+ const area=bx*cy-by*cx
+ if(area<=0)throw Error('骨骼网格翻折')
+ const ux=((b[2]-u)*cy-(c[2]-u)*by)/area,uy=((c[2]-u)*bx-(b[2]-u)*cx)/area
+ const vx=((b[3]-v)*cy-(c[3]-v)*by)/area,vy=((c[3]-v)*bx-(b[3]-v)*cx)/area
+ if(b[1]<a[1]){const t=a;a=b;b=t}
+ if(c[1]<b[1]){const t=b;b=c;c=t}
+ if(b[1]<a[1]){const t=a;a=b;b=t}
+ const first=Math.max(0,Math.ceil(a[1]-.5)),last=Math.min(th,Math.ceil(c[1]-.5))
+ const axis=(c[0]-a[0])/(c[1]-a[1])
+ for(let j=first;j<last;j++){
+   const h=j+.5,pa=h<b[1]?a:b,pb=h<b[1]?b:c
+   const x1=a[0]+(h-a[1])*axis,x2=pa[0]+(h-pa[1])*(pb[0]-pa[0])/(pb[1]-pa[1])
+   const lo=Math.max(0,Math.ceil(Math.min(x1,x2)-.5)),hi=Math.min(tw,Math.ceil(Math.max(x1,x2)-.5))
+   let rx=u+ux*(lo+.5-x)+uy*(h-y)-.5,ry=v+vx*(lo+.5-x)+vy*(h-y)-.5
+   for(let i=lo;i<hi;i++,rx+=ux,ry+=vx){
+     const x0=Math.floor(rx),y0=Math.floor(ry)
+     if(x0<0||x0>=sw-1||y0<0||y0>=sh-1)continue
+     const o=y0*sw+x0,p=src[o],q=src[o+1],r=src[o+sw],t=src[o+sw+1]
+     if(!((p|q|r|t)>>>24))continue
+     const fx=rx-x0,fy=ry-y0
+     const w1=(1-fx)*(1-fy)*(p>>>24),w2=fx*(1-fy)*(q>>>24),w3=(1-fx)*fy*(r>>>24),w4=fx*fy*(t>>>24)
+     const alpha=w1+w2+w3+w4
+     if(alpha<.5)continue
+     const red=((p&255)*w1+(q&255)*w2+(r&255)*w3+(t&255)*w4)/alpha+.5
+     const green=(((p>>8)&255)*w1+((q>>8)&255)*w2+((r>>8)&255)*w3+((t>>8)&255)*w4)/alpha+.5
+     const blue=(((p>>16)&255)*w1+((q>>16)&255)*w2+((r>>16)&255)*w3+((t>>16)&255)*w4)/alpha+.5
+     dst[j*tw+i]=(red|0)|(green<<8)|(blue<<16)|((alpha+.5)<<24)
+   }
+ }
+}
+function draw(g,model,image,k,q){
+ const s=surface(image,model,k)
+ const anchor=k==='head'?q.head:k==='legs'?q.root:q.torso
+ const [a,b,c,d,u,v]=anchor,inv=1/(a*d-b*c)
+ let change=0
+ for(let i=0;i<s.verts.length;i++){
+   const [wx,wy]=bind(s.verts[i],q),pt=s.pts[i]
+   const x=(d*(wx-u)-c*(wy-v))*inv,y=(a*(wy-v)-b*(wx-u))*inv
+   pt[0]=(x-s.x)*s.scale+s.pad
+   pt[1]=(y-s.y)*s.scale+s.pad
+   change=Math.max(change,Math.abs(pt[0]-pt[2]-s.pad),Math.abs(pt[1]-pt[3]-s.pad))
+ }
+ g.save();g.transform(...anchor)
+ if(change<1e-6)g.drawImage(image,...model.layers[k].box)
+ else{
+   s.dst.fill(0)
+   for(const [i,j,k] of s.faces)fill(s,s.pts[i],s.pts[j],s.pts[k])
+   s.g.putImageData(s.dest,0,0)
+   g.drawImage(s.buffer,s.x-s.pad/s.scale,s.y-s.pad/s.scale,s.tw/s.scale,s.th/s.scale)
+ }
+ g.restore()
+}
+// Draw skinned triangles directly on the GPU when WebGL2 is available.
+const caches=new WeakMap()
+function gpuRenderer(model,images){
+ const el=canvas(840,1260)
+ const gl=el.getContext('webgl2',{alpha:true,premultipliedAlpha:true,depth:false,antialias:false})
+ if(!gl)return null
+ function shader(type,src){
+   const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s)
+   if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s))
+   return s
+ }
+ const vs=shader(gl.VERTEX_SHADER,`#version 300 es
+ layout(location=0) in vec2 dest;
+ layout(location=1) in vec2 source;
+ out vec2 uv;
+ void main(){
+   gl_Position=vec4(dest.x/240.0-1.0,1.0-dest.y/360.0,0.0,1.0);
+   uv=source;
+ }`)
+ const fs=shader(gl.FRAGMENT_SHADER,`#version 300 es
+ precision highp float;
+ in vec2 uv;
+ uniform sampler2D image;
+ out vec4 pixel;
+ void main(){pixel=texture(image,uv);}`)
+ const program=gl.createProgram()
+ gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+ gl.useProgram(program)
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+ gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
+ const layers=model.layersOrder.map(([key,link])=>{
+   const tex=gl.createTexture()
+   gl.bindTexture(gl.TEXTURE_2D,tex)
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,images[key])
+   for(const mode of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,mode,gl.CLAMP_TO_EDGE)
+   for(const mode of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,mode,gl.LINEAR)
+   const [x,y,w,h]=model.layers[key].box
+   const {verts,tri}=has(key)?mesh(model,key):{
+     verts:[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(p=>[...p,[[link,1]]]),
+     tri:[[0,1,2],[0,2,3]]
+   }
+   const vao=gl.createVertexArray();gl.bindVertexArray(vao)
+   const positions=new Float32Array(verts.length*2)
+   const vb=gl.createBuffer()
+   gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,positions.byteLength,gl.DYNAMIC_DRAW)
+   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0)
+   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts.flatMap(([a,b])=>[(a-x)/w,(b-y)/h])),gl.STATIC_DRAW)
+   gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,0,0)
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(tri.flat()),gl.STATIC_DRAW)
+   return {key,vao,tex,verts,positions,vb,count:3*tri.length}
+ })
+ return (g,p,q)=>{
+   if(gl.isContextLost())return false
+   gl.clear(gl.COLOR_BUFFER_BIT)
+   for(const {key,vao,tex,verts,positions,vb,count} of layers){
+     if(key==='blink'&&!p.eyes||key.startsWith('mouth')&&key!=='mouth'+p.mouth)continue
+     for(let i=0;i<verts.length;i++){
+       const [x,y]=bind(verts[i],q)
+       positions[2*i]=x;positions[2*i+1]=y
+     }
+     gl.bindVertexArray(vao)
+     gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions)
+     gl.bindTexture(gl.TEXTURE_2D,tex)
+     gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0)
+   }
+   g.drawImage(el,0,0,480,720)
+   return true
+ }
+}
+function gpu(g,model,images,p,q){
+ if(typeof document!=='object')return false
+ if(!caches.has(images)){
+   let render=null
+   if(!new URLSearchParams(location.search).has('cpu')){
+     try{render=gpuRenderer(model,images)}catch(e){console.warn('WebGL2 不可用，切换到软件绘制',e)}
+   }
+   caches.set(images,render)
+ }
+ return caches.get(images)?.(g,p,q)??false
+}
+const api={mesh,bind,draw,has,gpu}
+if(typeof module==='object')module.exports=api
+else global.QigongSkin=api
+})(globalThis)

@@ -1,6 +1,7 @@
 // Pure local-pose solver shared by the desktop player and offline renderer.
 ;(function(global){
 'use strict'
+const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const rad=Math.PI/180
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 function interpolate(frames,t,k){
@@ -50,21 +51,63 @@ function create(model,lib){
  validate(model,lib)
  const channels=lib.channels
  const zero=()=>Object.fromEntries(channels.map(k=>[k,0]))
- function pose(id,t){
+ // Variable holds keep vowels legible and reserve a real rest at phrase boundaries.
+ function lip(t,end=Infinity){
+   const seq=lib.speechPattern,phase=t%seq.at(-1)[0]
+   const shape=seq.findLast(([at])=>at<=phase)[1]
+   // Avoid a last isolated frame just before a closed-mouth pause.
+   if(end-t<.076)return 0
+   return shape
+ }
+ function keyed(id,t){
    const a=lib.actions[id]||lib.actions.idle,p=zero()
    p.eyes=false;p.mouth=0
    function face(layer,age){
       if(layer.blinks?.some(([x,y])=>age>=x&&age<y))p.eyes=true
       const line=layer.speech?.find(([x,y])=>age>=x&&age<y)
-      if(line)p.mouth=[1,2,2,1,0,1,3,1,1,0,1,2,2,1,0][Math.floor((age-line[0])*26)%15]
+      if(line)p.mouth=lip(age-line[0],line[1]-line[0])
    }
    for(const [start,key] of a.parts){
      const c=lib.curves[key],age=t-start
      if(age<0||age>c.keys.at(-1)[0])continue
-     c.tracks.forEach((k,n)=>p[k]=interpolate(c.keys,age,n+1))
+     const d=c.keys.at(-1)[0]
+     c.tracks.forEach((k,n)=>{
+       // Keep the endpoints exact. Elbows, wrists and fingers settle in sequence.
+       const lag=lib.delays[k]||0
+       const u=age/d,local=age-lag*4*u*(1-u)
+       p[k]=interpolate(c.keys,local,n+1)
+     })
      face(c,age)
    }
    face(a,t)
+   return p
+ }
+ // Fixed-step damped secondary bones. Precompute per clip for deterministic seeking,
+ // slow motion, animation export, and no state left behind after a cut.
+ const inertia=new Map(),hz=120
+ function follow(id){
+   const values=[],d=lib.actions[id].duration
+   const modes=[[15,.61],[11,.66],[18,.74]]
+   const x=[0,0,0],v=[0,0,0]
+   for(let i=0;i<=Math.ceil(hz*d);i++){
+     const t=i/hz,p=keyed(id,t)
+     const drive=[p.tilt*.9+(p.lean+p.weight)*.38,p.turn*.52+p.lean*.35+p.weight*.21,p.roll*.94+p.weight*.25]
+     const end=clamp((d-t)/.24,0,1)
+     values.push(modes.map(([w,z],j)=>{
+       v[j]+=((drive[j]-x[j])*w*w-2*z*w*v[j])/hz
+       x[j]+=v[j]/hz
+       return (x[j]-drive[j])*end*end*(3-2*end)
+     }))
+   }
+   inertia.set(id,values)
+   return values
+ }
+ function pose(id,t){
+   if(!Object.hasOwn(lib.actions,id))id='idle'
+   const p=keyed(id,t),rows=inertia.get(id)||follow(id)
+   const a=clamp(t*hz,0,rows.length-1),i=Math.floor(a),u=a-i
+   const left=rows[i],right=rows[i+1]||left
+   for(const [j,k] of ['hair','scarf','hem'].entries())p[k]=clamp((1-u)*left[j]+u*right[j],...model.limits[k])
    return p
  }
  // Transitions carry joint displacement and velocity forward, never two pictures.
@@ -114,7 +157,7 @@ function create(model,lib){
    p.bow=clamp(p.bow+breath*1.48,...model.limits.bow)
    const auto=t%5.6
    p.eyes=!!(p.eyes||settings.blink!==false&&((auto>1.39&&auto<1.51)||(auto>4.45&&auto<4.57)))
-   if(settings.speaking)p.mouth=[1,2,2,1,0,1,3,1,0,1,2,1,0][Math.floor(t*22)%13]
+   if(settings.speaking)p.mouth=lip(t)
    return p
  }
  // The hand pose overlay has its own clock. Changing it never restarts an action.
@@ -140,7 +183,7 @@ function create(model,lib){
      advance(dt){if(from&&Number.isFinite(dt)&&dt>=0){age+=dt;if(age>=duration)from=null}}
    }
  }
- return {pose,player,decorate,hands}
+ return {pose,player,decorate,hands,lip}
 }
 const translate=(x,y)=>[1,0,0,1,x,y]
 function mul(a,b){
@@ -156,10 +199,20 @@ function solve(model,p){
  const j=model.joints,[hx,hy]=j.hip,[nx,ny]=j.neck
  const len=hy-ny,angle=Math.atan2(p.lean,len-p.bow),length=Math.hypot(p.lean,len-p.bow)/len
  const c=Math.cos(angle),s=Math.sin(angle)
- const torso=mul(mul(translate(hx,hy),[c,s,-s*length,c*length,0,0]),translate(-hx,-hy))
+ const base=translate(p.weight,p.drop)
+ const pelvis=about(base,j.hip,p.roll)
+ const torso=mul(mul(translate(hx+p.weight,hy+p.drop),[c,s,-s*length,c*length,0,0]),translate(-hx,-hy))
  const neck=xy(torso,j.neck)
  const head=about(translate(neck[0]-nx,neck[1]-ny),j.neck,p.tilt)
- const collarR=about(torso,j.collar,p.clavR??0),collarL=about(torso,j.collar,p.clavL??0)
+ // The near shoulder opens towards the viewer while the opposite one recedes.
+ function shoulder(sign,angle){
+   const rise=sign*angle*1.32
+   const mat=about(mul(torso,translate(0,rise)),j.collar,angle)
+   const size=1+sign*p.turn*.004
+   const [x,y]=j.collar
+   return mul(mat,[size,0,0,size,x*(1-size),y*(1-size)])
+ }
+ const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
  const upper=about(collarR,j.shoulderR,p.upper),fore=about(upper,j.elbowR,p.fore),hand=about(fore,j.wristR,p.palm)
  // The bent forearm is foreshortened in the reference. Restore length around
  // the elbow as it turns out, leaving the shoulder and the wrist joint welded.
@@ -168,7 +221,11 @@ function solve(model,p){
  const upperL=about(collarL,j.shoulderL,p.upperL??0)
  const foreL=mul(about(upperL,j.elbowL,p.foreL??0),[reach,0,0,reach,ex*(1-reach),ey*(1-reach)])
  const handL=about(foreL,j.wristL,p.palmL??0)
- const q={root:translate(0,0),torso,head,collarR,collarL,upper,fore,hand,upperL,foreL,handL,
+ const q={root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,hand,upperL,foreL,handL,
+  knees:translate(p.weight*.59-.28*p.drop,p.drop*.61),
+  strandR:about(head,j.strandR,p.hair),strandL:about(head,j.strandL,p.hair*.87),
+  backRibbon:about(torso,j.backRibbon,p.scarf*.94),frontRibbon:about(torso,j.frontRibbon,p.scarf*.76),
+  skirt:about(pelvis,j.hip,p.hem),
   points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(fore,j.wristR),xy(hand,j.palmR)],
   left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(foreL,j.wristL),xy(handL,j.palmL)]}
  // One rigid link per finger or group. Use local foreshortening for a curled pose.
@@ -183,8 +240,11 @@ function solve(model,p){
 }
 function draw(g,model,images,p){
  const q=solve(model,p)
+ if(skin.gpu(g,model,images,p,q)){q.renderer='WebGL2';return q}
+ q.renderer='CPU'
  for(const [name,link] of model.layersOrder){
    if(name==='blink'&&!p.eyes||name.startsWith('mouth')&&name!=='mouth'+p.mouth)continue
+   if(skin.has(name)){skin.draw(g,model,images[name],name,q);continue}
    g.save();g.transform(...q[link]);g.drawImage(images[name],...model.layers[name].box);g.restore()
  }
  return q

@@ -1,10 +1,10 @@
 {
-  "id": "daily.v2",
+  "id": "daily.v2.1",
   "space": [
     480,
     720
   ],
-  "revision": 2,
+  "revision": 3,
   "source": "Program5-v1",
   "units": "portrait pixels, angles in degrees, time in seconds",
   "joints": {
@@ -59,16 +59,40 @@
     "palmL": [
       303,
       192
+    ],
+    "strandR": [
+      190,
+      72
+    ],
+    "strandL": [
+      303,
+      62
+    ],
+    "backRibbon": [
+      304,
+      278
+    ],
+    "frontRibbon": [
+      185,
+      189
+    ],
+    "knee": [
+      244,
+      505
+    ],
+    "ankle": [
+      240,
+      590
     ]
   },
   "limits": {
     "lean": [
-      -12,
-      12
+      -19,
+      19
     ],
     "bow": [
-      -3,
-      14
+      -6,
+      15
     ],
     "tilt": [
       -10,
@@ -117,6 +141,34 @@
     "indexL": [
       0,
       1
+    ],
+    "weight": [
+      -11,
+      11
+    ],
+    "drop": [
+      -3,
+      6
+    ],
+    "roll": [
+      -4,
+      4
+    ],
+    "turn": [
+      -10,
+      10
+    ],
+    "hair": [
+      -6,
+      6
+    ],
+    "scarf": [
+      -5,
+      5
+    ],
+    "hem": [
+      -3.5,
+      3.5
     ]
   },
   "masks": {

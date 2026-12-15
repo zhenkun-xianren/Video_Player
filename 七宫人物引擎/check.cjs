@@ -1,7 +1,7 @@
 const {read,root,model}=require('./local.cjs')
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
 const {createCanvas,loadImage}=require('@napi-rs/canvas')
-const out=path.join(root,'Reports/0.2.0')
+const out=path.join(root,'Reports/0.2.1')
 const verify=(v,msg)=>assert(v,msg)
 async function test(){
  const {rig,meta,lib,imgs,ctl}=await read()
@@ -40,9 +40,14 @@ async function test(){
     const [lo,hi]=meta.limits[key]
     verify(p[key]>=lo-1e-7&&p[key]<=hi+1e-7,key+' out of range')
   }
-  for(const [a,b,key] of [['torso','head','neck'],['torso','collarR','collar'],['torso','collarL','collar'],['collarR','upper','shoulderR'],['collarL','upperL','shoulderL'],['upperL','foreL','elbowL'],['foreL','handL','wristL'],['upper','fore','elbowR'],['fore','hand','wristR']]){
+  for(const [a,b,key] of [['torso','head','neck'],['collarR','upper','shoulderR'],['collarL','upperL','shoulderL'],['upperL','foreL','elbowL'],['foreL','handL','wristL'],['upper','fore','elbowR'],['fore','hand','wristR']]){
     const [x,y]=rig.xy(m[a],j[key]),[r,s]=rig.xy(m[b],j[key])
     stats.peakSeam=Math.max(stats.peakSeam,Math.hypot(x-r,y-s))
+  }
+  for(const [side,sign] of [['R',-1],['L',1]]){
+    const at=rig.xy(m.torso,[j.collar[0],j.collar[1]+sign*p['clav'+side]*1.32])
+    const actual=rig.xy(m['collar'+side],j.collar)
+    stats.peakSeam=Math.max(stats.peakSeam,Math.hypot(at[0]-actual[0],at[1]-actual[1]))
   }
   for(const [digit,parent,at] of meta.digits){
    const [x,y]=rig.xy(m[parent],at),[u,v]=rig.xy(m['digit_'+digit],at)
@@ -73,7 +78,12 @@ async function test(){
          if(area>stats.maxDetached){stats.maxDetached=area;stats.worstFragment=[id,t,where];console.log('fragment',area,id,t,where)}
        }
        // Shared opaque strip across the stocking joint, including the deepest bow.
-       for(let y=437;y<=452;y++)for(let x=232;x<251;x++)assert(raw[(y*480+x)*4+3]>245,'stocking gap '+id+' '+t)
+       for(let y=437;y<=452;y++)for(let x=232;x<251;x++){
+         // This strip is attached to the upper thigh. Check it in its local space
+         // rather than checking the (now moving) outer edge against the screen.
+         const [u,v]=rig.xy(m.pelvis,[x+.5,y+.5]).map(Math.floor)
+         assert(raw[(v*480+u)*4+3]>245,'stocking gap '+id+' '+t+' '+x+' '+y)
+       }
        const border=(x,y)=>raw[(y*480+x)*4+3]
        for(let k=0;k<720;k+=2){
          assert.equal(border(0,k)+border(479,k),0,'horizontal crop '+id)

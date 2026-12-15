@@ -31,7 +31,9 @@ function studio(rig,model,images){
          g.strokeStyle='#442b47';g.lineWidth=1.6;g.stroke()
        }
      }
-     line([model.joints.hip,q.points[1],q.points[0]],'#ffec9f')
+     const hip=rig.xy(q.pelvis,model.joints.hip),knee=rig.xy(q.knees,model.joints.knee)
+     line([model.joints.footR,knee,model.joints.footL],'#c1ceff')
+     line([knee,hip,q.points[1],q.points[0]],'#ffec9f')
      line(q.points.slice(1),'#87ffe1')
      line([q.points[1],...q.left],'#fea7c7')
    }

@@ -3,13 +3,14 @@ Run with Blender 4.5 in background factory mode; no automatic scripts in the ble
 """
 import bpy
 import math
+from mathutils import Matrix
 import json
 import sys
 from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
-assets = base / 'Models' / 'Daily-v2'
-out = base / 'Animation' / 'Daily-v2'
+assets = base / 'Models' / 'Daily-v2.1'
+out = base / 'Animation' / 'Daily-v2.1'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
@@ -17,7 +18,7 @@ meta = json.loads((assets/'model.json').read_text('utf-8'))
 clip = json.loads((out/'performance.json').read_text('utf-8'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
-scene.name='七宫 · 双臂与手型'
+scene.name='七宫 · 全身联动'
 scene.frame_start=1
 scene.frame_end=len(clip['frames'])-1
 scene.render.fps=clip['fps']
@@ -81,20 +82,64 @@ wrist=links['handL']
 titles={key:title for key,link,title,*rest in meta['layersOrder']}
 for key,parent,at,drive,angle,depth in meta['digits']:
     links['digit_'+key]=joint(titles[key]+'  |  指根',at,links[parent])
+# Bind skinned layers to the exact vertex groups sampled by the browser.
+# Rest transforms are identity matrices, with the mesh in camera space.
+armature=bpy.data.armatures.new('全身联动')
+body=bpy.data.objects.new('身体、披肩与发梢',armature)
+control.objects.link(body)
+bpy.context.view_layer.objects.active=body
+body.select_set(True)
+bpy.ops.object.mode_set(mode='EDIT')
+for name in clip['bones']:
+    bone=armature.edit_bones.new(name)
+    bone.head=(0,0,0)
+    bone.tail=(0,1,0)
+bpy.ops.object.mode_set(mode='OBJECT')
+body.select_set(False)
+for joint_link in body.pose.bones:
+    joint_link.rotation_mode='XYZ'
+def pose_skin(i):
+    for name,(a,b,c,d,u,v) in clip['bindFrames'][i-1].items():
+        if name=='root':
+            continue
+        # Convert from X-right Y-down portrait coordinates to Blender XY.
+        tx=(240*a+360*c+u-240)/100
+        ty=(360-240*b-360*d-v)/100
+        basis=Matrix(((a,-c,0,tx),(-b,d,0,ty),(0,0,1,0),(0,0,0,1)))
+        pb=body.pose.bones[name]
+        pb.matrix_basis=basis
+        for attr in ['location','rotation_euler','scale']:
+            pb.keyframe_insert(attr,frame=i)
+
 def sprite(key,title,parent,z):
     x,y,w,h=meta['layers'][key]['box']
-    origin=parent['origin'] if parent else [240,360]
-    verts=[delta(p,origin) for p in [(x,y+h),(x+w,y+h),(x+w,y),(x,y)]]
+    data=clip['meshes'].get(key)
     mesh=bpy.data.meshes.new(key)
-    mesh.from_pydata(verts,[],[(0,1,2,3)])
+    if data:
+        parent=None
+        verts=[delta([a,b],[240,360]) for a,b,weights in data['verts']]
+        uvs=[((a-x)/w,1-(b-y)/h) for a,b,weights in data['verts']]
+        mesh.from_pydata(verts,[],[list(reversed(face)) for face in data['tri']])
+    else:
+        origin=parent['origin'] if parent else [240,360]
+        verts=[delta(p,origin) for p in [(x,y+h),(x+w,y+h),(x+w,y),(x,y)]]
+        uvs=[(0,0),(1,0),(1,1),(0,1)]
+        mesh.from_pydata(verts,[],[(0,1,2,3)])
     mesh.update()
     uv=mesh.uv_layers.new()
     for loop in mesh.loops:
-        uv.data[loop.index].uv=[(0,0),(1,0),(1,1),(0,1)][loop.vertex_index]
+        uv.data[loop.index].uv=uvs[loop.vertex_index]
     obj=bpy.data.objects.new(title,mesh)
     parts.objects.link(obj)
     obj.parent=parent
     obj.location.z=z*.01
+    if data:
+        groups={name:obj.vertex_groups.new(name=name) for name in clip['bones']}
+        for vi,(a,b,weights) in enumerate(data['verts']):
+            for name,weight in weights:
+                groups[name].add([vi],weight,'REPLACE')
+        mod=obj.modifiers.new('全身联动','ARMATURE')
+        mod.object=body
     mat=bpy.data.materials.new(title)
     mat.use_nodes=True
     mat.surface_render_method='BLENDED'
@@ -138,6 +183,17 @@ def visible(obj,show,i):
     obj.keyframe_insert('scale',frame=i)
 length=J['hip'][1]-J['neck'][1]
 for i,p in enumerate(clip['frames'],1):
+    pose_skin(i)
+    hip.location=delta([J['hip'][0]+p['weight'],J['hip'][1]+p['drop']],[240,360])
+    hip.keyframe_insert('location',frame=i)
+    for side,sign in [('R',-1),('L',1)]:
+        holder=links['collar'+side]
+        rise=sign*p['clav'+side]*1.32
+        holder.location=delta([J['collar'][0],J['collar'][1]+rise],J['hip'])
+        holder.keyframe_insert('location',frame=i)
+        amount=1+sign*p['turn']*.004
+        holder.scale=(amount,amount,1)
+        holder.keyframe_insert('scale',frame=i)
     d=length-p['bow']
     angular(hip,math.degrees(math.atan2(p['lean'],d)),i)
     hip.scale.y=math.hypot(p['lean'],d)/length

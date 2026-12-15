@@ -2,7 +2,7 @@ const {chromium}=require('playwright')
 const {pathToFileURL}=require('url'),fs=require('fs')
 const folder=require('./local.cjs').root,assert=require('node:assert/strict')
 ;(async()=>{
- fs.mkdirSync(folder+'/Work/0.2.0',{recursive:true})
+ fs.mkdirSync(folder+'/Work/0.2.1',{recursive:true})
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--disable-gpu','--no-first-run','--mute-audio']})
  try{
  const page=await browser.newPage({viewport:{width:1366,height:820}})
@@ -10,19 +10,19 @@ const folder=require('./local.cjs').root,assert=require('node:assert/strict')
  page.on('pageerror',e=>errors.push(e.message))
  page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
  page.on('request',r=>{if(/^https?:/.test(r.url()))outgoing.push(r.url())})
- await page.goto(pathToFileURL(folder+'/Previews/0.2.0/七宫动作工坊.html').href)
+ await page.goto(pathToFileURL(folder+'/Previews/0.2.1/七宫动作工坊.html').href)
  await page.waitForFunction(()=>!!window.inspectPose,null,{timeout:10000})
  const state=()=>page.evaluate(()=>window.inspectPose())
  const click=id=>page.locator('#'+id).click({timeout:6000})
  await page.evaluate(()=>{const time=document.getElementById('time');time.value=1.6;time.dispatchEvent(new Event('input'))})
- await page.screenshot({path:folder+'/Previews/0.2.0/工坊界面.png'})
+ await page.screenshot({path:folder+'/Previews/0.2.1/工坊界面.png'})
  console.log(await state())
  for(const [w,h]of [[1366,820],[1280,720],[1024,768],[390,844]]){
     await page.setViewportSize({width:w,height:h});await page.waitForTimeout(120)
     console.log(w,await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.scrollHeight,Math.round(document.querySelector('canvas').getBoundingClientRect().width),Math.round(document.querySelector('canvas').getBoundingClientRect().height)]))
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('canvas').clientHeight>=380))
     if(w>=1000)assert(await page.evaluate(()=>document.querySelector('.panel').getBoundingClientRect().bottom<=innerHeight+1))
-    if(w===390)await page.screenshot({path:folder+'/Work/0.2.0/phone.png',fullPage:true})
+    if(w===390)await page.screenshot({path:folder+'/Work/0.2.1/phone.png',fullPage:true})
  }
  await page.setViewportSize({width:1440,height:900})
  await click('play')
@@ -53,6 +53,29 @@ const folder=require('./local.cjs').root,assert=require('node:assert/strict')
  await click('repeat');assert(!(await state()).repeat)
  await click('restart')
  await page.keyboard.press('Escape');assert.equal((await state()).id,'listen')
+ const primary=(await state()).renderer
+ // Compare a held pose in both backends on the same decoded textures.
+ const heldImage=async()=>{
+   return page.evaluate(()=>{
+     const slider=document.getElementById('time')
+     slider.value=4.78;slider.dispatchEvent(new Event('input'))
+     const target=document.createElement('canvas')
+     target.width=270;target.height=360
+     const ctx=target.getContext('2d')
+     ctx.drawImage(document.querySelector('#stage'),0,0,270,360)
+     return Array.from(ctx.getImageData(0,0,270,360).data)
+   })
+ }
+ await click('reset')
+ const a=await heldImage()
+ await page.goto(pathToFileURL(folder+'/Previews/0.2.1/七宫动作工坊.html').href+'?cpu')
+ await page.waitForFunction(()=>!!window.inspectPose,null,{timeout:15000})
+ assert.equal((await state()).renderer,'CPU')
+ const b=await heldImage()
+ let difference=0
+ for(let i=0;i<a.length;i++)difference+=Math.abs(a[i]-b[i])
+ console.log('Backends',primary,'CPU, mean RGBA difference',difference/a.length)
+ assert(difference/a.length<4,'renderer disagreement')
  assert.deepEqual(outgoing,[]);assert.deepEqual(errors,[]);console.log('PASS: controls, seek, interrupt, layers, viewport sizes, offline')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
