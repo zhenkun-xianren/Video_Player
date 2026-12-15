@@ -32,7 +32,7 @@ function validate(model,lib){
    for(const [start,id] of a.parts){
      const c=lib.curves[id]
      if(!c||!Number.isFinite(start)||start<0||c.keys.length<2||start+c.keys.at(-1)[0]>a.duration)throw Error('动作长度无效 '+id)
-     if(c.keys[0][0]!==0||[c.keys[0],c.keys.at(-1)].some(f=>f.slice(1).some(v=>v!==0)))throw Error('动作须从基准姿势起止 '+id)
+     if(c.keys[0][0]!==0||[c.keys[0],c.keys.at(-1)].some(f=>f.slice(1).some((v,i)=>v!==(lib.neutral[c.tracks[i]]??0))))throw Error('动作须从基准姿势起止 '+id)
      for(const [k,name] of c.tracks.entries()){
        const range=model.limits[name]
        if(!range||!lib.channels.includes(name))throw Error('未知关节 '+name)
@@ -61,7 +61,7 @@ function create(model,lib){
    return shape
  }
  function keyed(id,t){
-   const a=lib.actions[id]||lib.actions.idle,p=zero()
+   const a=lib.actions[id]||lib.actions.idle,p={...zero(),...lib.neutral}
    p.eyes=false;p.mouth=0
    function face(layer,age){
       if(layer.blinks?.some(([x,y])=>age>=x&&age<y))p.eyes=true
@@ -163,8 +163,7 @@ function create(model,lib){
  }
  // The hand pose overlay has its own clock. Changing it never restarts an action.
  function hands(){
-   let id='auto',from=null,age=0
-   const duration=.26
+   let id='auto',from=null,age=0,duration=.26
    function sample(p){
      if(!from&&id==='auto')return p
      const u=clamp(age/duration,0,1),mix=u*u*(3-2*u)
@@ -179,6 +178,12 @@ function create(model,lib){
      set(key,p,instant=false){
        if(key!=='auto'&&!Object.hasOwn(lib.handPoses,key))throw Error('未知手型 '+key)
        from=instant?null:sample(p)
+       // A palm-to-back roll needs more time than a small change of grip.
+       const turns=['palmTurn','palmTurnL'].map(k=>{
+         const target=key==='auto'?p[k]:lib.handPoses[key].values[lib.handChannels.indexOf(k)]
+         return Math.abs((from||p)[k]-target)
+       })
+       duration=.26+.34*clamp((Math.max(...turns)-28)/132,0,1)
        age=0;id=key
      },
      advance(dt){if(from&&Number.isFinite(dt)&&dt>=0){age+=dt;if(age>=duration)from=null}}
@@ -214,31 +219,35 @@ function solve(model,p){
    return mul(mat,[size,0,0,size,x*(1-size),y*(1-size)])
  }
  const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
- const upper=about(collarR,j.shoulderR,p.upper),fore=about(upper,j.elbowR,p.fore),hand=about(fore,j.wristR,p.palm)
- // The bent forearm is foreshortened in the reference. Restore length around
- // the elbow as it turns out, leaving the shoulder and the wrist joint welded.
- const reach=1+.115*clamp((p.foreL??0)/130,0,1)
- const [ex,ey]=j.elbowL
- const upperL=about(collarL,j.shoulderL,p.upperL??0)
- const foreL=mul(about(upperL,j.elbowL,p.foreL??0),[reach,0,0,reach,ex*(1-reach),ey*(1-reach)])
- const handL=about(foreL,j.wristL,p.palmL??0)
- const q={root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,hand,upperL,foreL,handL,
+ // Same physical length on both sides. Only the projected distance changes.
+ // A separate cuff transform carries the wrist without scaling the fingers.
+ function arm(side,collar,suffix){
+   const elbow=j['elbow'+side],wrist=j['wrist'+side]
+   const upper=about(collar,j['shoulder'+side],p['upper'+suffix])
+   const turn=p['fore'+suffix],fore=about(upper,elbow,turn)
+   const [a,b]=model.arms['depth'+side]
+   const t=clamp(turn/(side==='R'?65:82),0,1)
+   const depth=a+(b-a)*t*t*(3-2*t)
+   const dx=wrist[0]-elbow[0],dy=wrist[1]-elbow[1]
+   const scale=model.arms.length*Math.cos(depth*rad)/Math.hypot(dx,dy)
+   const delta=[dx*(scale-1),dy*(scale-1)]
+   const cuff=mul(fore,translate(...delta))
+   const hand=about(cuff,wrist,p['palm'+suffix])
+   return {upper,fore,cuff,hand,delta}
+ }
+ const {upper,fore,cuff,hand,delta}=arm('R',collarR,'')
+ const {upper:upperL,fore:foreL,cuff:cuffL,hand:handL,delta:deltaL}=arm('L',collarL,'L')
+ const q={root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,cuff,hand,upperL,foreL,cuffL,handL,delta,deltaL,
   knees:translate(p.weight*.59-.28*p.drop,p.drop*.61),
   strandR:about(head,j.strandR,p.hair),strandL:about(head,j.strandL,p.hair*.87),
   backRibbon:about(torso,j.backRibbon,p.scarf*.94),frontRibbon:about(torso,j.frontRibbon,p.scarf*.76),
   skirt:about(pelvis,j.hip,p.hem),
-  points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(fore,j.wristR),xy(hand,j.palmR)],
-  left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(foreL,j.wristL),xy(handL,j.palmL)]}
- q.rightHand=handModel.solve(model.rightHand,p)
- q.points[5]=handModel.world(model,hand,q.rightHand.rotate([0,31,0]))
- // The small collar-side hand retains the supplied grouping. Use local foreshortening for a curled pose.
- for(const [name,parent,pivot,drive,angle,depth] of model.digits){
-   const value=p[drive]??0, [x,y]=pivot
-   const s=1+depth*Math.min(0,value)
-   const rot=about(q[parent],pivot,angle*(value<0?value*.45:value))
-   const squash=name.endsWith('L')?[s,0,0,1,x*(1-s),0]:[1,0,0,s,0,y*(1-s)]
-   q['digit_'+name]=mul(rot,squash)
- }
+  points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(cuff,j.wristR),xy(hand,j.palmR)],
+  left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(cuffL,j.wristL),xy(handL,j.palmL)]}
+ q.rightHand=handModel.solve(model.hand,p,'R')
+ q.leftHand=handModel.solve(model.hand,p,'L')
+ q.points[5]=handModel.world(model,hand,q.rightHand.rotate([0,17,0]))
+ q.left[3]=handModel.world(model,handL,q.leftHand.rotate([0,17,0]),'L')
  return q
 }
 function draw(g,model,images,p){

@@ -1,7 +1,7 @@
 const {read,root,model}=require('./local.cjs')
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
 const {createCanvas,loadImage}=require('@napi-rs/canvas')
-const out=path.join(root,'Reports/0.2.3')
+const out=path.join(root,'Reports/0.3.0')
 const verify=(v,msg)=>assert(v,msg)
 async function test(){
  const {rig,meta,lib,imgs,ctl}=await read()
@@ -40,7 +40,7 @@ async function test(){
     const [lo,hi]=meta.limits[key]
     verify(p[key]>=lo-1e-7&&p[key]<=hi+1e-7,key+' out of range')
   }
-  for(const [a,b,key] of [['torso','head','neck'],['collarR','upper','shoulderR'],['collarL','upperL','shoulderL'],['upperL','foreL','elbowL'],['foreL','handL','wristL'],['upper','fore','elbowR'],['fore','hand','wristR']]){
+  for(const [a,b,key] of [['torso','head','neck'],['collarR','upper','shoulderR'],['collarL','upperL','shoulderL'],['upperL','foreL','elbowL'],['cuffL','handL','wristL'],['upper','fore','elbowR'],['cuff','hand','wristR']]){
     const [x,y]=rig.xy(m[a],j[key]),[r,s]=rig.xy(m[b],j[key])
     stats.peakSeam=Math.max(stats.peakSeam,Math.hypot(x-r,y-s))
   }
@@ -48,10 +48,6 @@ async function test(){
     const at=rig.xy(m.torso,[j.collar[0],j.collar[1]+sign*p['clav'+side]*1.32])
     const actual=rig.xy(m['collar'+side],j.collar)
     stats.peakSeam=Math.max(stats.peakSeam,Math.hypot(at[0]-actual[0],at[1]-actual[1]))
-  }
-  for(const [digit,parent,at] of meta.digits){
-   const [x,y]=rig.xy(m[parent],at),[u,v]=rig.xy(m['digit_'+digit],at)
-   stats.peakSeam=Math.max(stats.peakSeam,Math.hypot(x-u,y-v))
   }
   stats.poses++
   return m
@@ -125,15 +121,14 @@ async function test(){
   const delta=(Math.abs(still[i]-base[i])+Math.abs(still[i+1]-base[i+1])+Math.abs(still[i+2]-base[i+2]))/3
   sum+=delta;if(delta>35)big++
   const x=(i/4)%480,y=Math.floor(i/(4*480))
-  // Only the waving hand has been replaced. Keep the original regression
-  // thresholds outside the new hand, and check it separately in 3D.
-  if(x<61||x>154||y<300||y>389){
+  // Compare the unchanged artwork separately from the two arm regions.
+  if((x<57||x>190||y<265||y>389)&&(x<267||x>345||y<163||y>277)){
     unchangedSum+=delta;if(delta>35)unchangedBig++
   }
  }
  stats.meanIdleRgb=+(sum/(480*720)).toFixed(3)
  stats.changedIdlePixelsAbove35=big
- stats.changedOutsideRightHand=unchangedBig
+ stats.changedOutsideArms=unchangedBig
  assert(unchangedSum/(480*720)<1&&unchangedBig<2000,'idle body differs from the original')
  // The face, hair, mouth shapes and feet must stay identical to our first rig.
  const v1=path.join(root,'Models/Daily-v1/model.json')
@@ -148,7 +143,8 @@ async function test(){
    const prior=hands.sample(held)
    hands.set(preset,held)
    assert.deepEqual(prior,hands.sample(held))
-   for(let i=0;i<18;i++){hands.advance(1/60);check(hands.sample(held))}
+   for(let i=0;i<38&&hands.moving;i++){hands.advance(1/60);check(hands.sample(held))}
+   assert(!hands.moving)
    const out=hands.sample(held)
    g.clearRect(0,0,480,720);rig.draw(g,meta,imgs,out)
    assert(detached(canvas.data())[0]<4,'detached finger '+preset)
@@ -158,7 +154,6 @@ async function test(){
  let seed=45
  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
  const stress=ctl.player('demo')
- const tips=[[279,189],[281,181]]
  stats.rapidChanges=0;stats.minSideMargin=480
  for(let n=0;n<500;n++){
    const id=names[Math.floor(random()*names.length)]
@@ -173,9 +168,10 @@ async function test(){
        stats.minSideMargin=Math.min(stats.minSideMargin,480-x,x)
        assert(y>0&&y<720)
      }
-     for(const [idx,[digit]] of meta.digits.entries()){
-       const [x]=rig.xy(q['digit_'+digit],tips[idx])
+     for(const finger of q.leftHand.joints){
+       const [x,y]=rig.handModel.world(meta,q.handL,finger.world.at(-1),'L')
        stats.minSideMargin=Math.min(stats.minSideMargin,480-x,x)
+       assert(y>0&&y<720)
      }
    }
    stats.rapidChanges++

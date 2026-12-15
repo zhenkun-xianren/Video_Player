@@ -7,8 +7,16 @@ const smooth=(x,a,b)=>{
  const u=Math.max(0,Math.min(1,(x-a)/(b-a)))
  return u*u*(3-2*u)
 }
-const has=k=>k==='legs'||k==='head'||k==='coat'
-function weights(k,x,y){
+const has=k=>['legs','head','coat','foreR','foreL'].includes(k)
+function weights(k,x,y,joints){
+ if(k==='foreR'||k==='foreL'){
+   const side=k.at(-1),suffix=side==='R'?'':'L'
+   const [a,b]=joints['elbow'+side],[u,v]=joints['wrist'+side]
+   const t=((x-a)*(u-a)+(y-b)*(v-b))/((u-a)**2+(v-b)**2)
+   // Leave the frill and elbow round, absorb the extension in the sleeve.
+   const w=smooth(t,-.12,.72)
+   return {['fore'+suffix]:1-w,['cuff'+suffix]:w}
+ }
  if(k==='legs'){
    const hip=1-smooth(y,458,522),shoe=smooth(y,507,586)
    return {pelvis:hip,knees:1-hip-shoe,root:shoe}
@@ -36,10 +44,10 @@ function mesh(model,k){
  if(!cache){cache={};meshes.set(model,cache)}
  if(cache[k])return cache[k]
  const [x,y,w,h]=model.layers[k].box
- const nx=Math.ceil(w/15),ny=Math.ceil(h/15),verts=[],tri=[]
+ const cell=k.startsWith('fore')?6:15,nx=Math.ceil(w/cell),ny=Math.ceil(h/cell),verts=[],tri=[]
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
    const u=x+w*i/nx,v=y+h*j/ny
-   const influences=Object.entries(weights(k,u,v)).filter(([,w])=>w>1e-9)
+   const influences=Object.entries(weights(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
    verts.push([u,v,influences])
    if(i&&j){
      const d=verts.length-1,c=d-1,b=d-nx-1,a=b-1
@@ -126,7 +134,7 @@ function fill(s,a,b,c){
 }
 function draw(g,model,image,k,q){
  const s=surface(image,model,k)
- const anchor=k==='head'?q.head:k==='legs'?q.root:q.torso
+ const anchor=k==='head'?q.head:k==='legs'?q.root:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
  const [a,b,c,d,u,v]=anchor,inv=1/(a*d-b*c)
  let change=0
  for(let i=0;i<s.verts.length;i++){

@@ -121,3 +121,10 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
 #detail[aria-pressed=true]{color:#fff;background:#882947ee}
 #detail[aria-pressed=true] svg{transform:rotate(45deg)}
 #detail:hover{border-color:#ae617b}
+#side{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#fffaf6f2;color:#75233f;border-radius:20px;font-size:12px;padding:8px 16px;box-shadow:0 2px 10px #3f1c4621}
+#side[hidden]{display:none}
+#hands{grid-template-columns:.85fr repeat(5,1fr);gap:2px}
+#hand-auto{grid-row:span 2}
+#hands button{padding:0;min-height:25px}
+@media(max-height:777px) and (min-width:831px){.panel{gap:8px}.options,.backgrounds{padding-top:8px}#buttons button{padding:7px 0}}
+@media(max-width:470px){.handBar h3{display:none}#hands{grid-template-columns:repeat(5,1fr)}#hand-auto{grid-row:auto;grid-column:span 5}#hands button{font-size:11px;min-height:30px}}

@@ -29,7 +29,7 @@ await Promise.all(Object.entries(data).map(async([k,v])=>{
 const engine=Qigong.create(model,lib),player=engine.player('demo')
 const hands=engine.hands()
 const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
-let renderer='',detail=false
+let renderer='',detail=false,side='R'
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
 const keys=['breath','blink','speaking','bones']
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
@@ -39,7 +39,7 @@ function redraw(){
  g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
  if(detail){
-    const q=Qigong.solve(model,p),[x,y]=q.points[5]
+    const q=Qigong.solve(model,p),[x,y]=side==='R'?q.points[5]:q.left[3]
     const zoom=Math.min(width/165,4.45)
     g.translate(240,360);g.scale(zoom,zoom);g.translate(-x,-y)
  }
@@ -53,10 +53,14 @@ function redraw(){
 }
 function focusHand(active){
  detail=active
+ if(!active)side='R'
+ $('side').hidden=!active
+ $('side').textContent=side==='R'?'查看画面右手':'查看画面左手'
  $('detail').setAttribute('aria-pressed',String(active))
  $('detail').querySelector('span').textContent=active?'返回全身':'手部特写'
  dirty=true
 }
+$('side').onclick=()=>{side=side==='R'?'L':'R';focusHand(true);redraw()}
 $('detail').onclick=()=>{focusHand(!detail);redraw()}
 function layout(){
  const box=canvas.parentElement.getBoundingClientRect()
@@ -145,7 +149,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,detail,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,detail,side,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

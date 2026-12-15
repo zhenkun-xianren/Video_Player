@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
-assets = base / 'Models' / 'Daily-v2.3'
-out = base / 'Animation' / 'Daily-v2.3'
+assets = base / 'Models' / 'Daily-v3'
+out = base / 'Animation' / 'Daily-v3'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
@@ -19,7 +19,7 @@ meta = json.loads((assets/'model.json').read_text('utf-8'))
 clip = json.loads((out/'performance.json').read_text('utf-8'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
-scene.name='七宫 · 原画手势'
+scene.name='七宫 · 双手联动'
 scene.frame_start=1
 scene.frame_end=len(clip['frames'])-1
 scene.render.fps=clip['fps']
@@ -80,9 +80,6 @@ for side,label in [('R','右'),('L','左')]:
         motions.append((holder,channel+suffix))
         links[name+suffix]=holder
 wrist=links['hand']
-titles={key:title for key,link,title,*rest in meta['layersOrder']}
-for key,parent,at,drive,angle,depth in meta['digits']:
-    links['digit_'+key]=joint(titles[key]+'  |  指根',at,links[parent])
 # Bind skinned layers to the exact vertex groups sampled by the browser.
 # Rest transforms are identity matrices, with the mesh in camera space.
 armature=bpy.data.armatures.new('全身联动')
@@ -171,17 +168,17 @@ sprite('dawn','晨光背景',None,-2)
 layers={}
 for z,(key,link,title,*rest) in enumerate(meta['layersOrder']):
     layers[key]=sprite(key,title,links[link],z)
-def add_hand():
-    data=clip['hand']
+def add_hand(side,label,wrist):
+    data=clip['hands'][side]
     count=data['vertices']
     cache=array('f')
-    with (out/'hand-poses.bin').open('rb') as f:
+    with (out/f'hand-{side}.bin').open('rb') as f:
         cache.fromfile(f,count*3*data['count'])
     def coordinates(i):
         start=count*3*i
         return [v*.01 for v in cache[start:start+count*3]]
     xyz=coordinates(0)
-    mesh=bpy.data.meshes.new('右手 · 掌弓及五指')
+    mesh=bpy.data.meshes.new(label+'手 · 掌弓及五指')
     mesh.from_pydata(list(zip(xyz[0::3],xyz[1::3],xyz[2::3])),[],data['triangles'])
     mesh.update()
     uv=mesh.uv_layers.new()
@@ -190,10 +187,12 @@ def add_hand():
         uv.data[loop.index].uv=(u,1-v)
     for poly in mesh.polygons:
         poly.use_smooth=True
-    hand=bpy.data.objects.new('右手 · 原画绑定',mesh)
+    hand=bpy.data.objects.new(label+'手 · 原画绑定',mesh)
     parts.objects.link(hand)
     hand.parent=wrist
     hand.location.z=1.1
+    if side=='L':
+        hand.scale.x=-1
     hand.rotation_euler.z=-math.radians(data['angle'])
     for index,name in enumerate(['手掌','小指','无名指','中指','食指','拇指']):
         hand.vertex_groups.new(name=name).add([i for i,v in enumerate(data['parts']) if v==index],1,'REPLACE')
@@ -212,7 +211,7 @@ def add_hand():
         for point in curve.keyframe_points:
             point.interpolation='LINEAR'
     # The same original paint drives all poses; no skin-tone shader.
-    mat=bpy.data.materials.new('右手 · 原画笔触')
+    mat=bpy.data.materials.new(label+'手 · 原画笔触')
     mat.use_nodes=True
     mat.surface_render_method='BLENDED'
     nodes=mat.node_tree.nodes
@@ -238,7 +237,8 @@ def add_hand():
     wire(mix.outputs[0],output.inputs['Surface'])
     mesh.materials.append(mat)
     print('HAND_MESH',count,len(mesh.polygons),len(keys.key_blocks))
-add_hand()
+add_hand('R','右',links['hand'])
+add_hand('L','左',links['handL'])
 eye=layers['blink']
 mouths=[layers['mouth'+str(i)] for i in [1,2,3]]
 for t,label in clip['markers']:
@@ -269,16 +269,11 @@ for i,p in enumerate(clip['frames'],1):
     hip.keyframe_insert('scale',index=1,frame=i)
     for obj,k in motions:
         angular(obj,p[k],i)
-    reach=1+.115*min(1,max(0,p['foreL']/130))
-    links['foreL'].scale=(reach,reach,1)
-    links['foreL'].keyframe_insert('scale',frame=i)
-    for key,parent,at,drive,angle,depth in meta['digits']:
-        obj=links['digit_'+key]
-        val=p[drive]
-        angular(obj,angle*val*(.45 if val<0 else 1),i)
-        size=1+depth*min(0,val)
-        obj.scale=(size,1,1) if key.endswith('L') else (1,size,1)
-        obj.keyframe_insert('scale',frame=i)
+    for side,suffix,(dx,dy) in zip(('R','L'),('','L'),clip['wristOffsets'][i-1]):
+        obj=links['hand'+suffix]
+        x,y=J['wrist'+side]
+        obj.location=delta((x+dx,y+dy),J['elbow'+side])
+        obj.keyframe_insert('location',frame=i)
     visible(eye,p['eyes'],i)
     for k,obj in enumerate(mouths,1):
         visible(obj,p['mouth']==k,i)

@@ -38,9 +38,9 @@ function studio(rig,model,images){
      line([q.points[1],...q.left],'#fea7c7')
      if(options.detail){
        g.lineWidth=.85
-       const wrist=q.points[4]
-       for(const finger of q.rightHand.joints){
-         const pts=finger.world.map(v=>rig.handModel.world(model,q.hand,v))
+       for(const [side,wrist,hand,transform] of [['R',q.points[4],q.rightHand,q.hand],['L',q.left[2],q.leftHand,q.handL]]){
+        for(const finger of hand.joints){
+         const pts=finger.world.map(v=>rig.handModel.world(model,transform,v,side))
          g.beginPath();g.moveTo(...wrist)
          for(const pt of pts)g.lineTo(...pt)
          g.strokeStyle='#782e5cce';g.stroke()
@@ -48,6 +48,7 @@ function studio(rig,model,images){
            g.beginPath();g.arc(...pt,1.05,0,2*Math.PI)
            g.fillStyle='#ffe699';g.fill();g.stroke()
          }
+        }
        }
      }
    }

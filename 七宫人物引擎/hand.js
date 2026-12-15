@@ -1,102 +1,131 @@
-// Painted articulated hand. The original brushwork is sampled in the supplied
-// artwork's native coordinates. No synthetic skin shader or palm-line overlay.
+// A shared three-dimensional hand in wrist coordinates. The opposite hand
+// uses the same joint lengths and rolls before reflection, including the thumb.
 ;(function(global){
 'use strict'
 const rad=Math.PI/180,sin=Math.sin,cos=Math.cos
-const clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const ease=x=>{const t=clamp(x,0,1);return t*t*(3-2*t)}
 const mix=(a,b,t)=>a+(b-a)*t
-const rest=(def,x,y)=>[(x-def.origin[0])*def.scale,(def.origin[1]-y)*def.scale,0]
 const lerp3=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t))
 const plus=(a,b,t=1)=>a.map((v,i)=>v+t*b[i])
 const unit=v=>{const n=Math.hypot(...v)||1;return v.map(d=>d/n)}
-const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
-function uv(def,x,y){
- const [u,v,w,h]=def.patch,c=cos(-140*rad),s=sin(-140*rad)
- return [(244-u+(c*(x-390)-s*(y-794))*.25)/w,
-         (703-v+(s*(x-390)+c*(y-794))*.25)/h]
-}
-function solve(def,p){
- const yaw=p.palmTurn*rad,pitch=p.palmPitch*rad,cup=p.cup
- const fan=p.fanR
+const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
+function solve(def,p,side='R'){
+ const get=k=>p[k+(side==='R'?'':'L')]
+ const yaw=get('palmTurn')*rad,pitch=get('palmPitch')*rad,cup=get('cup'),fan=p['fan'+side]
  const cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch)
  function rotate([x,y,z]){
    const v=y*sp+z*cp
    return [x*cy+v*sy,y*cp-z*sp,v*cy-x*sy]
  }
- function flex([x,y,z]){
-   const w=ease((y-6)/32),side=clamp((-x+1)/12,0,1)
-   return [x+w*cup*side*1.5,y,z+w*(.4+cup*(3.7*side*side+.78*x*x/150))]
- }
- function root(v){
-   const held=ease((v[1]+2)/17)
-   return lerp3(v,rotate(flex(v)),held)
+ // A cupped palm wraps the little-finger edge farther than the index.
+ function arch(x,y){
+   const u=ease((y-3)/21),edge=x/10
+   return [x*(1-u*cup*.094),y,u*((.8+cup*3.7)*edge*edge-edge*cup)]
  }
  const joints=def.fingers.map((f,i)=>{
-   const thumb=i===4,bind=f.axis.map(([x,y])=>rest(def,x,y))
-   const bend=p[f.id+'Bend'],curl=clamp(bend+.08*Math.max(-fan,0),0,.82)
-   const spread=f.spread*(fan<0?fan*.32:fan)*(1-.39*curl)
-   const chain=[flex(bind[0])],dirs=[],restDirs=[]
+   const thumb=i===4
+   const bend=clamp(get(f.id+'Bend')+.045*Math.max(-fan,0),0,1)
+   const spread=f.spread*fan*(1-.65*bend)
+   const [x,y]=f.base,base=arch(x,y)
+   if(thumb){base[0]-=bend*1.65;base[2]+=1+3*bend}
+   const chain=[base],dirs=[],laterals=[]
    let angle=0
    for(let j=0;j<3;j++){
-     const d=unit(plus(bind[j+1],bind[j],-1))
-     restDirs.push(d)
-     // Repose the illustrated resting fingers for a living hand. Joint
-     // lengths stay equal to the distances measured in the artwork.
-     const flex=f.flex[j]*(1-.66*Math.max(0,fan))
-     const side=rad*(f.rest[j]+spread+curl*(thumb?-10:(i===0?6:i===3?-4:1))*j/2)
-     angle+=rad*(flex+f.curl[j]*curl)
+     const side=rad*(f.rest[j]+spread+(thumb?-70*bend:i===0?4*bend:i===3?-4*bend:0))
+     angle+=rad*(f.flex[j]*(.76-.48*Math.max(0,fan))+f.curl[j]*bend)
      const dir=[sin(side)*cos(angle),cos(side)*cos(angle),sin(angle)]
      dirs.push(dir)
+     // Transport the lateral axis with the finger, even past a 90° curl.
+     laterals.push([cos(side),-sin(side),0])
      chain.push(plus(chain[j],dir,f.lengths[j]))
    }
-   return {name:f.id,bind,restDirs,chain,dirs,world:chain.map(rotate),tip:chain[3]}
+   return {name:f.id,chain,dirs,laterals,world:chain.map(rotate),tip:chain[3]}
  })
- return {joints,root,rotate,yaw,pitch,cup}
+ return {joints,rotate,arch,yaw,pitch,cup,side}
 }
+// Palm and dorsal surfaces come from the two hands of art/original.png.
+// The same UVs stay attached to each phalanx through pronation and flexion.
 function build(def,p,pose=solve(def,p)){
- const points=[],triangles=[],tex=[],parts=[]
- const steps=8
- function band(rows,id){
-   const finger=id?pose.joints[id-1]:null
-   for(let j=0;j<rows.length;j++){
-     const [key,lx,ly,rx,ry]=id?rows[j]:[0,...rows[j]]
-     for(let i=0;i<=steps;i++){
-       const t=i/steps,x=mix(lx,rx,t),y=mix(ly,ry,t)
-       const v=rest(def,x,y)
-       let pos=pose.root(v)
-       if(finger){
-         const seg=clamp(Math.floor(key),0,2),a=key-seg
-         const b0=lerp3(finger.bind[seg],finger.bind[seg+1],a)
-         const b1=lerp3(finger.chain[seg],finger.chain[seg+1],a)
-         const orient=(list,k)=>k===0?list[0]:k===3?list[2]:unit(plus(list[k-1],list[k]))
-         const tangent=list=>unit(lerp3(orient(list,seg),orient(list,seg+1),clamp(a,0,1)))
-         const before=tangent(finger.restDirs),after=tangent(finger.dirs)
-         const lateral=d=>unit([d[1],-d[0],0])
-         const offset=plus(v,b0,-1)
-         const along=dot(offset,before),across=dot(offset,lateral(before))
-         const ratio=id===2?1+ease(key/2)*.23:id===1?1.025:1
-         const live=plus(plus(b1,after,along),lateral(after),across*ratio)
-         const w=ease((key+.13)/.73)
-         live[2]+=w*(.58*(1-(2*t-1)**2)+id*.055)
-         pos=lerp3(pos,pose.rotate(live),w)
+ const points=[],triangles=[],tex=[],parts=[],shade=[]
+ const [ox,oy,w,h]=def.patch,[bx,by,bw]=def.backPatch
+ const ca=cos(-140*rad),sa=sin(-140*rad)
+ function front(x,y){
+   return [(244-ox+(ca*(x-390)-sa*(y-794))*.25)/(w+bw),
+           (703-oy+(sa*(x-390)+ca*(y-794))*.25)/h]
+ }
+ function back(y,t){
+   const k=clamp((y+5)/33,0,1)
+   const edge=(2*t-1)*mix(5,7.6,k)
+   return [(w-bx+mix(697,656,k)+edge)/(w+bw),
+           (mix(418,369,k)-edge-by)/h]
+ }
+ function ring(id,rows,steps){
+   // Two half-ellipses meet on the same contour. Split UVs at the seam.
+   for(const face of [1,-1]){
+     for(const [j,row] of rows.entries()){
+       const {origin,across,normal,width,depth,paint}=row
+       const [l,u,r,v]=paint
+       for(let i=0;i<=steps;i++){
+         const x=-cos(Math.PI*i/steps),z=sin(Math.PI*i/steps)*face,t=(x+1)*.5
+         const local=plus(plus(origin,across,x*width),normal,z*depth)
+         const pt=pose.rotate(local)
+         if(!id&&origin[1]<10){
+           // The heel sits inside the cuff. Limit rotation at that end and
+           // carry the twist through the base instead of leaving a hard cut.
+           const flex=ease((10-origin[1])/16),suffix=pose.side==='R'?'':'L'
+           const angle=rad*(def.baseAngle[pose.side]+p['palm'+suffix]+(pose.side==='R'?126:1))
+           const yaw=(pose.side==='R'?1:-1)*angle*flex
+           const [px,py]=pt
+           pt[0]=px*cos(yaw)-py*sin(yaw)
+           pt[1]=px*sin(yaw)+py*cos(yaw)
+         }
+         const k=points.length
+         points.push(pt)
+         const f=id ? .5+x*.278 : .5+x*.366
+         tex.push(face<0&&!id?back(origin[1],t):front(mix(l,r,f),mix(u,v,f)))
+         parts.push(id)
+         const nz=pose.rotate(across.map((a,n)=>a*x+normal[n]*z))[2]
+         shade.push(1-.27*(1-Math.abs(nz))**2-(id ? .015 : .03)*(face<0?1:0))
+         if(i&&j){
+           const a=k-steps-2,b=a+1,c=k-1
+           if(face>0)triangles.push([a,b,k],[a,k,c])
+           else triangles.push([a,k,b],[a,c,k])
+         }
        }
-       const k=points.length
-       points.push(pos);tex.push(uv(def,x,y));parts.push(id)
-       if(i&&j)triangles.push([k-steps-2,k-steps-1,k],[k-steps-2,k,k-1])
      }
    }
  }
- band(def.palm,0)
- def.fingers.forEach((f,i)=>band(f.rows,i+1))
- return {points,triangles,tex,parts,pose}
+ ring(0,def.palm.map(([y,x,width,depth,...paint])=>({
+   origin:pose.arch(x,y),width,depth,paint,across:[1,0,0],normal:[0,0,1]
+ })),8)
+ def.fingers.forEach((f,i)=>{
+   const {dirs,laterals,chain}=pose.joints[i]
+   const at=(list,j)=>j===0?list[0]:j===3?list[2]:unit(plus(list[j-1],list[j]))
+   const rows=f.rows.map(([key,...original])=>{
+     // Keep UVs inside the painted taper. The original cutout includes
+     // transparent texels at the tips that must not punch through a curl.
+     const last=[5,6,7,6,6][i]
+     const paint=key>f.rows[last][0]?f.rows[last].slice(1):original
+     const seg=clamp(Math.floor(key),0,2),u=key-seg
+     const tangent=list=>unit(lerp3(at(list,seg),at(list,seg+1),clamp(u,0,1)))
+     const dir=tangent(dirs),normal=unit(cross(tangent(laterals),dir))
+     const across=cross(dir,normal)
+     const taper=1-.19*ease(key/2.5)
+     const radius=f.radius*taper*Math.sqrt(Math.max(.002,1-clamp((key-2.52)/.48,0,1)**2))
+     return {origin:lerp3(chain[seg],chain[seg+1],u),across,normal,width:radius,depth:radius*.87,paint}
+   })
+   ring(i+1,rows,5)
+ })
+ return {points,triangles,tex,parts,pose,shade}
 }
-function local(def,wrist,v){
- const t=rad*def.baseAngle
- return [wrist[0]+v[0]*cos(t)+v[1]*sin(t),wrist[1]+v[0]*sin(t)-v[1]*cos(t)]
+function local(def,wrist,[x,y],side='R'){
+ const t=rad*def.baseAngle[side]
+ if(side==='L')x=-x
+ return [wrist[0]+x*cos(t)+y*sin(t),wrist[1]+x*sin(t)-y*cos(t)]
 }
-function world(model,m,v){
- const [x,y]=local(model.rightHand,model.joints.wristR,v)
+function world(model,m,v,side='R'){
+ const [x,y]=local(model.hand,model.joints['wrist'+side],v,side)
  return [m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]]
 }
 // Local depth buffer. Draw the nearest surface once, including occlusion between fingers.
@@ -107,10 +136,10 @@ function canvas(w,h){
  return require('@napi-rs/canvas').createCanvas(w,h)
 }
 const buffers=new Map(),resolveTargets=new Map()
-const bx=52,by=89
+const bx=48,by=59,bottom=16
 function target(scale){
  if(!buffers.has(scale)){
-   const w=104*scale,h=104*scale,c=canvas(w,h),g=c.getContext('2d'),out=g.createImageData(w,h)
+   const w=2*bx*scale,h=(by+bottom)*scale,c=canvas(w,h),g=c.getContext('2d'),out=g.createImageData(w,h)
    buffers.set(scale,{w,h,c,g,out,pixel:new Uint32Array(out.data.buffer),depth:new Float32Array(w*h)})
  }
  return buffers.get(scale)
@@ -127,7 +156,7 @@ function original(image){
 function raster(data,scale,image){
  const {w,h,c,g,out,pixel,depth}=target(scale)
  const {w:sw,h:sh,pixels:src}=original(image)
- const pt=data.points.map(([x,y,z],idx)=>[(x+bx)*scale,(by-y)*scale,z,data.tex[idx][0]*sw-.5,data.tex[idx][1]*sh-.5])
+ const pt=data.points.map(([x,y,z],idx)=>[(x+bx)*scale,(by-y)*scale,z,data.tex[idx][0]*sw-.5,data.tex[idx][1]*sh-.5,data.shade[idx]])
  const {triangles}=data
  pixel.fill(0);depth.fill(-1000)
  for(const [ia,ib,ic] of triangles){
@@ -155,35 +184,38 @@ function raster(data,scale,image){
        const red=((A&255)*s+(B&255)*t+(C&255)*l+(D&255)*r)/alpha+.5
        const green=(((A>>8)&255)*s+((B>>8)&255)*t+((C>>8)&255)*l+((D>>8)&255)*r)/alpha+.5
        const blue=(((A>>16)&255)*s+((B>>16)&255)*t+((C>>16)&255)*l+((D>>16)&255)*r)/alpha+.5
-       const fade=ease((by-(j+.5)/scale+5)/7)
+       const fade=ease((by-(j+.5)/scale+7)/6)
+       const lit=a[5]+(b[5]-a[5])*u+(f[5]-a[5])*v
        if(alpha<128&&depth[idx]>-990)continue
        depth[idx]=z
-       pixel[idx]=(red|0)|((green|0)<<8)|((blue|0)<<16)|((alpha*fade+.5)<<24)
+       pixel[idx]=(red*lit|0)|((green*lit|0)<<8)|((blue*lit|0)<<16)|((alpha*fade+.5)<<24)
      }
    }
  }
  g.putImageData(out,0,0)
  return c
 }
-function draw(g,model,p,q,texture,quality){
- const def=model.rightHand
+function draw(g,model,p,q,texture,quality,only){
+ const def=model.hand
  const a=g.getTransform()
- const scale=quality||(Math.hypot(a.a,a.b)>2.1?6:3)
- const samples=raster(build(def,p,q.rightHand),scale,texture)
- // Match the sampling footprint of the adjacent illustrated sleeve. Do this
- // at playback resolution, never on the archived art or the UV texture.
- if(!resolveTargets.has(scale))resolveTargets.set(scale,canvas(samples.width,samples.height))
- const image=resolveTargets.get(scale),filter=image.getContext('2d')
- filter.clearRect(0,0,image.width,image.height)
- filter.filter='blur('+(scale*.43)+'px)'
- filter.drawImage(samples,0,0)
- g.save()
- g.transform(...q.hand)
- g.translate(...model.joints.wristR)
- g.rotate(def.baseAngle*rad)
- g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
- g.drawImage(image,-bx,-by,104,104)
- g.restore()
+ const scale=quality||(Math.hypot(a.a,a.b)>2.1?5:3)
+ for(const [side,transform,pose] of [['R',q.hand,q.rightHand],['L',q.handL,q.leftHand]]){
+   if(only&&side!==only)continue
+   const samples=raster(build(def,p,pose),scale,texture)
+   if(!resolveTargets.has(scale))resolveTargets.set(scale,canvas(samples.width,samples.height))
+   const image=resolveTargets.get(scale),filter=image.getContext('2d')
+   filter.clearRect(0,0,image.width,image.height)
+   filter.filter='blur('+(scale*.39)+'px)'
+   filter.drawImage(samples,0,0)
+   g.save()
+   g.transform(...transform)
+   g.translate(...model.joints['wrist'+side])
+   g.rotate(def.baseAngle[side]*rad)
+   if(side==='L')g.scale(-1,1)
+   g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
+   g.drawImage(image,-bx,-by,2*bx,by+bottom)
+   g.restore()
+ }
 }
 const api={solve,build,draw,world,local,raster}
 if(typeof module==='object')module.exports=api

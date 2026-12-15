@@ -5,7 +5,7 @@ const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const rig=require('./daily-rig.json')
 const root=process.env.QG_STUDIO||'D:/QigongStudio'
 const source=path.join(root,'Originals',rig.source)
-const target=path.join(root,'Models/Daily-v2.3')
+const target=path.join(root,'Models/Daily-v3')
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex')
 const write=(name,data)=>fs.writeFileSync(path.join(target,name),data)
 const read=name=>fs.readFileSync(path.join(source,name))
@@ -61,23 +61,28 @@ async function main(){
    draw(123,m.revealL,-1,-3);draw(null,m.capEdge)
    draw(90,m.lineL,-22,5);draw(90,m.lineL2,-40,5)
  })
- for(const [k,box] of Object.entries({upperR:[134,230,90,100],foreR:[114,268,80,76],capeR:[136,190,102,88]}))layer(k,box,draw=>draw(90,m[k]))
+ for(const [k,box] of Object.entries({upperR:[134,230,90,100],capeR:[136,190,102,88]}))layer(k,box,draw=>draw(90,m[k]))
+ // Match the width of the bloused sleeves in their local axes while
+ // retaining the painted folds and a fixed centerline through each cuff.
+ layer('foreR',[114,268,80,76],(draw,p)=>{
+   const slope=Math.atan2(24,-33)
+   p.translate(163,296);p.rotate(slope);p.scale(1,.91)
+   p.rotate(-slope);p.translate(-163,-296)
+   draw(90,m.foreR)
+ })
  layer('capeL',[284,180,86,96],draw=>draw(123,m.capeL,-1,-3))
  layer('upperL',[290,212,48,72],(draw,p)=>{
    p.save();p.clip(new Path2D(m.upperL));p.translate(318,250);p.scale(1.11,1.7);p.translate(-321,-243);draw(90);p.restore()
  })
- layer('foreL',[296,192,52,94],draw=>{draw(90,m.foreL);draw(90,m.elbowL,-4,16);draw(90,m.cuffL,0,-12)})
- layer('handL',[278,170,52,52],draw=>draw(90,m.handL))
- for(const [key] of rig.digits){
-   const box=key.endsWith('R')?[70,314,60,76]:[268,172,40,38]
-   layer(key,box,draw=>draw(90,m[key]))
- }
+ layer('foreL',[292,192,60,94],(draw,p)=>{p.translate(319,0);p.scale(1.18,1);p.translate(-319,0);draw(90,m.foreL);draw(90,m.elbowL,-4,16);draw(90,m.cuffL,0,-12)})
  // This original paint is sampled via UVs by the hand rig, never drawn as a sprite.
- const original=await loadImage(path.join(source,rig.rightHand.source))
- const [ox,oy,ow,oh]=rig.rightHand.patch
+ const original=await loadImage(path.join(source,rig.hand.source))
+ const [ox,oy,ow,oh]=rig.hand.patch
  if(original.width!==971||original.height!==1619)throw Error('Unexpected hand artwork dimensions')
- const patch=createCanvas(ow,oh)
- patch.getContext('2d').drawImage(original,ox,oy,ow,oh,0,0,ow,oh)
+ const [bx,by,bw,bh]=rig.hand.backPatch
+ const patch=createCanvas(ow+bw,oh),paintCtx=patch.getContext('2d')
+ paintCtx.drawImage(original,ox,oy,ow,oh,0,0,ow,oh)
+ paintCtx.drawImage(original,bx,by,bw,bh,ow,0,bw,bh)
  const paint=patch.toBuffer('image/png')
  write('handPaint.png',paint)
  layers.handPaint={usage:'texture',sha256:hash(paint)}
@@ -88,7 +93,7 @@ async function main(){
    const buf=scene.toBuffer('image/png');write(k+'.png',buf)
    layers[k]={box:[0,0,480,720],sha256:hash(buf)}
  }
- const meta={id:rig.id,revision:rig.revision,source:rig.source,reference:signature,space:rig.space,joints:rig.joints,rightHand:rig.rightHand,limits:rig.limits,digits:rig.digits,layersOrder:rig.layersOrder,layers}
+ const meta={id:rig.id,revision:rig.revision,source:rig.source,reference:signature,space:rig.space,joints:rig.joints,hand:rig.hand,arms:rig.arms,limits:rig.limits,layersOrder:rig.layersOrder,layers}
  write('model.json',JSON.stringify(meta,null,2)+'\n')
  console.log('Verified',files.length,'files and 4 matching rest cells. Baked',Object.keys(layers).length,'assets')
 }
