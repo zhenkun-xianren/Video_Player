@@ -3,45 +3,24 @@ const {createCanvas,GlobalFonts,Path2D,loadImage}=require('@napi-rs/canvas');
 const fs=require('node:fs'),path=require('node:path');
 const base=path.resolve(__dirname,'../../..');
 const root=process.env.QG || (fs.existsSync(path.join(base,'outputs'))?base:path.dirname(base));
-// V24 nod cells. Each entry is [belt dx,dy, left seam dx,dy, right seam dx,dy, bow dx,dy].
-const anchor=[[0,0,0,0,0,0,0,0],
- [0,0,0,0,0,0,0,0],
- [0,0,0,0,0,0,0,-1],
- [0,-1,0,-1,0,-1,0,-3],
- [0,-1,0,-2,0,-1,0,-4],
- [0,2,-1,3,0,3,-1,3],
- [0,7,-1,10,1,8,-1,12],
- [0,11,-3,16,2,13,-2,20],
- [0,14,-3,19,3,16,-2,23],
- [0,11,-3,16,1,15,-2,20],
- [0,7,-2,10,1,8,-2,12],
- [0,3,-1,3,0,3,-1,4],
- [0,0,-1,-2,0,-1,0,-2],
- [-1,1,-1,1,0,2,-1,2],
- [-1,4,-2,6,0,5,-1,7],
- [-1,8,-3,10,0,10,-2,13],
- [-1,11,-3,15,0,13,-2,17],
- [-1,13,-4,16,0,15,-3,21],
- [-1,9,-3,13,0,12,-2,16],
- [0,4,-2,4,0,6,-1,8],
- [0,-1,-1,-2,0,1,0,0],
- [0,-5,0,-5,1,-4,0,-6],
- [0,-5,0,-5,0,-3,0,-6],
- [0,-4,0,-3,0,-3,0,-4],
- [0,-4,-1,-2,0,-2,0,-2],
- [0,-3,-1,-2,0,-2,-1,-1],
- [0,-3,0,-1,0,-1,0,-2],
- [0,-3,0,0,0,-1,0,-2],
- [0,-2,0,0,0,-1,0,-1],
- [0,0,0,0,0,0,0,0]];
-const D=6.40;
+// These are unmodified full-body frames. No hand, cuff, limb, or garment overlays.
+const crypto=require('node:crypto');
+const assert=require('node:assert/strict');
+const D=5.60;
+const intro=650;
+const clips=[
+  ['action-speak',90,30,'beadf81b94dcf8a2d370950b302397c285081fcec09efd54851be0558acf3466'],
+  ['transition-greet',300,6,'df03a8c5ca2db55cd3750ca900d50584b832ce40c530a7b241bcdaf91ddcc68a'],
+  ['action-greet',0,30,'08f3a11980f5cf07885943c03a9ca6ff8d2bc3428e45a0d03ce90771877a8b3c']
+];
+const strip=[];
 const clamp=x=>Math.max(0,Math.min(1,x)),mix=(a,b,x)=>a+(b-a)*x;
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const tween=(t,a,b)=>ease((t-a)/(b-a));
 const rad=Math.PI/180;
 const ink='#5b3040';
-const pos=(x,y)=>({x,y}),lerp=(a,b,h)=>pos(mix(a.x,b.x,h),mix(a.y,b.y,h));
-let g,atlas,bg;
+
+let g,bg;
 const group=(x,y,r,draw)=>{g.save();g.translate(x,y);g.rotate(r);draw();g.restore()};
 function grad(x,y,u,v,...cols){let b=g.createLinearGradient(x,y,u,v);cols.forEach((col,i)=>b.addColorStop(i/(cols.length-1),col));return b}
 function paint(p,fill,line,w=1){
@@ -59,7 +38,7 @@ function arrow(angle,length,width,c){group(0,0,(angle-90)*rad,()=>{
  line(-5,0,length-2,0,c,width);
  pathD(`M${length} 0l-6 -2.9l-5 2.9l5 2.9z`,c)
 })}
-function clock(t,h,m,push,spin,done){
+function clock(h,m,push,spin,done){
  const gold=grad(-35,-45,35,48,'#9b4e38','#ffda7e','#fff2ad','#d49044','#fff6b6','#a65428');
  const body=grad(-22,-60,16,54,'#ff9b86','#cb4459','#9e304e','#632441');
  const metal=grad(0,-8,0,8,'#94522f','#ffffc9','#dda452','#915034')
@@ -105,186 +84,117 @@ function clock(t,h,m,push,spin,done){
  group(0,-1,0,()=>{arrow((h+m/60)*30,22,3.2,'#44253b');arrow(m*6,30,2.2,'#b92343');disc(0,0,4,'#ffbf53',ink,1.2);disc(0,0,1.6,ink)})
  pathD('M-40 -25Q-26 -49 0 -48',null,'#fff7cc',1.6)
  pathD('M-47 2Q-46 19 -37 26',null,'#fcdfb1',1.2)
- if(done>.01)group(39,34,0,()=>{
+ if(done>.01)group(-33,36,0,()=>{
   g.scale(done,done)
   disc(0,0,14,'#ffdc87','#692e39',1.7);disc(0,0,11.3,'#15725e')
   pathD('M-6 0L-1 5L7 -5',null,'#fffce7',3.3)
  })
 }
-// Cloth and hands are jointed to the elbow and wrist locations, in front of the original cape.
-function velvet(dx,dy,lift){
- group(dx,dy,0,()=>{
-   if (lift>.02) {
-    // As the arms rise, reveal the side pleats underneath the sleeves.
-    let edge=302+11*lift;
-    pathD(`M270 275Q300 259 ${edge} 270Q${edge-7} 300 ${edge+9} 335L290 359L265 331Z`,grad(275,304,319,304,'#442139','#753c45','#432439','#673748','#492636'))
-    pathD(`M286 280 Q300 305 ${edge} 350 L289 330Z`,'#30172975')
-    pathD('M271 285 L315 324L316 331 L267 292Z','#7c453a','#432035',1.2)
-    pathD('M277 284 Q294 311 318 326',null,'#b57952',1)
-    pathD('M292 309l7 -6l8 6l-7 7z',null,'#d58a49',1.5)
-   }
-   const v=grad(203,320,315,313,'#432032','#794251','#3f2139','#74394a','#392232','#75444b','#492236')
-   pathD('M211 289L235 291L256 309L272 290L308 292L312 365Q281 398 218 375Z',v)
-   pathD('M235 294L222 375Q242 382 259 382L257 306Z',grad(220,344,264,347,'#512935','#80515d','#472034'),'#482138',1.3)
-   pathD('M259 307L261 381Q286 381 300 372L278 292Z',grad(255,352,299,342,'#472139','#75414b','#43263d'),'#422436',1.3)
-   pathD('M212 366Q248 385 307 369L306 379Q292 389 275 390Q243 390 213 380Z',grad(0,365,0,390,'#c98b8c','#f9ddd0','#b97981'),'#825158',1.1)
-   for(let i=-5;i<=5;i++)group(260+i*8.8,382-i*i*.36,-i*.064,()=>{
-     pathD('M-5 -2L-6 4Q-1 10 6 5L4 -3',grad(-4,3,4,1,'#a06973','#f7e9df','#c89ca0'),null)
-   })
-   pathD('M213 347L209 367Q228 382 259 382Q292 383 310 369L304 350Q272 370 213 347Z',v,'#552438',1.6)
-   pathD('M212 364Q248 387 306 367',null,'#dca665',1.9)
-   pathD('M218 362Q246 378 302 363',null,'#9f6547',1)
-   pathD('M237 365L255 308L250 370M268 369L266 308L283 366', '#301a2c66')
-   pathD('M236 276Q251 277 258 283L283 275L279 287L257 311Z',grad(253,275,261,313,'#6c2934','#af4951','#83333c'),'#622235',1.5)
-   pathD('M236 287L257 311L277 288',null,'#f4bf6c',1.9)
-   star(258,293,5,'#e7a754')
-   star(258,367,6.5,'#ddab60')
-   for(let j of [-2,-1,1,2])disc(258+12*j,366-1.6*j*j,1.35,'#edb876')
- })
+
+// All effects are placed on the background, before the only actor draw call.
+function dial(t){
+ const emerge=tween(t,1.06,1.50);
+ const dismiss=tween(t,4.45,4.95);
+ const confirm=tween(t,3.97,4.14);
+ const press=tween(t,3.88,3.99)*(1-tween(t,4,4.12));
+ const turns=tween(t,1.48,2.11)+tween(t,2.49,3.16)+tween(t,3.45,3.88);
+ const total=360+30*turns;
+ const w=emerge*(1-dismiss);
+ const lift=tween(t,2.59,3.22);
+ const x=49-6*lift+31*(1-emerge)+13*dismiss;
+ const y=161+59*(1-emerge)-40*lift+26*dismiss+3*Math.sin((t-1.4)*3.4)+3*press;
+ const r=(.703-.083*lift)*w*(1+.032*Math.sin(Math.PI*tween(t,1.32,1.67)));
+ return {x,y,r,turns,total,confirm,press};
 }
-function sleeve(a,e,w){
- let len=Math.hypot(w.x-e.x,w.y-e.y),angle=Math.atan2(w.y-e.y,w.x-e.x)
- let v=grad(a.x-5,a.y,a.x+6,a.y+51,'#724151','#bb8d94','#e5bfc0','#c49096')
- pathD(`M${a.x-16} ${a.y-4} Q${a.x-18} ${a.y+10} ${e.x-16} ${e.y-9} C${e.x-21} ${e.y+6} ${e.x-9} ${e.y+17} ${e.x} ${e.y+15} Q${e.x+20} ${e.y+12} ${e.x+16} ${e.y-5} Q${a.x+17} ${a.y+20} ${a.x+15} ${a.y-3}Z`,v,'#77404e',1.35)
- group(a.x,a.y,0,()=>{
-    const left=a.x<255;
-    g.rotate(left?.32:-.35)
-    pathD('M-17 4Q-9 8 1 8Q12 9 17 7Q9 12 1 17L7 11Q-8 13 -17 4','#86465766')
-    pathD('M-21 -12 Q0 -7 20 -12 L20 1Q13 0 11 7Q5 5 0 10Q-5 5 -12 8Q-14 3 -21 5Z',grad(-21,0,20,0,'#662736','#b34256','#7d243d','#cc495d','#82263b'),'#693245',1.35)
-    pathD('M-16 -6Q-16 -1 -12 4M-4 -2Q-5 3 -1 7M9 -3L10 4',null,'#e9797466',2.3)
-    pathD('M-22 -13Q-4 -10 21 -14L21 -7Q-3 -4 -21 -6Z','#5b323d')
-    pathD('M-22 -7Q-1 -4 21 -8',null,'#db9658',1.4)
- })
- group(e.x,e.y,angle,()=>{
- let x=len;
- let cloth=grad(0,-18,0,18,'#bb8188','#ecc9c3','#e5bfc0','#d298a4','#915d75')
- pathD(`M-9 -10 C-4 -18 ${x*.51} -22 ${x-8} -11 Q${x+1} -8 ${x-7} 10 C${x*.66} 19 7 23 -10 12 Q-20 0 -9 -10`,cloth)
- pathD(`M-1 -16 Q${x*.50} -21 ${x-8} -11 M${x-7} 10 Q${x*.56} 22 0 16`,null,'#926274',1.2)
- pathD(`M-12 10 Q4 17 ${x-8} 5 Q${x*.65} 13 6 14 M-6 -11 Q3 -7 ${x-9} -6 Q8 -13 -6 -11`,'#a56c7a87')
- pathD(`M-13 1 Q-7 -4 5 -2 M${x-9} -5q-6 3 -12 3 M${x-7} 3q-8 0 -14 5`,null,'#a5727d',1)
- pathD(`M-8 -11 Q1 -16 ${x*.56} -13`,null,'#fae0ce',1.8)
- group(x-7,0,0,()=>{
-   box(-3,-11,7,22,2,'#8b455c','#603846',1.3);line(0,-10,0,10,'#dba569',1)
-   pathD('M1 -10L11 -15Q15 -11 11 -6Q14 -2 11 2Q16 7 12 10L10 14L1 10Z',grad(6,-10,8,11,'#c49295','#fce3d1','#ebc9bd','#bb878a'),'#905867',1.3)
-   disc(1.6,0,2.35,'#ffde86','#8e5745',.6)
-   for(let i of [-7,-1,6])pathD(`M2 ${i*.84}L11 ${i*1.15}`,null,'#b47d80',.95)
- })
- })
-}
-const sk='#9b5558',lit='#ffe5c6'
-function palm(w,angle){
- group(w.x,w.y,angle,()=>{
-  pathD('M0 -7Q10 -7 16 -12Q22 -17 32 -17Q34 -15 26 -10L23 -5L47 -8Q54 -9 53 -5Q61 -6 58 -1Q56 3 47 6Q38 11 26 12Q16 12 2 7Z',grad(8,-10,8,11,'#d9907d','#ffdab6','#ffe6cb','#eaa78d'),sk,1.35)
-  pathD('M28 1Q43 -1 53 -5M33 5Q45 4 55 0M36 8L48 5',null,'#c67d6a',1)
-  pathD('M7 -5L19 -9M15 6Q19 9 28 8',null,'#fff1d6',1.3)
- })
-}
-function rightHand(w,rot,pinch,point,turn){
- group(w.x,w.y,rot,()=>{
-  // The wrist remains behind the hand. Index and thumb close on opposite sides of the crown.
-  let skin=grad(0,-13,-4,12,'#fff1d9','#ffdcbb','#f8c8ab','#d88378')
-  let reach=clamp(pinch+point)
-  let thumb=2*turn
-  pathD(`M-2 6Q-14 14 -19 13L${-28-10*pinch} ${15+thumb}Q${-32-10*pinch} ${14+thumb} ${-28-10*pinch} ${10+thumb}L-21 1`,skin,sk,1.15)
-  const ex=-49+pinch*11,ey=-5+pinch*(-6+turn*3)+point*7;
-  pathD(`M1 -7 Q-10 -10 -17 -13 Q-24 -15 -30 -12 L${ex} ${ey-4} Q${ex-5} ${ey-1} ${ex} ${ey+1} L-29 -4 L-19 9Q-9 10 0 7Z`,skin,sk,1.35)
-  for(let i=2;i>=0;i--){
-   let x=-47+i*3.8+reach*(17-i),y=-2+5*i;
-   let curl=reach*(6-i);
-   pathD(`M-18 ${y-4} Q-24 ${y-5} ${x} ${y-2} Q${x-5} ${y-2} ${x-3} ${y+2} Q${x} ${y+5+curl} ${x+6} ${y+3+curl} L-16 ${y+2}`,skin,sk,1.08)
-  }
-  pathD('M-1 -6 Q-10 -10 -17 -10 L-23 -3Q-19 3 -17 9L-2 6',skin)
-  pathD('M-17 -9Q-24 -12 -29 -9',null,'#fff6e6',1.5)
- })
-}
-function drawActor(t,onlyClock=false){
- const lift=tween(t,.36,1.21)*(1-tween(t,5.28,6.07));
- const show=tween(t,.60,1.13)*(1-tween(t,5.34,5.87));
- const take=tween(t,1.08,1.42)*(1-tween(t,3.26,3.48));
- const move=tween(t,3.30,3.88)*(1-tween(t,4.38,4.98));
- const point=tween(t,3.29,3.61)*(1-tween(t,4.43,4.85));
- const hit=tween(t,3.95,4.07)*(1-tween(t,4.08,4.27));
- for (const mark of [2,2.6,3.2]){
-   let pct=(t-mark)/.29
-   if(pct>=0&&pct<1&&!onlyClock)glint(336+pct*12,245-10*pct,Math.sin(pct*Math.PI)*8)
- }
- let done=tween(t,4.075,4.28)
- let a=tween(t,1.52,1.99),b=tween(t,2.16,2.58),d=tween(t,2.76,3.17)
- let total=360+30*(a+b+d);
- // Roll the wrist around the fixed crown. Relax the grip between detents.
- const crank=(a-tween(t,1.99,2.16)+b-tween(t,2.58,2.76)+d-tween(t,3.17,3.39));
- const angle=(.4*tween(t,1.13,1.5)-.76*crank)*take;
- let turn=Math.sin(a*Math.PI*2-.6)*.58+Math.sin(b*Math.PI*2-.6)*.57+Math.sin(d*Math.PI*2-.6)*.55+.55;
- const f=pose(t),[dx,dy,dl,ely,dr,ery]=anchor[f]
- let bob=dy*.36+Math.sin(t*3)*1.6+turn*.8+1.7*crank;
- let cx=mix(259,227+2*Math.sin((t-1)*3),lift),cy=mix(352,282,lift)+bob+3*hit;
- let scale=show*(1+.034*Math.sin(Math.PI*tween(t,1.04,1.34)))
- let lw=lerp(pos(237+dx,340+dy),pos(cx-30,cy+62),lift)
- let rim=pos(cx+60+39*Math.cos(angle),cy+39*Math.sin(angle))
- let rw=lerp(pos(280+dx,340+dy),rim,lift)
- rw=lerp(rw,pos(cx+50,cy-80+hit*6),move)
- rw.x+=Math.sin(move*Math.PI)*12;rw.y-=Math.sin(move*Math.PI)*20;
- let le=lerp(pos(224+dl,309+ely),pos(180,305+bob),lift)
- let re=lerp(pos(292+dr,309+ery),lerp(pos(330-5*crank,321+bob+9*angle),pos(337,263+bob),move),lift)
- const art=true
- if(!onlyClock){
-  g.drawImage(atlas,f%6*320,Math.floor(f/6)*480,320,480,0,0,480,720)
-  if(!art)return;
-  velvet(dx,dy,lift)
-  sleeve(pos(216+dl,259+ely),le,lw)
-  sleeve(pos(296+dr,260+ery),re,rw)
-  palm(lw,mix(1.22,-.045,lift))
- }
- if(scale>.01)group(cx,cy+21*(1-show),0,()=>{
-   g.scale(scale,scale)
-   if(!onlyClock){
-    g.save();g.shadowColor='#340c2759';g.shadowBlur=12;g.shadowOffsetY=6;disc(0,1,52,'#512630');g.restore();
-   }
-   clock(t,Math.floor(total/60),total%60,hit,a+b+d,done)
- })
- if(!onlyClock)rightHand(rw,mix(-1.28,0,lift)+angle,clamp(take+.54*(lift-take)*(1-move)),point,turn)
- if(show>.01){
-   for(let i=0;i<13;i++){
-    const u=(t-(t<2.4?.68:t<5.25?4.06:5.28)-i%4*.061)/.65;
-    if(u<0||u>1)continue;
-    let r=52+30*u,theta=i*2.4
-    glint(cx+r*Math.sin(theta),cy+r*Math.cos(theta)-13*u,(6+i%3*3)*Math.sin(u*Math.PI))
-   }
+
+function pulse(t,x,y,start,duration,n,from,to){
+ const u=(t-start)/duration;
+ if(u<0||u>=1)return;
+ for(let i=0;i<n;i++){
+   const a=i*Math.PI*2/n+u*.6;
+   const q=mix(from,to,ease(u));
+   glint(x+q*Math.cos(a),y+q*Math.sin(a),Math.sin(u*Math.PI)*(3+i%3*2.1));
  }
 }
-function pose(t){
- // Speak on the first turn of the crown, nod once when the button clicks.
- // Keep intact facial drawings and never dissolve between two frames.
- if(t<1.08)return 0
- const talk=[1,2,3,4,21,22,23,24,25,26,27,28,29]
- if(t<2.12)return talk[Math.min(12,Math.floor((t-1.08)/.080))]
- if(t<4.37)return 12
- const yes=[13,14,15,16,17,18,15,14,13,12,0]
- return yes[Math.min(10,Math.floor((t-4.37)/.081))]
+
+function effects(t){
+ g.save();
+ g.beginPath();g.rect(0,57,480,651);g.clip();
+ drawEffects(t);
+ g.restore();
 }
+function drawEffects(t){
+ const p=dial(t);
+ if(t<.98||t>5.06)return;
+ if(p.r>.005){
+   group(p.x,p.y,0,()=>{
+     g.scale(p.r,p.r);
+     g.save();g.shadowColor='#ffcd7b';g.shadowBlur=21;
+     disc(0,0,53,'#fac36e');g.restore();
+     clock(Math.floor(p.total/60),p.total%60,p.press,p.turns,p.confirm);
+   });
+ }
+ // A little light rises from the palm and returns to the setting knob.
+ if(t>.99 && t<1.73){
+   let v=tween(t,1.02,1.39)*(1-tween(t,1.43,1.72));
+   group(87,222,0,()=>{
+     g.scale(v,.17*v)
+     disc(0,0,32,null,'#ffdb89',2.4);
+     disc(0,0,24,null,'#fffbc7',1.8);
+   });
+   glint(86,219-10*v,7*v);
+ }
+ pulse(t,p.x,p.y,1.06,.64,13,8,65);
+ pulse(t,p.x,p.y,3.96,.55,12,37,70);
+ pulse(t,p.x,p.y,4.53,.47,13,44,4);
+ if(t>=3.36 && t<4.4){
+   let k=tween(t,3.36,3.58)*(1-tween(t,4.19,4.4));
+   glint(85,119+4*Math.sin(t*11),8*k);
+ }
+ for(const s of [2.11,3.16,3.92]){
+   const u=(t-s)/.25;
+   if(u>=0&&u<1)glint(p.x+16,p.y-48-6*u,8*Math.sin(u*Math.PI));
+ }
+}
+
 function ui(t){
- let set=t>=4.08
- let adjust=t>1.14&&!set;
- let at=360+Math.round(30*(tween(t,1.52,1.99)+tween(t,2.16,2.58)+tween(t,2.76,3.17)))
- let reading='0'+Math.floor(at/60)+':'+String(at%60).padStart(2,'0')
- box(10,10,116,46,8,'#2c1038')
- text('返回菜单',68,32,20,'white')
- box(346,10,124,46,8,'#35164b')
- text(t<1.20?'正在听':t>5.97?'正在听':'轻触打断',408,32,20,'white')
- box(10,708,460,87,10,'rgba(34,17,46,.88)','#ae88a59e',1)
- if(set||adjust)text((set?'闹钟 ':'调时 ')+reading,98,722,19,set?'#ffdbc0':'#ffe7ab')
- text(t<1.20?'你':'七宫',240,722,20,'#ffd7ee')
- if(t<1.20)text('明早七点半叫我起床。',240,754,20,'#fff')
- else if(t>=4.08)text('闹钟已设好，明天07:30提醒你。',240,754,20,'#fff')
- else text('我来把闹钟调到明早七点半。',240,754,20,'#fff')
+ const value=dial(t);
+ const mins=Math.round(value.total);
+ const time='0'+Math.floor(mins/60)+':'+String(mins%60).padStart(2,'0');
+ const active=t>=.98 && t<4.94;
+ box(10,10,116,46,8,'#2c1038');
+ text('返回菜单',68,32,20,'white');
+ box(346,10,124,46,8,'#35164b');
+ text(active?'轻触打断':'正在听',408,32,20,'white');
+ box(10,708,460,87,10,'rgba(34,17,46,.88)','#ae88a59e',1);
+ if(t>=1.46)text((t>=4?'闹钟 ':'调时 ')+time,98,722,19,t>=4?'#ffdbc0':'#ffe7ab');
+ text(t<.98?'你':'七宫',240,722,20,'#ffd7ee');
+ let words=t<.98?'明早七点半叫我起床。':t<4?'我来把闹钟调到明早七点半。':'闹钟已设好，明天07:30提醒你。';
+ text(words,240,754,20,'#fff');
 }
 async function init(){
- GlobalFonts.registerFromPath('C:/Windows/Fonts/msyh.ttc','QG')
- GlobalFonts.registerFromPath('C:/Windows/Fonts/georgiab.ttf','Georgia')
- atlas=await loadImage(path.join(root,'七宫陪伴桌面版/motion/action-nod.png'));
+ GlobalFonts.registerFromPath('C:/Windows/Fonts/msyh.ttc','QG');
+ GlobalFonts.registerFromPath('C:/Windows/Fonts/georgiab.ttf','Georgia');
+ const index=fs.readFileSync(path.join(root,'outputs/程序5_七宫对话_20261213/SD/QIGONG/INDEX.BIN'));
+ assert.equal(crypto.createHash('sha256').update(index).digest('hex'),'19bb885304d24077b566e581061cf79cb04f640be122705e463d837e118aa660');
+ strip.length=0;
+ let end=intro;
+ for(const [key,start,count,hash] of clips){
+   const png=fs.readFileSync(path.join(root,'七宫陪伴桌面版/motion',key+'.png'));
+   assert.equal(crypto.createHash('sha256').update(png).digest('hex'),hash,key);
+   const atlas=await loadImage(png);
+   assert.equal(atlas.width,1920);
+   for(let j=0;j<count;j++){
+     let id=start+j, ms=index.readUInt16LE(1664+id*16+12);
+     assert(ms>0);
+     end+=ms;
+     strip.push({id,key,j,atlas,ms,end});
+   }
+ }
+ assert.equal(strip.length,66);
  const data=fs.readFileSync(path.join(root,'outputs/程序5_语音切换背景V20_20261214/SD/QIGONG/BG20.PAK'))
  const bank=172032*7;
- const pal=Buffer.from(fs.readFileSync(path.join(root,'outputs/程序5_七宫对话_20261213/SD/QIGONG/INDEX.BIN')).subarray(64,64+1024));
+ const pal=Buffer.from(index.subarray(64,64+1024));
  data.copy(pal,64,bank,bank+128)
  bg=createCanvas(480,800)
  let b=bg.getContext('2d'),p=b.createImageData(480,800);
@@ -295,12 +205,24 @@ async function init(){
  }
  b.putImageData(p,0,0)
 }
+
+function at(t){return strip.find(row=>row.end>t*1000)||strip[strip.length-1]}
 function render(c,t,mode='all'){
- g=c.getContext('2d');g.save();g.scale(c.width/480,c.width/480);g.lineJoin='round';g.lineCap='round';g.imageSmoothingEnabled=true;g.imageSmoothingQuality='medium'
- g.clearRect(0,0,480,800)
- if(mode==='all')g.drawImage(bg,0,0)
- drawActor(t,mode==='prop')
- if(mode==='all')ui(t)
- g.restore()
+ g=c.getContext('2d');
+ g.save();
+ g.scale(c.width/480,c.width/480);
+ g.lineJoin='round';g.lineCap='round';
+ g.imageSmoothingEnabled=true;g.imageSmoothingQuality='medium';
+ g.clearRect(0,0,480,800);
+ if(mode==='all'||mode==='plate')g.drawImage(bg,0,0);
+ if(mode!=='actor')effects(t);
+ if(mode==='all'||mode==='plate')ui(t);
+ const row=at(t);
+ if(mode!=='plate'&&mode!=='prop'){
+   const {atlas,j}=row;
+   g.drawImage(atlas,(j%6)*320,Math.floor(j/6)*480,320,480,0,0,480,720);
+ }
+ g.restore();
+ return row.id;
 }
-module.exports={render,init,D,createCanvas}
+module.exports={render,init,D,createCanvas,strip,at,dial};

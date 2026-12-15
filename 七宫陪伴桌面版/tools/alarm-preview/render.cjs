@@ -10,26 +10,26 @@ function encode(w,h,rate,name) {
 }
 async function main(){
  fs.mkdirSync(folder,{recursive:true});await init()
- const out=encode(720,1200,fps,'七宫调闹钟.mp4')
- const close=encode(602,624,fps/2,'手部特写_半速.mp4')
+ const out=encode(720,1200,fps,'调闹钟_原版手势.mp4')
+ const close=encode(602,624,fps/2,'原版手势_半速特写.mp4')
  const canvas=createCanvas(720,1200), zoom=createCanvas(602,624),detail=zoom.getContext('2d')
- const marks=[27,51,76,99,123,129,144,161]
+ const marks=[30,42,46,66,100,108,126,139]
  const sheet=createCanvas(480*4,720*2),cells=sheet.getContext('2d')
  const frame=createCanvas(480,800)
  for(let i=0;i<Math.round(fps*D);i++){
    let t=i/fps
    render(canvas,t)
    await out.frame(canvas)
-   detail.drawImage(canvas,74,36,602,624,0,0,602,624)
+   detail.drawImage(canvas,0,12,602,624,0,0,602,624)
    await close.frame(zoom)
-   if(i===130)save('确认闹钟.png',canvas)
+   if(i===126)save('确认闹钟.png',canvas)
    if(marks.includes(i)){
      const j=marks.indexOf(i)
      render(frame,t,'actor')
      cells.drawImage(frame,0,0,480,720,j%4*480,Math.floor(j/4)*720,480,720)
    }
  }
- save('调时动作_透明关键帧.png',sheet)
+ save('原版人物_透明关键帧.png',sheet)
  await Promise.all([out.close(),close.close()])
  console.log('OK',fps*D,'frames',folder)
 }
