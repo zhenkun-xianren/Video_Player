@@ -244,7 +244,7 @@ function solve(model,p){
 function draw(g,model,images,p){
  const q=solve(model,p)
  if(skin.gpu(g,model,images,p,q)){
-   q.renderer='WebGL2';handModel.draw(g,model,p,q);return q
+   q.renderer='WebGL2';handModel.draw(g,model,p,q,images.handPaint);return q
  }
  q.renderer='CPU'
  for(const [name,link] of model.layersOrder){
@@ -252,7 +252,7 @@ function draw(g,model,images,p){
    if(skin.has(name)){skin.draw(g,model,images[name],name,q);continue}
    g.save();g.transform(...q[link]);g.drawImage(images[name],...model.layers[name].box);g.restore()
  }
- handModel.draw(g,model,p,q)
+ handModel.draw(g,model,p,q,images.handPaint)
  return q
 }
 const api={handModel,create,solve,draw,xy,validate}

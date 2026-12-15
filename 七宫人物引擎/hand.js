@@ -1,120 +1,96 @@
-// Three-dimensional hand in wrist coordinates. X points toward the thumb,
-// Y extends through the middle finger, Z faces the viewer. All units are
-// portrait pixels; angles are degrees. There is no hand sprite in the player.
+// Painted articulated hand. The original brushwork is sampled in the supplied
+// artwork's native coordinates. No synthetic skin shader or palm-line overlay.
 ;(function(global){
 'use strict'
 const rad=Math.PI/180,sin=Math.sin,cos=Math.cos
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
-const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)}
-const add=(p,v,s=1)=>[p[0]+s*v[0],p[1]+s*v[1],p[2]+s*v[2]]
+const ease=x=>{const t=clamp(x,0,1);return t*t*(3-2*t)}
+const mix=(a,b,t)=>a+(b-a)*t
+const rest=(def,x,y)=>[(x-def.origin[0])*def.scale,(def.origin[1]-y)*def.scale,0]
+const lerp3=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t))
+const plus=(a,b,t=1)=>a.map((v,i)=>v+t*b[i])
+const unit=v=>{const n=Math.hypot(...v)||1;return v.map(d=>d/n)}
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
-const norm=a=>{const len=Math.hypot(...a)||1;return a.map(x=>x/len)}
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+function uv(def,x,y){
+ const [u,v,w,h]=def.patch,c=cos(-140*rad),s=sin(-140*rad)
+ return [(244-u+(c*(x-390)-s*(y-794))*.25)/w,
+         (703-v+(s*(x-390)+c*(y-794))*.25)/h]
+}
 function solve(def,p){
- const yaw=rad*p.palmTurn,pitch=rad*p.palmPitch,fan=p.fanR
- const cup=p.cup+.17*Math.max(0,-fan),s=sin(yaw),c=cos(yaw),a=cos(pitch),b=sin(pitch)
+ const yaw=p.palmTurn*rad,pitch=p.palmPitch*rad,cup=p.cup
+ const fan=p.fanR
+ const cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch)
  function rotate([x,y,z]){
-   const dz=y*b+z*a
-   return [x*c+dz*s,y*a-z*b,dz*c-x*s]
+   const v=y*sp+z*cp
+   return [x*cy+v*sy,y*cp-z*sp,v*cy-x*sy]
  }
  function flex([x,y,z]){
-   // The little-finger side folds towards the thumb across the metacarpal arch.
-   const w=ease((y-9)/28),arch=clamp(-x/14,0,1)
-   return [x*(1-.087*cup*w)+1.65*cup*w*arch,y,
-        z+(arch*arch*4.6+.95*x*x/196)*cup*w]
+   const w=ease((y-6)/32),side=clamp((-x+1)/12,0,1)
+   return [x+w*cup*side*1.5,y,z+w*(.4+cup*(3.7*side*side+.78*x*x/150))]
  }
- const joints=def.fingers.map(f=>{
-   const thumb=f.id==='thumb',v=p[f.id+'Bend']
-   const bend=clamp(v+.11*Math.max(-fan,0),0,1)
-   const spread=(f.rest+f.spread*fan*(1-.4*bend))*rad
-   const o=flex(f.base)
-   if(thumb){o[2]+=cup*1.8;o[0]-=cup*.85}
-   const chain=[o],dirs=[]
+ function root(v){
+   const held=ease((v[1]+2)/17)
+   return lerp3(v,rotate(flex(v)),held)
+ }
+ const joints=def.fingers.map((f,i)=>{
+   const thumb=i===4,bind=f.axis.map(([x,y])=>rest(def,x,y))
+   const bend=p[f.id+'Bend'],curl=clamp(bend+.08*Math.max(-fan,0),0,.82)
+   const spread=f.spread*(fan<0?fan*.32:fan)*(1-.39*curl)
+   const chain=[flex(bind[0])],dirs=[],restDirs=[]
    let angle=0
-   for(let i=0;i<3;i++){
-     const open=1-.43*Math.max(0,fan)
-     angle+=rad*(f.flex[i]*open+bend*(thumb?[12,17,24]:[32,48,33])[i])
-     const side=spread+rad*(thumb?[-1,1,-8][i]-11*bend:([0,1,2][i]*(-.18*f.base[0]-1.4)))
+   for(let j=0;j<3;j++){
+     const d=unit(plus(bind[j+1],bind[j],-1))
+     restDirs.push(d)
+     // Repose the illustrated resting fingers for a living hand. Joint
+     // lengths stay equal to the distances measured in the artwork.
+     const flex=f.flex[j]*(1-.66*Math.max(0,fan))
+     const side=rad*(f.rest[j]+spread+curl*(thumb?-10:(i===0?6:i===3?-4:1))*j/2)
+     angle+=rad*(flex+f.curl[j]*curl)
      const dir=[sin(side)*cos(angle),cos(side)*cos(angle),sin(angle)]
      dirs.push(dir)
-     chain.push(add(chain[i],dir,f.lengths[i]))
+     chain.push(plus(chain[j],dir,f.lengths[j]))
    }
-   return {name:f.id,chain,dirs,tip:chain[3],world:chain.map(rotate),radius:f.radius}
+   return {name:f.id,bind,restDirs,chain,dirs,world:chain.map(rotate),tip:chain[3]}
  })
- return {joints,flex,rotate,cup,yaw,pitch}
+ return {joints,root,rotate,yaw,pitch,cup}
 }
 function build(def,p,pose=solve(def,p)){
- const {joints,flex,rotate,cup}=pose,points=[],triangles=[],colors=[],marks=[],parts=[]
- const sides=16
- function ring(first,section){
-   const start=points.length
-   for(let i=0;i<sides;i++){
-     const theta=i*Math.PI*2/sides
-     const [xyz,normal,accent,part]=section(cos(theta),sin(theta))
-     const pt=rotate(xyz),n=rotate(normal)
-     // Let the sleeve keep its width over the first few pixels of the wrist.
-     if(xyz[1]<8&&part===0){
-       const u=ease((xyz[1]+4)/12)
-       for(let j=0;j<3;j++)pt[j]=xyz[j]*(1-u)+pt[j]*u
-     }
-     points.push(pt)
-     parts.push(part)
-     const dim=clamp(.16-.37*n[0]-.21*n[1]+.36*(1-n[2])+accent,-.09,1)
-     colors.push(dim)
-     if(!first){
-       const a=start+i,b=start+(i+1)%sides
-       triangles.push([a-sides,a,b],[b,b-sides,a-sides])
+ const points=[],triangles=[],tex=[],parts=[]
+ const steps=8
+ function band(rows,id){
+   const finger=id?pose.joints[id-1]:null
+   for(let j=0;j<rows.length;j++){
+     const [key,lx,ly,rx,ry]=id?rows[j]:[0,...rows[j]]
+     for(let i=0;i<=steps;i++){
+       const t=i/steps,x=mix(lx,rx,t),y=mix(ly,ry,t)
+       const v=rest(def,x,y)
+       let pos=pose.root(v)
+       if(finger){
+         const seg=clamp(Math.floor(key),0,2),a=key-seg
+         const b0=lerp3(finger.bind[seg],finger.bind[seg+1],a)
+         const b1=lerp3(finger.chain[seg],finger.chain[seg+1],a)
+         const orient=(list,k)=>k===0?list[0]:k===3?list[2]:unit(plus(list[k-1],list[k]))
+         const tangent=list=>unit(lerp3(orient(list,seg),orient(list,seg+1),clamp(a,0,1)))
+         const before=tangent(finger.restDirs),after=tangent(finger.dirs)
+         const lateral=d=>unit([d[1],-d[0],0])
+         const offset=plus(v,b0,-1)
+         const along=dot(offset,before),across=dot(offset,lateral(before))
+         const ratio=id===2?1+ease(key/2)*.23:id===1?1.025:1
+         const live=plus(plus(b1,after,along),lateral(after),across*ratio)
+         const w=ease((key+.13)/.73)
+         live[2]+=w*(.58*(1-(2*t-1)**2)+id*.055)
+         pos=lerp3(pos,pose.rotate(live),w)
+       }
+       const k=points.length
+       points.push(pos);tex.push(uv(def,x,y));parts.push(id)
+       if(i&&j)triangles.push([k-steps-2,k-steps-1,k],[k-steps-2,k,k-1])
      }
    }
  }
- for(let j=0;j<def.palmSections.length;j++){
-   const [height,x0,rx,rz,z0]=def.palmSections[j]
-   ring(j===0,(c,s)=>{
-     const x=x0+rx*c,upper=ease((height-30)/13)
-     const y=height-upper*(4.2*Math.max(-c,0)**1.8+1.25*c*c)
-     const palm=Math.max(0,s),pad=ease((y-10)/9)*(1-ease((y-25)/12))
-     const z=z0+rz*s+palm*pad*(3.25*Math.max(c,0)+.72*c*c)-1.08*cup*palm*ease((y-15)/10)
-     const rim=height>41?(height-41)*.22:0
-     const normal=norm([c*.71,rim,s])
-     const accent=.13*pad*Math.max(0,c)+.39*(1-ease(y/10))+.06*upper+.08*ease(-c)+.11*ease(c)*pad
-     return [flex([x,y,z]),normal,accent,0]
-   })
- }
- // A tube passes through all three links. Adjacent links share a section
- // at the joint, so bending never opens a seam at a knuckle.
- for(const [i,f] of joints.entries()){
-   const thumb=f.name==='thumb',{chain,dirs,radius}=f
-   const sections=[
-     [0,-.16,.57],[0,.04,.99],[0,.30,1],[0,.78,.872],[0,1,.887],
-     [1,.19,.83],[1,.74,.755],[1,1,.755],[2,.29,.708],[2,.64,.632],
-     [2,.82,.49],[2,.94,.29],[2,1,.02]
-   ]
-   let lateral=norm([dirs[0][1],-dirs[0][0],0])
-   for(const [idx,[link,t,scale]] of sections.entries()){
-     const r=radius*scale*(thumb?(link===0?1.1:.93):1)
-     const at=add(chain[link],dirs[link],def.fingers[i].lengths[link]*t)
-     const tangent=t===1&&link<2?norm(add(dirs[link],dirs[link+1])):dirs[link]
-     lateral=norm(add(lateral,tangent,-dot(lateral,tangent)))
-     const normal=cross(lateral,tangent)
-     ring(idx===0,(c,s)=>{
-       const out=add(lateral.map(v=>v*c),normal,s)
-       const pt=add(at,out,r)
-       const n=link===2&&t>.65?norm(add(out,tangent,(t-.65)*3)):out
-       const accent=(idx<2?.06:0)+(idx===4||idx===7?.17:0)+(thumb?.055:0)+(idx>=9?.045:0)
-       return [pt,n,accent,i+1]
-     })
-   }
- }
- // Short contours on the palm follow the same rotated plane as the finger bases.
- for(const line of [
-   [[-11,37.6,3.25],[-6,35.4,5],[-5,35.1,5],[-1.8,34.7,5]],
-   [[-6,29.8,5.15],[-1,31.8,5.9],[2.8,34.0,5.9],[8.1,33.4,5]],
-   [[8,33,5.7],[2.3,28,6.3],[3.2,22,6.5],[4.2,19,5.6]],
-   [[-5,9.6,4.2],[-3.5,10.2,4.55],[-2,10.1,4.55],[.3,9.6,4.2]]
- ])marks.push(line.map(v=>rotate(flex(v))))
- return {points,triangles,colors,parts,marks,pose}
+ band(def.palm,0)
+ def.fingers.forEach((f,i)=>band(f.rows,i+1))
+ return {points,triangles,tex,parts,pose}
 }
-// Right hand local coordinates to the unposed portrait frame.
 function local(def,wrist,v){
  const t=rad*def.baseAngle
  return [wrist[0]+v[0]*cos(t)+v[1]*sin(t),wrist[1]+v[0]*sin(t)-v[1]*cos(t)]
@@ -130,20 +106,29 @@ function canvas(w,h){
  }
  return require('@napi-rs/canvas').createCanvas(w,h)
 }
-const buffers=new Map()
+const buffers=new Map(),resolveTargets=new Map()
 const bx=52,by=89
 function target(scale){
  if(!buffers.has(scale)){
    const w=104*scale,h=104*scale,c=canvas(w,h),g=c.getContext('2d'),out=g.createImageData(w,h)
-   buffers.set(scale,{w,h,c,g,out,pixel:new Uint32Array(out.data.buffer),depth:new Float32Array(w*h),
-    tone:new Float32Array(w*h),group:new Uint8Array(w*h)})
+   buffers.set(scale,{w,h,c,g,out,pixel:new Uint32Array(out.data.buffer),depth:new Float32Array(w*h)})
  }
  return buffers.get(scale)
 }
-function raster(data,scale){
- const {w,h,c,g,out,pixel,depth,tone,group}=target(scale)
- const pt=data.points.map(([x,y,z],idx)=>[(x+bx)*scale,(by-y)*scale,z,data.colors[idx]])
- const {triangles,parts}=data
+const painted=new WeakMap()
+function original(image){
+ if(!painted.has(image)){
+   const w=image.width,h=image.height,g=canvas(w,h).getContext('2d')
+   g.drawImage(image,0,0)
+   painted.set(image,{w,h,pixels:new Uint32Array(g.getImageData(0,0,w,h).data.buffer)})
+ }
+ return painted.get(image)
+}
+function raster(data,scale,image){
+ const {w,h,c,g,out,pixel,depth}=target(scale)
+ const {w:sw,h:sh,pixels:src}=original(image)
+ const pt=data.points.map(([x,y,z],idx)=>[(x+bx)*scale,(by-y)*scale,z,data.tex[idx][0]*sw-.5,data.tex[idx][1]*sh-.5])
+ const {triangles}=data
  pixel.fill(0);depth.fill(-1000)
  for(const [ia,ib,ic] of triangles){
    const a=pt[ia],b=pt[ib],f=pt[ic]
@@ -160,55 +145,38 @@ function raster(data,scale){
        if(u<-.000001||v<-.000001||u+v>1.000001)continue
        const idx=j*w+i,z=a[2]+(b[2]-a[2])*u+(f[2]-a[2])*v
        if(z<depth[idx])continue
-       depth[idx]=z;group[idx]=parts[ia]
-       tone[idx]=a[3]+(b[3]-a[3])*u+(f[3]-a[3])*v
+       const rx=a[3]+(b[3]-a[3])*u+(f[3]-a[3])*v,ry=a[4]+(b[4]-a[4])*u+(f[4]-a[4])*v
+       const x0=Math.floor(rx),y0=Math.floor(ry),fx=rx-x0,fy=ry-y0
+       if(x0<0||x0>=sw-1||y0<0||y0>=sh-1)continue
+       const o=y0*sw+x0,A=src[o],B=src[o+1],C=src[o+sw],D=src[o+sw+1]
+       const s=(1-fx)*(1-fy)*(A>>>24),t=fx*(1-fy)*(B>>>24),l=(1-fx)*fy*(C>>>24),r=fx*fy*(D>>>24)
+       const alpha=s+t+l+r
+       if(alpha<1)continue
+       const red=((A&255)*s+(B&255)*t+(C&255)*l+(D&255)*r)/alpha+.5
+       const green=(((A>>8)&255)*s+((B>>8)&255)*t+((C>>8)&255)*l+((D>>8)&255)*r)/alpha+.5
+       const blue=(((A>>16)&255)*s+((B>>16)&255)*t+((C>>16)&255)*l+((D>>16)&255)*r)/alpha+.5
+       const fade=ease((by-(j+.5)/scale+5)/7)
+       if(alpha<128&&depth[idx]>-990)continue
+       depth[idx]=z
+       pixel[idx]=(red|0)|((green|0)<<8)|((blue|0)<<16)|((alpha*fade+.5)<<24)
      }
    }
  }
- const edge=Math.max(1,Math.round(.59*scale)),edgeY=w*edge
- for(let i=edgeY;i<w*h-edgeY;i++){
-   const z=depth[i]
-   if(z< -990)continue
-   let shade=tone[i]
-   const height=by-Math.floor(i/w)/scale
-   const fade=ease((height+5)/8)
-   const near=Math.min(depth[i-edge],depth[i+edge],depth[i-edgeY],depth[i+edgeY])
-   const silhouette=near< -990
-   if(silhouette)shade+=.90
-   else{
-     const far=Math.max(depth[i-edge],depth[i+edge],depth[i-edgeY],depth[i+edgeY])
-     if(z-near>2.3||far-z>2.3)shade+=.28
-     if(group[i]&&Math.min(group[i-edge]||9,group[i+edge]||9)<group[i])shade+=.14
-   }
-   shade=clamp(shade,-.07,1.4)
-   const ink=Math.max(0,shade-.69)
-   const r=clamp(254-60*shade-66*ink,85,255)
-   const g0=clamp(224-91*shade-31*ink,59,244)
-   const b0=clamp(201-76*shade-4*ink,60,236)
-   pixel[i]=(r|0)|((g0|0)<<8)|((b0|0)<<16)|((255*fade)<<24)
- }
  g.putImageData(out,0,0)
- g.save();g.translate(bx*scale,by*scale);g.scale(scale,-scale)
- g.strokeStyle='rgba(161,76,83,.41)';g.lineCap='round';g.lineWidth=.48
- for(const line of data.marks){
-    g.beginPath()
-    for(let i=0;i<=16;i++){
-      const t=i/16,s=1-t
-      const v=line[0].map((_,d)=>line[0][d]*s*s*s+3*line[1][d]*s*s*t+3*line[2][d]*s*t*t+line[3][d]*t*t*t)
-      const ix=Math.floor((bx+v[0])*scale),iy=Math.floor((by-v[1])*scale)
-      if(depth[iy*w+ix]<-990||group[iy*w+ix]!==0)g.moveTo(v[0],v[1])
-      else g.lineTo(v[0],v[1])
-    }
-    g.stroke()
- }
- g.restore()
  return c
 }
-function draw(g,model,p,q,quality){
+function draw(g,model,p,q,texture,quality){
  const def=model.rightHand
  const a=g.getTransform()
  const scale=quality||(Math.hypot(a.a,a.b)>2.1?6:3)
- const image=raster(build(def,p,q.rightHand),scale)
+ const samples=raster(build(def,p,q.rightHand),scale,texture)
+ // Match the sampling footprint of the adjacent illustrated sleeve. Do this
+ // at playback resolution, never on the archived art or the UV texture.
+ if(!resolveTargets.has(scale))resolveTargets.set(scale,canvas(samples.width,samples.height))
+ const image=resolveTargets.get(scale),filter=image.getContext('2d')
+ filter.clearRect(0,0,image.width,image.height)
+ filter.filter='blur('+(scale*.43)+'px)'
+ filter.drawImage(samples,0,0)
  g.save()
  g.transform(...q.hand)
  g.translate(...model.joints.wristR)

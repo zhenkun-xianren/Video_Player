@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
-assets = base / 'Models' / 'Daily-v2.2'
-out = base / 'Animation' / 'Daily-v2.2'
+assets = base / 'Models' / 'Daily-v2.3'
+out = base / 'Animation' / 'Daily-v2.3'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
@@ -19,7 +19,7 @@ meta = json.loads((assets/'model.json').read_text('utf-8'))
 clip = json.loads((out/'performance.json').read_text('utf-8'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
-scene.name='七宫 · 立体挥手'
+scene.name='七宫 · 原画手势'
 scene.frame_start=1
 scene.frame_end=len(clip['frames'])-1
 scene.render.fps=clip['fps']
@@ -184,9 +184,13 @@ def add_hand():
     mesh=bpy.data.meshes.new('右手 · 掌弓及五指')
     mesh.from_pydata(list(zip(xyz[0::3],xyz[1::3],xyz[2::3])),[],data['triangles'])
     mesh.update()
+    uv=mesh.uv_layers.new()
+    for loop in mesh.loops:
+        u,v=data['tex'][loop.vertex_index]
+        uv.data[loop.index].uv=(u,1-v)
     for poly in mesh.polygons:
         poly.use_smooth=True
-    hand=bpy.data.objects.new('右手 · 三维曲面',mesh)
+    hand=bpy.data.objects.new('右手 · 原画绑定',mesh)
     parts.objects.link(hand)
     hand.parent=wrist
     hand.location.z=1.1
@@ -207,27 +211,31 @@ def add_hand():
     for curve in keys.animation_data.action.fcurves:
         for point in curve.keyframe_points:
             point.interpolation='LINEAR'
-    mat=bpy.data.materials.new('右手 · 肌肤与轮廓')
+    # The same original paint drives all poses; no skin-tone shader.
+    mat=bpy.data.materials.new('右手 · 原画笔触')
     mat.use_nodes=True
+    mat.surface_render_method='BLENDED'
     nodes=mat.node_tree.nodes
     nodes.clear()
-    facing=nodes.new('ShaderNodeLayerWeight')
-    facing.location=(-500,0)
-    ramp=nodes.new('ShaderNodeValToRGB')
-    ramp.location=(-260,0)
-    grad=ramp.color_ramp
-    grad.elements[0].color=(.99,.723,.58,1)
-    grad.elements[1].color=(.265,.09,.091,1)
-    grad.elements.new(.55).color=(.88,.527,.41,1)
-    grad.elements.new(.85).color=(.65,.345,.25,1)
+    tex=nodes.new('ShaderNodeTexImage')
+    tex.image=bpy.data.images.load(str(assets/'handPaint.png'))
+    tex.image.pack()
+    tex.extension='CLIP'
+    tex.location=(-510,0)
+    transparent=nodes.new('ShaderNodeBsdfTransparent')
+    transparent.location=(-220,80)
     ink=nodes.new('ShaderNodeEmission')
-    ink.location=(10,0)
+    ink.location=(-220,-70)
+    mix=nodes.new('ShaderNodeMixShader')
+    mix.location=(40,0)
     output=nodes.new('ShaderNodeOutputMaterial')
-    output.location=(240,0)
+    output.location=(250,0)
     wire=mat.node_tree.links.new
-    wire(facing.outputs['Facing'],ramp.inputs['Fac'])
-    wire(ramp.outputs['Color'],ink.inputs['Color'])
-    wire(ink.outputs[0],output.inputs['Surface'])
+    wire(tex.outputs['Color'],ink.inputs['Color'])
+    wire(tex.outputs['Alpha'],mix.inputs[0])
+    wire(transparent.outputs[0],mix.inputs[1])
+    wire(ink.outputs[0],mix.inputs[2])
+    wire(mix.outputs[0],output.inputs['Surface'])
     mesh.materials.append(mat)
     print('HAND_MESH',count,len(mesh.polygons),len(keys.key_blocks))
 add_hand()

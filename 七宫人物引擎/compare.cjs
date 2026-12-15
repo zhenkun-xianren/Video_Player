@@ -1,12 +1,12 @@
 // Render the same motion from two local versions for visual review.
-// argv[2] is the source directory of the V0.2.1 engine.
+// argv[2] is the source directory of the V0.2.2 engine.
 const fs=require('node:fs'),path=require('node:path')
 const {once}=require('node:events'),{spawn}=require('node:child_process')
 const {createCanvas}=require('@napi-rs/canvas')
 const {read,root}=require('./local.cjs')
-const dir=path.join(root,'Previews/0.2.2')
+const dir=path.join(root,'Previews/0.2.3')
 async function main(){
- if(!process.argv[2])throw Error('Provide the 0.2.1 engine source folder')
+ if(!process.argv[2])throw Error('Provide the 0.2.2 engine source folder')
  const prev=path.resolve(process.argv[2])
  const sessions=await Promise.all([require(path.join(prev,'local.cjs')).read(),read()])
  const canvas=createCanvas(1200,700),g=canvas.getContext('2d')
@@ -24,7 +24,7 @@ async function main(){
      const [x,y]=rig.xy(q.hand,[114,341])
      g.save();g.translate(index*600,0)
      g.fillStyle=index?'#923258':'#705967'
-     g.font='bold 26px Arial';g.fillText(index?'V0.2.2':'V0.2.1',26,43)
+     g.font='bold 26px Arial';g.fillText(index?'V0.2.3':'V0.2.2',26,43)
      g.font='18px Arial';g.fillStyle='#856c7a';g.fillText((slow?'0.5':'1.0')+'×    '+t.toFixed(2)+' s',460,42)
      const grad=g.createLinearGradient(0,68,0,680);grad.addColorStop(0,'#e4dfef');grad.addColorStop(1,'#f7e8e2')
      g.fillStyle=grad;g.fillRect(0,66,600,622)
@@ -36,7 +36,7 @@ async function main(){
    g.fillStyle='#fffaf8';g.fillRect(598,0,4,700)
    g.fillStyle='#942956';g.fillRect(0,688,1200*t/3.5,6)
    if(!f.stdin.write(canvas.data()))await once(f.stdin,'drain')
-   if(frame===48)fs.writeFileSync(path.join(dir,'挥手对照.png'),canvas.toBuffer('image/png'))
+   if(frame===49)fs.writeFileSync(path.join(dir,'挥手对照.png'),canvas.toBuffer('image/png'))
  }
  f.stdin.end()
  const [exit]=await done

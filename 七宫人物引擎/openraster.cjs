@@ -34,9 +34,9 @@ async function main(){
  const flat=createCanvas(180,150),cg=flat.getContext('2d')
  cg.scale(1.5,1.5);cg.translate(-52,-294)
  const idle=ctl.pose('idle',0)
- rig.handModel.draw(cg,meta,idle,rig.solve(meta,idle),4)
+ rig.handModel.draw(cg,meta,idle,rig.solve(meta,idle),imgs.handPaint,4)
  const names=meta.layersOrder.map(([k,link,title,hide])=>[k,title,hide]).reverse()
- names.unshift(['rightHandRest','右手 · 立体模型待机参考',false])
+ names.unshift(['rightHandRest','右手 · 原画绑定参考',false])
  let xml='<?xml version="1.0" encoding="UTF-8"?>\n<image w="720" h="1080" name="七宫 · 日常装" version="0.0.3" xres="96" yres="96"><stack>\n'
  for(const [k,name,hide] of names){
     const [x,y]=k==='rightHandRest'?[52,294]:meta.layers[k].box
@@ -46,7 +46,7 @@ async function main(){
  }
  xml+='</stack></image>'
  entries.push(['stack.xml',xml],['mergedimage.png',full.toBuffer('image/png')],['Thumbnails/thumbnail.png',thumb.toBuffer('image/png')])
- const dest=path.join(root,'Art','Daily-v2.2')
+ const dest=path.join(root,'Art','Daily-v2.3')
  fs.mkdirSync(dest,{recursive:true})
  const out=path.join(dest,'七宫_日常装_分层源稿.ora')
  if(fs.existsSync(out))throw Error('Source exists. Save a new revision before exporting.')

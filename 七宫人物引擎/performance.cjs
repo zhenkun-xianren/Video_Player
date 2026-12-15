@@ -11,7 +11,7 @@ const bindFrames=frames.map(p=>{
  const q=rig.solve(meta,p)
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v2.2')
+const folder=path.join(root,'Animation','Daily-v2.3')
 fs.mkdirSync(folder,{recursive:true})
 // The animated hand remains real geometry in Blender. Absolute shape keys
 // consume a compact Float32 cache of unique, wrist-relative poses.
@@ -20,8 +20,8 @@ const poses=[],sequence=[]
 for(const p of frames){
  const values=JSON.stringify([p.fanR,p.palmTurn,p.palmPitch,p.cup,...meta.rightHand.fingers.map(f=>p[f.id+'Bend'])])
  if(values!==previous){
-   const {triangles,points,parts}=rig.handModel.build(meta.rightHand,p)
-   geometry??={triangles,parts,vertices:points.length}
+   const {triangles,points,parts,tex}=rig.handModel.build(meta.rightHand,p)
+   geometry??={triangles,parts,tex,vertices:points.length}
    poses.push(Buffer.from(new Float32Array(points.flat()).buffer))
    previous=values
  }

@@ -5,7 +5,7 @@ const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const rig=require('./daily-rig.json')
 const root=process.env.QG_STUDIO||'D:/QigongStudio'
 const source=path.join(root,'Originals',rig.source)
-const target=path.join(root,'Models/Daily-v2.2')
+const target=path.join(root,'Models/Daily-v2.3')
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex')
 const write=(name,data)=>fs.writeFileSync(path.join(target,name),data)
 const read=name=>fs.readFileSync(path.join(source,name))
@@ -72,6 +72,15 @@ async function main(){
    const box=key.endsWith('R')?[70,314,60,76]:[268,172,40,38]
    layer(key,box,draw=>draw(90,m[key]))
  }
+ // This original paint is sampled via UVs by the hand rig, never drawn as a sprite.
+ const original=await loadImage(path.join(source,rig.rightHand.source))
+ const [ox,oy,ow,oh]=rig.rightHand.patch
+ if(original.width!==971||original.height!==1619)throw Error('Unexpected hand artwork dimensions')
+ const patch=createCanvas(ow,oh)
+ patch.getContext('2d').drawImage(original,ox,oy,ow,oh,0,0,ow,oh)
+ const paint=patch.toBuffer('image/png')
+ write('handPaint.png',paint)
+ layers.handPaint={usage:'texture',sha256:hash(paint)}
  const scenery=await loadImage(path.join(source,'art/views.png'))
  for(const [k,i] of [['dawn',0],['night',3],['room',7]]){
    const scene=createCanvas(360,540)
