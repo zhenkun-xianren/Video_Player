@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>七宫动作工坊 · 日常装</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 46 46" width="40" height="40" fill="none"><rect x="1" y="1" width="44" height="44" rx="14" fill="#992f57"/><path d="M23 6C25 18 28 21 40 23Q25 25 23 40C21 28 18 25 6 23Q21 21 23 6" fill="#ffedc5"/><path d="M11 13Q9 29 33 35M13 11Q32 12 35 32" stroke="#f8c3be" stroke-width="1.55" stroke-linecap="round"/><circle cx="11" cy="12" r="2.5" fill="#fff"/><circle cx="35" cy="34" r="2.5" fill="#fff"/></svg>
+<h1>七宫动作工坊</h1><b>v0.1</b></div>
+<div class="headinfo"><span class="dot"></span><span>本地预览</span><i></i><button id="full" title="全屏显示" aria-label="全屏显示" data-icon="full"></button></div></header>
+<main>
+ <section class="preview">
+  <div class="picture">
+   <canvas width="864" height="1296" id="stage" aria-label="七宫人物预览"></canvas>
+   <span id="tag"><span class="glint">✦</span> <span id="active">待机</span></span>
+   <div id="loading" role="status">正在加载原版人物…</div>
+  </div>
+  <div class="transport">
+    <input type="range" id="time" min="0" max="12" step=".001" value="0" aria-label="动作进度">
+    <div class="controls">
+      <button data-icon="restart" id="restart" aria-label="重新播放" title="重新播放"></button>
+      <button id="play" data-icon="pause" aria-label="暂停" title="暂停"></button>
+      <button data-icon="repeat" id="repeat" title="循环播放" aria-label="循环播放" aria-pressed="true"></button>
+      <span id="clock">0.00 / 12.00 s</span>
+      <select id="speed" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1.0×</option><option value="1.5">1.5×</option></select>
+    </div>
+  </div>
+ </section>
+ <section class="panel">
+  <div class="title"><div><span class="eyebrow">QIGONG &nbsp; / &nbsp; 01</span><h2>七宫 <em>日常装</em></h2></div>
+  <button id="cut" data-icon="ear">打断并倾听</button></div>
+  <div class="actions">
+   <div class="row"><h3>动作库</h3><span>可在播放途中切换</span></div>
+   <button id="demo" class="demo" aria-pressed="true"><span class="disc" data-icon="movie"></span><span class="demoTitle">组合演示<small>挥手 · 点头 · 倾听 · 抬手确认</small></span><b>12 s</b></button>
+   <div id="buttons"></div>
+  </div>
+  <div class="options">
+   <div class="row"><h3>叠加控制</h3><button id="reset" data-icon="restart">恢复默认</button></div>
+   <div id="switches">
+   <label>自然呼吸<input type="checkbox" id="breath" checked></label>
+   <label>自动眨眼<input type="checkbox" id="blink" checked></label>
+   <label>持续口型<input type="checkbox" id="speaking"></label>
+   <label>显示骨骼<input type="checkbox" id="bones"></label>
+   </div>
+  </div>
+  <div class="backgrounds">
+    <div class="row"><h3>预览背景</h3><span>切换时保留当前动作</span></div>
+    <div id="views"></div>
+  </div>
+ </section>
+</main>
+<footer><span>日常形象 · 本机素材</span><span>静音预览　 <kbd>空格</kbd> 播放或暂停　 <kbd>Esc</kbd> 打断</span></footer>
+<script>/*BUNDLE*/</script>
+</body></html>

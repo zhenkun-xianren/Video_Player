@@ -1,0 +1,44 @@
+// The browser and MP4 exporter both call this renderer. No wall clock in the rig.
+;(function(global){
+'use strict'
+function studio(rig,model,images){
+ function scene(g,p,options={}){
+   const backdrop=options.backdrop||'dawn'
+   g.save()
+   const width=options.width||480, x=(480-width)/2
+   if(images[backdrop]){
+     const h=width*1.5
+     g.drawImage(images[backdrop],x,(720-h)*.53,width,h)
+   }
+   else{
+     const grad=g.createLinearGradient(0,0,0,720)
+     grad.addColorStop(0,'#e8dfef');grad.addColorStop(1,'#faf0ee')
+     g.fillStyle=grad;g.fillRect(x,0,width,720)
+   }
+   g.save();g.translate(238,674);g.scale(1,.16)
+   const shadow=g.createRadialGradient(0,0,2,0,0,112)
+   shadow.addColorStop(0,'rgba(38,9,41,.63)');shadow.addColorStop(1,'rgba(38,9,41,0)')
+   g.fillStyle=shadow;g.fillRect(-113,-113,226,226);g.restore()
+   const q=rig.draw(g,model,images,p)
+   if(options.bones){
+     g.lineCap='round';g.lineJoin='round'
+     function line(pts,color){
+       g.beginPath();for(const [x,y]of pts)g.lineTo(x,y)
+       g.strokeStyle='#381831b0';g.lineWidth=5;g.stroke()
+       g.strokeStyle=color;g.lineWidth=2.25;g.stroke()
+       for(const [x,y]of pts){
+         g.beginPath();g.arc(x,y,4.2,0,2*Math.PI);g.fillStyle=color;g.fill()
+         g.strokeStyle='#442b47';g.lineWidth=1.6;g.stroke()
+       }
+     }
+     line([model.joints.hip,q.points[1],q.points[0]],'#ffec9f')
+     line(q.points.slice(1),'#87ffe1')
+   }
+   g.restore()
+   return q
+ }
+ return scene
+}
+if(typeof module==='object')module.exports=studio
+else global.sceneFactory=studio
+})(globalThis)

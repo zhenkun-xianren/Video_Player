@@ -1,0 +1,72 @@
+// Compile the supplied program 5 atlas into independently addressable cutouts.
+// No authored replacement face or hand. All paths use the rig's local coordinates.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
+const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
+const rig=require('./daily-rig.json')
+const root=process.env.QG_STUDIO||'D:/QigongStudio'
+const source=path.join(root,'Originals',rig.source)
+const target=path.join(root,'Models/Daily-v1')
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex')
+const write=(name,data)=>fs.writeFileSync(path.join(target,name),data)
+const read=name=>fs.readFileSync(path.join(source,name))
+async function main(){
+ fs.mkdirSync(target,{recursive:true})
+ const files=JSON.parse(read('manifest.json'))
+ for(const {file,sha256} of files)if(hash(read(file))!==sha256)throw Error('Changed original '+file)
+ const names=['speak','speak-point','speak-both','speak-chest']
+ const input=await Promise.all(names.map(n=>loadImage(read('motion/action-'+n+'.png'))))
+ const atlas=new Map([[90,input[0]],[210,input[1]],[240,input[2]],[270,input[3]]])
+ const c=createCanvas(320,480),g=c.getContext('2d')
+ let signature=''
+ for(const a of input){
+   g.clearRect(0,0,320,480);g.drawImage(a,0,0)
+   const current=hash(c.data())
+   if(current!=='78a1046f5cefef4239c81a6e8ccc1b692c2e206cca442b14a74337898ef9495e')throw Error('Unexpected idle pose')
+   signature=current
+ }
+ write('reference.png',c.toBuffer('image/png'))
+ const layers={},K=1.5,m=rig.masks
+ // Crop only the transparent margins. Preserve each pivot in the original space.
+ function layer(name,box,paint){
+   const [x,y,w,h]=box,io=createCanvas(w*K,h*K),p=io.getContext('2d')
+   p.scale(K,K);p.translate(-x,-y)
+   p.imageSmoothingQuality='high'
+   function draw(id,shape,dx=0,dy=0){
+     p.save()
+     if(shape)p.clip(new Path2D(shape))
+     if(id===null)p.clearRect(0,0,480,720)
+     else{
+       const start=id<120?90:Math.floor(id/30)*30
+       const f=id-start
+       p.drawImage(atlas.get(start),f%6*320,Math.floor(f/6)*480,320,480,dx,dy,480,720)
+     }
+     p.restore()
+   }
+   paint(draw,p)
+   const buf=io.toBuffer('image/png')
+   write(name+'.png',buf)
+   layers[name]={box,sha256:hash(buf)}
+ }
+ layer('head',[60,12,360,248],draw=>{draw(90,m.head);draw(90,m.curl,-23,0)})
+ layer('blink',[204,90,72,46],draw=>{draw(285,m.closeR,0,-23);draw(285,m.closeL,0,-26)})
+ for(const [k,id,x,y] of [[1,230,2,-11],[2,212,4,-6],[3,216,4,-8]]){
+   layer('mouth'+k,[228,120,36,30],draw=>draw(id,m.mouth,x,y))
+ }
+ layer('legs',[160,436,166,280],draw=>draw(90,m.legs))
+ layer('coat',[42,140,386,430],(draw,p)=>{
+   p.clip(new Path2D(m.collar));draw(90)
+   draw(null,m.clearR)
+ })
+ for(const [k,box] of Object.entries({upperR:[134,230,90,100],foreR:[114,268,80,76],handR:[60,298,100,98],capeR:[136,190,102,88]}))layer(k,box,draw=>draw(90,m[k]))
+ const scenery=await loadImage(path.join(source,'art/views.png'))
+ for(const [k,i] of [['dawn',0],['night',3],['room',7]]){
+   const scene=createCanvas(360,540)
+   scene.getContext('2d').drawImage(scenery,(i%4)*362+1,Math.floor(i/4)*543+1,360,540,0,0,360,540)
+   const buf=scene.toBuffer('image/png');write(k+'.png',buf)
+   layers[k]={box:[0,0,480,720],sha256:hash(buf)}
+ }
+ const meta={id:rig.id,revision:rig.revision,source:rig.source,reference:signature,space:rig.space,joints:rig.joints,limits:rig.limits,layers}
+ write('model.json',JSON.stringify(meta,null,2)+'\n')
+ console.log('Verified',files.length,'files and 4 matching rest cells. Baked',Object.keys(layers).length,'assets')
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,0 +1,45 @@
+const {chromium}=require('playwright')
+const {pathToFileURL}=require('url'),fs=require('fs')
+const folder=require('./local.cjs').root,assert=require('node:assert/strict')
+;(async()=>{
+ fs.mkdirSync(folder+'/Work/0.1.0',{recursive:true})
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--disable-gpu','--no-first-run','--mute-audio']})
+ try{
+ const page=await browser.newPage({viewport:{width:1366,height:820}})
+ const errors=[],outgoing=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
+ page.on('request',r=>{if(/^https?:/.test(r.url()))outgoing.push(r.url())})
+ await page.goto(pathToFileURL(folder+'/七宫动作工坊.html').href)
+ await page.waitForFunction(()=>!!window.inspectPose,null,{timeout:10000})
+ const state=()=>page.evaluate(()=>window.inspectPose())
+ const click=id=>page.locator('#'+id).click({timeout:6000})
+ await page.evaluate(()=>{const time=document.getElementById('time');time.value=1.56;time.dispatchEvent(new Event('input'))})
+ await page.screenshot({path:folder+'/Previews/0.1.0/工坊界面.png'})
+ console.log(await state())
+ for(const [w,h]of [[1366,820],[1280,720],[1024,768],[390,844]]){
+    await page.setViewportSize({width:w,height:h});await page.waitForTimeout(120)
+    console.log(w,await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.scrollHeight,Math.round(document.querySelector('canvas').getBoundingClientRect().width),Math.round(document.querySelector('canvas').getBoundingClientRect().height)]))
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+    if(w===390)await page.screenshot({path:folder+'/Work/0.1.0/phone.png',fullPage:true})
+ }
+ await page.setViewportSize({width:1440,height:900})
+ await click('play')
+ for(const id of ['idle','nod','tilt','lift','wave','talk','greet','confirm','listen']){
+   await click('act-'+id);assert.equal((await state()).id,id)
+ }
+ await click('act-wave');await page.waitForTimeout(360);await click('cut')
+ assert.equal((await state()).id,'listen')
+ await click('play');assert((await state()).paused)
+ const pos=(await state()).age
+ await page.locator('#views button').nth(1).click();assert.equal((await state()).age,pos)
+ await click('bones');await click('speaking');await click('breath');await click('blink')
+ assert((await state()).bones&&!(await state()).blink)
+ await page.selectOption('#speed','.5');assert.equal((await state()).speed,.5)
+ await click('reset');assert.equal((await state()).id,'demo')
+ await click('repeat');assert(!(await state()).repeat)
+ await click('restart')
+ await page.keyboard.press('Escape');assert.equal((await state()).id,'listen')
+ assert.deepEqual(outgoing,[]);assert.deepEqual(errors,[]);console.log('PASS: controls, seek, interrupt, layers, viewport sizes, offline')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

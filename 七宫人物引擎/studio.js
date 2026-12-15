@@ -1,0 +1,121 @@
+;(async function(){
+'use strict'
+const $=id=>document.getElementById(id)
+const paths={
+ full:'M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15',
+ restart:'M4 10a8 8 0 1 1 2 7M4 4v6h6',
+ repeat:'M4 11V8a2 2 0 0 1 2-2h14m-4-4 4 4-4 4m4 3v3a2 2 0 0 1-2 2H4m4-4-4 4 4 4',
+ pause:'M7 5h3v14H7zM14 5h3v14h-3z',play:'M7 4l13 8-13 8Z',
+ ear:'M5 9a7 7 0 0 1 14 0c0 5-5 5-6 9a4 4 0 0 1-8-1m4-8a3 3 0 0 1 6 0c0 3-4 3-4 6',
+ movie:'M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM10 9l5 3-5 3Z',
+ idle:'M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z',
+ nod:'M5 9a7 7 0 1 1 14 0 7 7 0 1 1-14 0M9 9h.5M14.5 9h.5M8 19l4 3 4-3',
+ tilt:'M5 13a8 8 0 1 0 16 0 8 8 0 1 0-16 0M10 13h.3M15 11h.3M2 7Q3 3 8 2M2 3v4h4',
+ lift:'M4 20h16M12 16V3M6 9l6-6 6 6',
+ wave:'M8 11 5 6q-2-4 1-3l5 7-2-7q0-3 2-1l3 7-1-5q0-2 2-1l3 8V8q1-2 2 0v7q-2 10-11 5l-6-6q-1-3 2-2l4 3M17 1q4 1 5 5M2 17q0 3 4 5',
+ talk:'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 11h.4M12 11h.4M17 11h.4',
+ greet:'M3 16l-1-7 6 4 4-9 4 9 6-4-1 7M4 19h16',
+ confirm:'M5 12l5 5L20 6M20 12a9 9 0 1 1-6-9'
+}
+function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['pause','play'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'}
+document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)))
+const {lib,model,data}=window.ASSETS,images={}
+await Promise.all(Object.entries(data).map(async([k,v])=>{
+ const im=new Image();im.src=v;await im.decode();images[k]=im
+}))
+const engine=Qigong.create(model,lib),player=engine.player('demo')
+const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
+let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
+const keys=['breath','blink','speaking','bones']
+const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
+function redraw(){
+ const width=720*canvas.width/canvas.height
+ const state=config(),raw=player.sample(),p=engine.decorate(raw,player.elapsed,state)
+ g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
+ g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
+ scene(g,p,{...state,backdrop,width})
+ const d=player.duration,t=player.age
+ $('time').max=d;$('time').value=t;$('time').style.setProperty('--pos',100*t/d+'%')
+ $('clock').textContent=t.toFixed(2)+' / '+d.toFixed(2)+' s'
+ const a=lib.actions[player.id],last=a.markers?.findLast(m=>t>=m[0])
+ $('active').textContent=last?last[1]:a.title
+ dirty=false
+}
+function layout(){
+ const box=canvas.parentElement.getBoundingClientRect()
+ const h=1260,w=Math.max(840,Math.round(h*box.width/box.height))
+ canvas.width=w;canvas.height=h;dirty=true
+}
+new ResizeObserver(layout).observe(canvas.parentElement)
+function playback(stop){
+ paused=stop;prev=performance.now()
+ const str=paused?'播放':'暂停'
+ $('play').innerHTML=icon(stop?'play':'pause');$('play').title=str;$('play').setAttribute('aria-label',str)
+}
+const buttons={demo:$('demo')}
+const order=['idle','nod','tilt','lift','wave','listen','talk','greet','confirm']
+for(const id of order){
+ const b=document.createElement('button');b.innerHTML=icon(id==='listen'?'ear':id)+lib.actions[id].title;b.id='act-'+id
+ $('buttons').append(b);buttons[id]=b
+}
+function choose(id,instant=false){
+ player.play(id,instant)
+ for(const [key,b] of Object.entries(buttons))b.setAttribute('aria-pressed',String(id===key))
+ playback(false);redraw()
+}
+for(const [k,b] of Object.entries(buttons))b.onclick=()=>choose(k)
+function cut(){$('speaking').checked=false;choose('listen')}
+$('cut').onclick=cut
+$('repeat').onclick=()=>{repeat=!repeat;$('repeat').setAttribute('aria-pressed',String(repeat))}
+$('restart').onclick=()=>{player.seek(0);playback(false);redraw()}
+$('play').onclick=()=>{
+ if(paused&&player.age>=player.duration)player.seek(0)
+ playback(!paused);redraw()
+}
+$('speed').onchange=()=>{speed=Number($('speed').value)}
+$('time').oninput=e=>{playback(true);player.seek(+e.target.value);redraw()}
+for(const k of keys)$(k).onchange=redraw
+const views={}
+function changeView(k){
+ backdrop=k
+ for(const [key,b] of Object.entries(views))b.setAttribute('aria-pressed',String(key===k))
+ redraw()
+}
+for(const [id,label] of [['dawn','晨光'],['night','星夜'],['room','卧室'],['plain','素色']]){
+ const b=document.createElement('button'),pic=document.createElement('span')
+ if(data[id])pic.style.backgroundImage='url('+data[id]+')'
+ else pic.style.background='linear-gradient(135deg,#dfd4ed,#ffefec)'
+ b.append(pic,document.createTextNode(label))
+ b.onclick=()=>changeView(id);$('views').appendChild(b);views[id]=b
+}
+$('reset').onclick=()=>{
+ for(const k of keys)$(k).checked=$(k).defaultChecked
+ speed=1;$('speed').value='1';repeat=true;$('repeat').setAttribute('aria-pressed','true')
+ changeView('dawn');player.seek(0);choose('demo',true)
+}
+$('full').onclick=async()=>{
+ try{
+   if(document.fullscreenElement)await document.exitFullscreen()
+   else await document.documentElement.requestFullscreen()
+ }catch{$('full').hidden=true}
+}
+document.onkeydown=e=>{
+ if(e.repeat)return
+ if(e.code==='Space'&&!['BUTTON','SELECT','INPUT'].includes(e.target.tagName)){e.preventDefault();$('play').click()}
+ if(e.key==='Escape'&&!document.fullscreenElement)cut()
+}
+document.onvisibilitychange=()=>{prev=performance.now()}
+function frame(now){
+ const dt=Math.max(0,(now-prev)*.001);prev=now
+ if(!paused&&!document.hidden){
+    player.advance(dt*speed,repeat)
+    if(!repeat&&player.age>=player.duration)playback(true)
+    dirty=true
+ }
+ if(dirty)redraw()
+ requestAnimationFrame(frame)
+}
+window.inspectPose=()=>({id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,raw:player.sample(),...config()})
+layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
+requestAnimationFrame(frame)
+})().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})
