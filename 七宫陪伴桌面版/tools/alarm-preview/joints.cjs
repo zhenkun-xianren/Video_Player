@@ -72,36 +72,11 @@ function bind(strip){
  const downL='M157 277 Q164 264 178 264Q202 268 186 296L183 305L186 316L177 324L173 329L172 346L165 351L166 363L162 365L154 364L145 362L140 361L139 356L142 348L144 329L151 314L144 308L146 301Q149 296 157 277Z'
  const freeL='M124 242L141 244L153 246L162 253L169 250Q184 253 191 271L187 285Q175 303 156 290L144 280L126 275L123 264L134 254L121 247Z'
  const freeR='M303 279Q316 269 345 269L351 272L361 278L381 261L434 260L436 310L361 307L354 303L347 306L336 307Q303 310 301 286Z'
- // The turn leads the sleeves. Separate the hair along the scarf seam and
- // move the whole head as one rigid piece. No second face is underneath.
- const neckline='M0 225L92 222L151 208Q181 192 201 170Q215 165 239 180Q260 191 293 189L315 206L342 229L390 248L480 248'
- const head=neckline+'V0H0Z'
- const torso=neckline+'V720H0Z'
- function turn(g,u,open){
-   const t=span(u,.07,.68)
-   const smiling=u>.36
-   const [x,y,a]=smiling?[2*(1-t),-4*(1-t),-2*(1-t)]:[-t*2,t*5,t*2.5]
-   g.save()
-   g.translate(0,-1.5);g.clip(new Path2D(torso));g.translate(0,1.5)
-   g.drawImage(spreadBase(open),0,0,480,720);g.restore()
-   // A little overlap within the scarf covers the neck as it tilts.
-   g.save()
-   g.clip(new Path2D(head))
-   g.translate(243+x,150+y);g.rotate(a*radians);g.translate(-243,-150)
-   sprite(g,smiling?248:247);g.restore()
-   if(smiling&&!open){
-     g.save()
-     g.clip(new Path2D('M48 176L109 184L173 179L205 173L169 223L141 246L137 282L45 307Z'))
-     g.clearRect(0,0,480,720)
-     g.drawImage(spreadBase(true),0,0,480,720)
-     g.restore()
-   }
- }
  function spread(g,u){
     const [lx,ly,la]=curve(u,[[0,173,273,0],[.28,174,280,34],[.48,177,285,82],[.64,178,288,125],[.78,175,286,155],[.89,173,282,180],[1,173,277,202]])
     const [rx,ry,ra]=curve(u,[[0,334,264,0],[.24,335,269,-25],[.51,331,275,-61],[.79,325,283,-104],[1,318,286,-125]])
     const outgoing=u>.49
-    turn(g,u,outgoing)
+    g.drawImage(spreadBase(outgoing),0,0,480,720)
     if(u<.445)bone(g,247,tuckL,173,273,lx,ly,la)
     else if(u<.70)bone(g,244,downL,175,282,lx,ly,la-105)
     else if(u<.81)bone(g,251,'M78 281L93 279L104 267L108 262L96 263L95 259L107 255L121 254L130 257L140 258Q157 242 178 266Q189 292 166 294L138 291L130 279L114 292L77 292Z',168,277,lx,ly,la-173)
@@ -160,15 +135,18 @@ function bind(strip){
    else bone(g,227,released,317,283,x,y-10*(1-span(u,.45,.7)),(r+60)*.97)
  }
  const highR='M247 209L269 204L280 205L303 216Q315 217 316 229Q340 232 340 256L335 270Q305 276 297 252L296 232L277 231L261 237L257 233L250 230L245 225L243 214Z'
- function gather(g,u){
-   const [x,y,r]=curve(u,[[0,176,283,105],[.32,174,283,85],[.65,174,278,30],[1,173,273,0]])
-   const [a,b,q]=curve(u,[[0,321,254,0],[.34,324,257,-29],[.7,329,262,-74],[1,334,264,-105]])
+ function restingSleeves(g){
    g.drawImage(plate('gather',h=>{
      sprite(h,245)
      crop(h,'M198 255L226 251L266 254L266 285L198 283Z',244,2,2,true)
      crop(h,'M302 272L322 269L324 289L313 324L283 324L280 287Z',244,2,2,true)
      crop(h,'M176 256Q187 250 204 262L204 279L185 286Z',245,17,1)
    }),0,0,480,720)
+ }
+ function gather(g,u){
+   const [x,y,r]=curve(u,[[0,176,283,105],[.32,174,283,85],[.65,174,278,30],[1,173,273,0]])
+   const [a,b,q]=curve(u,[[0,321,254,0],[.34,324,257,-29],[.7,329,262,-74],[1,334,264,-105]])
+   restingSleeves(g)
    if(u<.48)bone(g,244,downL,176,283,x,y,r-105)
    else bone(g,247,tuckL,173,273,x-3,y-3,r)
    if(u<.48)bone(g,244,highR,321,254,a,b,q)
@@ -218,6 +196,19 @@ function bind(strip){
    if(u<.45)bone(g,211,collar,322,257,322,257,-33*t)
    else bone(g,244,highR,321,254,321,254,34*(1-t))
  }
- return {spread,sprite,point,lower,across,chest,gather,prepare,enter}
+ // Pivot back to the original hand at the collar, leaving the other hand free.
+ function settle(g,u){
+   if(u<.36){
+     spread(g,1-1.48*u)
+     return
+   }
+   restingSleeves(g)
+   const [x,y,a]=curve(u,[[.36,177,285,-19],[.55,177,287,6],[.78,175,282,-3],[1,176,282,0]])
+   bone(g,244,downL,176,283,x,y,a)
+   const [px,py,r]=curve(u,[[.36,331,275,-58],[.53,333,265,-5],[.72,323,260,57],[1,321,254,105]])
+   if(r<50)bone(g,247,tuckR,334,264,px,py,r)
+   else bone(g,244,highR,321,254,px,py,r-105)
+ }
+ return {spread,sprite,settle,point,lower,across,chest,gather,prepare,enter}
 }
 module.exports={bind}

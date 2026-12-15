@@ -14,22 +14,22 @@ const clips=[
  ['action-speak-chest',270,'de58096b4219078f7323faa0075dc01c18cbe572928d1af440c1923a872ce4f4',
   [[1,2700],[4,2833],[5,3066],[7,3133],[8,3300],[11,3466],[14,3666],[15,3766],[16,4000],[17,4100],[18,4166],[20,4266],[21,4433],[23,4500],[24,4733],[29,4900]]],
  ['action-speak-both',240,'e28a8f30848c830d13c0141712bf2df0aadd71ad4d8e2339138c05a5aad9e1aa',
-  [[1,4933],[2,5066],[4,5133],[5,5300],[7,5366],[8,5800],[10,5866],[13,6033],[16,6300],[18,6433],[20,6566],[22,6666],[23,7100],[24,7166]]],
- ['transition-laugh',370,'52889a44923408b9b3ea912ce1f5797ef54f4fad2991d5db169aa7b3feaad0fa',
-  [[5,7233],[8,7400],[10,7533],[13,7766]]],
- ['action-laugh',180,'da1a26fdf8e6389d3c93e7e9009d4be0627a67e244563e5faa44a304690a9c85',
-  [[1,7960],[4,8170],[7,8340],[11,8640],[15,8910],[16,8980],[17,9150],[21,9440],[24,9690],[29,10170]]],
+  [[1,4933],[2,5066],[4,5133],[5,5300],[7,5366],[8,5800],[10,5866],[13,6033],[16,6300],[18,6433],[20,6566],[22,6666],[26,7400],[27,8467],[28,9000],[29,9233]]],
 ];
 const strip=[];
 const {bind}=require('./joints.cjs')
-let rig
+let rig,portrait
+const {createPortrait}=require("./portrait.cjs")
 const bridges=new Map([
  [211,'prepare'],[218,'point'],[226,'lower'],[236,'prepare'],[274,'across'],[277,'chest'],
- [290,'chest'],[293,'across'],[241,'enter'],[244,'gather'],[247,'spread'],[262,'spread']
+ [290,'chest'],[293,'across'],[241,'enter'],[244,'gather'],[247,'spread'],[262,'settle'],[267,'enter']
 ])
 function stage(){
- const originals=strip.splice(0)
+ const originals=strip.splice(0).filter(r=>r.id<263||r.id>265)
+ // Reuse the starting cell exactly on the last beat, including its edge pixels.
+ originals[originals.length-1]={...originals[0],id:'idle',begin:originals.at(-1).begin}
  rig=bind(originals)
+ portrait=createPortrait(rig.sprite)
  for(const [i,row] of originals.entries()){
    const frame=Math.round(row.begin*FPS/1000)
    row.begin=frame*1000/FPS
@@ -38,9 +38,9 @@ function stage(){
    const method=bridges.get(row.id)
    if(!method)continue
    const next=originals[i+1],last=Math.round(next.begin*FPS/1000)
-   assert.equal(next.id,row.id+1)
+   assert.equal(next.id,row.id+(row.id===262?4:1))
    assert(last>frame+1)
-   const back=[236,290,293,262].includes(row.id)
+   const back=[236,290,293,267].includes(row.id)
    for(let f=frame+1;f<last;f++){
      const ratio=(f-frame)/(last-frame)
      // A slightly different deceleration on the return sweep.
@@ -461,10 +461,10 @@ function foreground(t){
  const {x,y,r,turns,confirm,folded,toBadge}=dial(t)
  ribbons(t,true)
  release(t)
- const settle=gate(t,6.90,7.07,7.57,7.91)
+ const settle=gate(t,6.90,7.07,7.30,7.62)
  if(settle>.01) {
    spark(247,326,settle*10,pearl,t)
-   comet([247,326,226,349,279,306,244,348],(t-7.25)/.46,.35,gold,.74)
+   comet([247,326,231,303,289,279,262,211],(t-7.16)/.51,.36,gold,.74)
  }
  const charge=gate(t,2.84,3.72,4.31,4.92)
  // Warm motes converge on the clasp while the eyes are closed.
@@ -581,6 +581,10 @@ async function init(){
 
 function at(t){return strip.find(row=>row.end>t*1000+1e-7)||strip[strip.length-1]}
 
+function drawBody(g,row){
+ if(row.method)rig[row.method](g,row.u,row.from)
+ else rig.sprite(g,row.id)
+}
 function render(c,t,mode='all'){
  g=c.getContext('2d')
  g.save()
@@ -593,10 +597,10 @@ function render(c,t,mode='all'){
    sky(t)
    backgroundSpells(t)
  }
- if(mode==='all'||mode==='actor'){
-   if(row.method)rig[row.method](g,row.u,row.from)
-   else rig.sprite(g,row.id)
- }
+ if(mode==='body')drawBody(g,row)
+ if(mode==='all'||mode==='actor')portrait.draw(g,row,t,drawBody)
+ if(mode==='identity')portrait.sample(g,t)
+ if(mode==='pose'){portrait.position(g,t);portrait.sample(g,t)}
  if(mode==='all'||mode==='front'){
    g.save()
    g.beginPath();g.rect(0,56,480,652);g.clip()
