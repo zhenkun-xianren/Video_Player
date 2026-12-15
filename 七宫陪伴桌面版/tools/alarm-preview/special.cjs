@@ -7,20 +7,49 @@ const crypto=require('node:crypto');
 const assert=require('node:assert/strict');
 const D=11, FPS=30;
 // Each cue has its own resting and anticipatory beats. Timestamps are in
-// milliseconds; the player samples whole original cells and never blends poses.
+// milliseconds. Snap them once to the render clock; keep every native pose.
 const clips=[
  ['action-speak-point',210,'9ce586739036762243b9dc97b705662c7b5b9391863297f202af5df7192bc011',
-  [[0,0],[1,630],[2,673],[5,850],[8,1030],[9,1080],[11,1260],[14,1630],[16,1860],[17,1930],[22,2270],[26,2510],[27,2550],[29,2660]]],
+  [[0,0],[1,433],[2,666],[5,800],[8,933],[9,1166],[11,1300],[14,1633],[16,1766],[17,2000],[22,2200],[26,2333],[27,2566],[29,2633]]],
  ['action-speak-chest',270,'de58096b4219078f7323faa0075dc01c18cbe572928d1af440c1923a872ce4f4',
-  [[1,2730],[4,2920],[7,3090],[8,3140],[11,3380],[14,3660],[15,3790],[16,4050],[17,4160],[18,4240],[20,4400],[21,4450],[23,4620],[24,4670],[29,5050]]],
+  [[1,2700],[4,2833],[5,3066],[7,3133],[8,3300],[11,3466],[14,3666],[15,3766],[16,4000],[17,4100],[18,4166],[20,4266],[21,4433],[23,4500],[24,4733],[29,4900]]],
  ['action-speak-both',240,'e28a8f30848c830d13c0141712bf2df0aadd71ad4d8e2339138c05a5aad9e1aa',
-  [[1,5100],[4,5270],[7,5440],[8,5490],[10,5640],[13,5930],[16,6270],[18,6500],[20,6700],[21,6800],[22,6860],[23,6910],[24,6970]]],
+  [[1,4933],[2,5066],[4,5133],[5,5300],[7,5366],[8,5800],[10,5866],[13,6033],[16,6300],[18,6433],[20,6566],[22,6666],[23,7100],[24,7166]]],
  ['transition-laugh',370,'52889a44923408b9b3ea912ce1f5797ef54f4fad2991d5db169aa7b3feaad0fa',
-  [[5,7050],[8,7320],[10,7540],[13,7770]]],
+  [[5,7233],[8,7400],[10,7533],[13,7766]]],
  ['action-laugh',180,'da1a26fdf8e6389d3c93e7e9009d4be0627a67e244563e5faa44a304690a9c85',
   [[1,7960],[4,8170],[7,8340],[11,8640],[15,8910],[16,8980],[17,9150],[21,9440],[24,9690],[29,10170]]],
 ];
 const strip=[];
+const {bind}=require('./joints.cjs')
+let rig
+const bridges=new Map([
+ [211,'prepare'],[218,'point'],[226,'lower'],[236,'prepare'],[274,'across'],[277,'chest'],
+ [290,'chest'],[293,'across'],[241,'enter'],[244,'gather'],[247,'spread'],[262,'spread']
+])
+function stage(){
+ const originals=strip.splice(0)
+ rig=bind(originals)
+ for(const [i,row] of originals.entries()){
+   const frame=Math.round(row.begin*FPS/1000)
+   row.begin=frame*1000/FPS
+   row.frame=frame
+   strip.push(row)
+   const method=bridges.get(row.id)
+   if(!method)continue
+   const next=originals[i+1],last=Math.round(next.begin*FPS/1000)
+   assert.equal(next.id,row.id+1)
+   assert(last>frame+1)
+   const back=[236,290,293,262].includes(row.id)
+   for(let f=frame+1;f<last;f++){
+     const ratio=(f-frame)/(last-frame)
+     // A slightly different deceleration on the return sweep.
+     const u=back ? 1-ratio-.055*Math.sin(Math.PI*ratio) : ratio
+     strip.push({id:row.id+'+'+(f-frame),from:row.id,key:row.key,j:row.j,
+                 method,u,begin:f*1000/FPS,frame:f})
+   }
+ }
+}
 const clamp=x=>Math.max(0,Math.min(1,x)),mix=(a,b,x)=>a+(b-a)*x;
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const tween=(t,a,b)=>ease((t-a)/(b-a));
@@ -456,7 +485,7 @@ function foreground(t){
      for(let i=0;i<4;i++)diamond(...xy(i*tau/4,u),3,i*tau/4,ice)
    }))
  }
- const cast=gate(t,1.05,1.27,1.84,2.04);
+ const cast=gate(t,1.12,1.28,1.79,1.94);
  if(cast>.001){
    glow(292,162,32,'#8eefff',.63*cast)
    spark(292,162,12*cast,ice,t*.64)
@@ -529,11 +558,12 @@ async function init(){
    const [j,begin]=cues.at(-1);
    strip.push({id:start+j,key,j,atlas,begin});
  }
+ stage()
  for(let i=0;i<strip.length;i++){
    let row=strip[i];
    row.end=strip[i+1]?.begin??D*1000;
    row.ms=row.end-row.begin;
-   assert(row.ms>=1000/FPS);
+   assert(row.ms>=1000/FPS-.001,'overlap at '+row.id);
  }
  const data=fs.readFileSync(path.join(root,'outputs/程序5_语音切换背景V20_20261214/SD/QIGONG/BG20.PAK'))
  const bank=172032*7;
@@ -549,7 +579,7 @@ async function init(){
  b.putImageData(p,0,0)
 }
 
-function at(t){return strip.find(row=>row.end>t*1000)||strip[strip.length-1]}
+function at(t){return strip.find(row=>row.end>t*1000+1e-7)||strip[strip.length-1]}
 
 function render(c,t,mode='all'){
  g=c.getContext('2d')
@@ -564,9 +594,8 @@ function render(c,t,mode='all'){
    backgroundSpells(t)
  }
  if(mode==='all'||mode==='actor'){
-   // Draw exactly one frame. Do not deform, redraw, or blend the hands.
-   const {atlas,j}=row
-   g.drawImage(atlas,(j%6)*320,Math.floor(j/6)*480,320,480,0,0,480,720)
+   if(row.method)rig[row.method](g,row.u,row.from)
+   else rig.sprite(g,row.id)
  }
  if(mode==='all'||mode==='front'){
    g.save()
@@ -577,4 +606,4 @@ function render(c,t,mode='all'){
  }
  g.restore();return row.id
 }
-module.exports={render,init,D,createCanvas,strip,at,dial};
+module.exports={render,init,D,FPS,createCanvas,strip,at,dial};
