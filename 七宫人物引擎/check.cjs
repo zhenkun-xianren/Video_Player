@@ -1,7 +1,7 @@
 const {read,root,model}=require('./local.cjs')
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
 const {createCanvas,loadImage}=require('@napi-rs/canvas')
-const out=path.join(root,'Reports/0.3.0')
+const out=path.join(root,'Reports/0.4.0')
 const verify=(v,msg)=>assert(v,msg)
 async function test(){
  const {rig,meta,lib,imgs,ctl}=await read()
@@ -143,7 +143,7 @@ async function test(){
    const prior=hands.sample(held)
    hands.set(preset,held)
    assert.deepEqual(prior,hands.sample(held))
-   for(let i=0;i<38&&hands.moving;i++){hands.advance(1/60);check(hands.sample(held))}
+   for(let i=0;i<48&&hands.moving;i++){hands.advance(1/60);check(hands.sample(held))}
    assert(!hands.moving)
    const out=hands.sample(held)
    g.clearRect(0,0,480,720);rig.draw(g,meta,imgs,out)

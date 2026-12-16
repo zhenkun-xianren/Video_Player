@@ -5,7 +5,7 @@ const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const rig=require('./daily-rig.json')
 const root=process.env.QG_STUDIO||'D:/QigongStudio'
 const source=path.join(root,'Originals',rig.source)
-const target=path.join(root,'Models/Daily-v3')
+const target=path.join(root,'Models/Daily-v4')
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex')
 const write=(name,data)=>fs.writeFileSync(path.join(target,name),data)
 const read=name=>fs.readFileSync(path.join(source,name))
@@ -54,7 +54,9 @@ async function main(){
  }
  layer('legs',[160,436,166,280],draw=>draw(90,m.legs))
  layer('coat',[42,140,386,430],(draw,p)=>{
-   p.clip(new Path2D(m.collar));draw(90)
+   // Apply the outer mask once. Clearing through the same antialiased
+   // clip twice leaves a thin copy of the source arm along its edge.
+   p.save();p.clip(new Path2D(m.collar));draw(90);p.restore()
    draw(null,m.clearR)
    // Cell 123 reveals the original ribbon and embroidery behind her lifted arm.
    draw(null,m.shoulderLeftEdge)
@@ -93,7 +95,7 @@ async function main(){
    const buf=scene.toBuffer('image/png');write(k+'.png',buf)
    layers[k]={box:[0,0,480,720],sha256:hash(buf)}
  }
- const meta={id:rig.id,revision:rig.revision,source:rig.source,reference:signature,space:rig.space,joints:rig.joints,hand:rig.hand,arms:rig.arms,limits:rig.limits,layersOrder:rig.layersOrder,layers}
+ const meta={id:rig.id,revision:rig.revision,source:rig.source,reference:signature,space:rig.space,joints:rig.joints,hand:rig.hand,arms:rig.arms,balance:rig.balance,contact:rig.contact,limits:rig.limits,layersOrder:rig.layersOrder,layers}
  write('model.json',JSON.stringify(meta,null,2)+'\n')
  console.log('Verified',files.length,'files and 4 matching rest cells. Baked',Object.keys(layers).length,'assets')
 }

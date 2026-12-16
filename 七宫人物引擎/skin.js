@@ -65,6 +65,25 @@ function bind([x,y,influences],q){
  }
  return [u,v]
 }
+// Material point on the actual deforming triangle. Weights are interpolated
+// after skinning so the contact follows the same surface as the rendered bow.
+function pin(model,layer,[x,y]){
+ const {verts,tri}=mesh(model,layer)
+ for(const ids of tri){
+   const corners=ids.map(i=>verts[i])
+   const [[a,b],[c,d],[e,f]]=corners
+   const det=(d-f)*(a-e)+(e-c)*(b-f)
+   if(Math.abs(det)<1e-10)continue
+   const u=((d-f)*(x-e)+(e-c)*(y-f))/det
+   const v=((f-b)*(x-e)+(a-e)*(y-f))/det
+   if(Math.min(u,v,1-u-v)<-1e-8)continue
+   return q=>{
+     const [p,r,s]=corners.map(vert=>bind(vert,q))
+     return [0,1].map(i=>p[i]*u+r[i]*v+s[i]*(1-u-v))
+   }
+ }
+ throw Error('接触点超出图层 '+layer)
+}
 const canvas=(w,h)=>{
  if(typeof document==='object'){
    const el=document.createElement('canvas');el.width=w;el.height=h;return el
@@ -237,7 +256,7 @@ function gpu(g,model,images,p,q){
  }
  return caches.get(images)?.(g,p,q)??false
 }
-const api={mesh,bind,draw,has,gpu}
+const api={mesh,bind,pin,draw,has,gpu}
 if(typeof module==='object')module.exports=api
 else global.QigongSkin=api
 })(globalThis)

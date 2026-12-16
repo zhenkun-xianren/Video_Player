@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
-assets = base / 'Models' / 'Daily-v3'
-out = base / 'Animation' / 'Daily-v3'
+assets = base / 'Models' / 'Daily-v4'
+out = base / 'Animation' / 'Daily-v4'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
@@ -19,7 +19,7 @@ meta = json.loads((assets/'model.json').read_text('utf-8'))
 clip = json.loads((out/'performance.json').read_text('utf-8'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
-scene.name='七宫 · 双手联动'
+scene.name='七宫 · 全身协调'
 scene.frame_start=1
 scene.frame_end=len(clip['frames'])-1
 scene.render.fps=clip['fps']

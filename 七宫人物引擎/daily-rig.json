@@ -1,10 +1,10 @@
 {
-  "id": "daily.v3",
+  "id": "daily.v4",
   "space": [
     480,
     720
   ],
-  "revision": 6,
+  "revision": 7,
   "source": "Program5-v1",
   "units": "portrait pixels, angles in degrees, time in seconds",
   "joints": {
@@ -229,6 +229,10 @@
     "littleBendL": [
       0,
       1
+    ],
+    "pinL": [
+      0,
+      1
     ]
   },
   "masks": {
@@ -239,7 +243,7 @@
     "closeR": "M209 122Q211 109 221 109Q235 110 233 122Q226 135 216 130Z",
     "closeL": "M246 108Q248 96 263 96L271 99L269 114Q261 119 253 118L247 115Z",
     "mouth": "M234 138Q233 131 241 128L254 127Q257 136 251 142L243 144Z",
-    "clearR": "M66 330L104 315L124 312L124 299L138 296L138 277L164 269L182 267L188 254L210 254Q211 294 178 320L161 324L161 340L122 390L66 390Z",
+    "clearR": "M66 330L104 315L124 312L124 299L138 296L138 277L164 269L182 267L188 254L210 254Q211 294 178 320L164 323L164 340L122 390L66 390Z",
     "upperR": "M141 294Q139 277 169 274Q187 269 192 239L216 246L211 276Q208 297 190 313Q174 325 152 317Q141 313 141 294Z",
     "foreR": "M126 299Q137 301 143 294C151 272 187 274 182 299Q179 316 160 319L158 330Q152 338 132 332L130 328L135 324L127 316L125 317Z",
     "capeR": "M157 237Q189 209 225 231L228 252L222 256Q218 253 211 248L211 251L202 246L197 246L191 241L186 239Q185 249 175 245L166 239Z",
@@ -976,5 +980,36 @@
       104,
       108
     ]
+  },
+  "contact": {
+    "side": "L",
+    "layer": "coat",
+    "channel": "pinL",
+    "fingers": [
+      "index",
+      "middle",
+      "ring"
+    ],
+    "rest": {
+      "palmTurnL": 158,
+      "palmPitchL": -3,
+      "cupL": 0.21,
+      "thumbBendL": 0.56,
+      "indexBendL": 0.19,
+      "middleBendL": 0.24,
+      "ringBendL": 0.32,
+      "littleBendL": 0.37,
+      "fanL": 0
+    },
+    "give": 0.15,
+    "near": 5,
+    "far": 28
+  },
+  "balance": {
+    "loadArm": 0.018,
+    "counterRoll": 0.27,
+    "bend": 0.011,
+    "kneeFollow": 0.59,
+    "kneeBend": 0.61
   }
 }

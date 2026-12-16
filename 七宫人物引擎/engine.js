@@ -3,6 +3,7 @@
 'use strict'
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
+const motion=typeof module==='object'?require('./kinematics.js'):global.QigongKinematics
 const rad=Math.PI/180
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 function interpolate(frames,t,k){
@@ -20,6 +21,13 @@ function interpolate(frames,t,k){
 function validate(model,lib){
  if(new Set(lib.channels).size!==lib.channels.length||lib.channels.length!==Object.keys(model.limits).length||lib.channels.some(k=>!Object.hasOwn(model.limits,k)))throw Error('关节通道不匹配')
  if(lib.rig!==model.id||lib.schema!==1)throw Error('骨架或动作版本不匹配')
+ const c=model.contact
+ if(!c||c.side!=='L'||!skin.has(c.layer)||!(c.far>c.near&&c.near>=0)||!(c.give>=0&&c.give<=1)||!c.fingers.length||new Set(c.fingers).size!==c.fingers.length||
+    c.fingers.some(id=>!model.hand.fingers.some(f=>f.id===id))||lib.neutral[c.channel]!==1||
+    Object.entries(c.rest).some(([k,v])=>!lib.handChannels.includes(k)||v!==(lib.neutral[k]??0)))throw Error('接触配置与待机姿势不匹配')
+ for(const [k,[freq,gain]]of Object.entries(lib.response)){
+   if(!model.limits[k]||!(freq>0&&freq<=60&&gain>=0&&gain<=1))throw Error('惯性参数无效 '+k)
+ }
  for(const {values} of Object.values(lib.handPoses)){
    if(values.length!==lib.handChannels.length||values.some((v,i)=>{
      const bound=model.limits[lib.handChannels[i]]
@@ -86,19 +94,34 @@ function create(model,lib){
  // Fixed-step damped secondary bones. Precompute per clip for deterministic seeking,
  // slow motion, animation export, and no state left behind after a cut.
  const inertia=new Map(),hz=120
+ const response=Object.entries(lib.response)
+ const dynamic=['hair','scarf','hem',...Object.keys(lib.response)]
  function follow(id){
    const values=[],d=lib.actions[id].duration
    const modes=[[15,.61],[11,.66],[18,.74]]
    const x=[0,0,0],v=[0,0,0]
+   const state=response.map(()=>[0,0])
    for(let i=0;i<=Math.ceil(hz*d);i++){
      const t=i/hz,p=keyed(id,t)
+     // Critically damped joint followers sampled at a fixed rate. Time
+     // scrubbing and exported clips share the same precomputed corrections.
+     const load=motion.balance(model,p)
+     const end=clamp((d-t)/.24,0,1),fade=end*end*(3-2*end)
+     const corrections=response.map(([k,[w,gain]],j)=>{
+       const target=p[k]+(load[k]||0)
+       const [position,speed]=state[j],z=position-target,h=speed+w*z,e=Math.exp(-w/hz)
+       const next=target+(z+h/hz)*e
+       state[j]=[next,(speed-w*h/hz)*e]
+       const delta=(target-p[k]+(next-target)*gain)*fade
+       p[k]+=delta
+       return delta
+     })
      const drive=[p.tilt*.9+(p.lean+p.weight)*.38,p.turn*.52+p.lean*.35+p.weight*.21,p.roll*.94+p.weight*.25]
-     const end=clamp((d-t)/.24,0,1)
      values.push(modes.map(([w,z],j)=>{
        v[j]+=((drive[j]-x[j])*w*w-2*z*w*v[j])/hz
        x[j]+=v[j]/hz
-       return (x[j]-drive[j])*end*end*(3-2*end)
-     }))
+       return (x[j]-drive[j])*fade
+     }).concat(corrections))
    }
    inertia.set(id,values)
    return values
@@ -108,7 +131,7 @@ function create(model,lib){
    const p=keyed(id,t),rows=inertia.get(id)||follow(id)
    const a=clamp(t*hz,0,rows.length-1),i=Math.floor(a),u=a-i
    const left=rows[i],right=rows[i+1]||left
-   for(const [j,k] of ['hair','scarf','hem'].entries())p[k]=clamp((1-u)*left[j]+u*right[j],...model.limits[k])
+   for(const [j,k] of dynamic.entries())p[k]=clamp(p[k]+(1-u)*left[j]+u*right[j],...model.limits[k])
    return p
  }
  // Transitions carry joint displacement and velocity forward, never two pictures.
@@ -116,15 +139,27 @@ function create(model,lib){
    let id=initial,age=0,elapsed=0,blend=null
    function sample(t=age){
      const p=pose(id,t)
-     if(blend&&t<blend.duration){
+     if(blend&&t<blend.end){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
-       for(const k of channels)p[k]=clamp(p[k]+left*((1+2*u)*blend.offset[k]+u*d*blend.speed[k]),...model.limits[k])
+       const pin=model.contact.channel,incoming=p[pin],s=u*u*(3-2*u)
+       if(u<1)for(const k of channels){
+         const start=lib.neutral[k]??0
+         // Bring in an already moving destination without adding two
+         // full arm swings. Carry the outgoing tangent through the cut.
+         const enter=1-(1-u)**3
+         p[k]=clamp(start+(p[k]-start)*enter+left*((1+2*u)*blend.offset[k]+u*d*blend.speed[k]),...model.limits[k])
+       }
+       // On return the hand must first decelerate at the collar. Ramping
+       // the constraint while it is still flying causes a last-frame snap.
+       const v=clamp((t-d*.84)/(blend.end-d*.84),0,1)
+       const arrive=1-blend.free*(1-v*v*(3-2*v))
+       p[pin]=(1-s)*blend.pin+s*incoming*arrive
      }
      return p
    }
    return {
      get id(){return id},get age(){return age},get elapsed(){return elapsed},
-     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&age<blend.duration)},
+     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&age<blend.end)},
      seek(t){age=clamp(t,0,this.duration);elapsed=age;blend=null},
      advance(dt,repeat=false){
        if(!Number.isFinite(dt)||dt<0)return
@@ -146,7 +181,9 @@ function create(model,lib){
          const [lo,hi]=model.limits[k]
          speed[k]=clamp(speed[k],3*(lo-origin[k])/duration,3*(hi-origin[k])/duration)
        }
-       blend=instant?null:{offset,speed,duration}
+       const pin=origin[model.contact.channel]
+       const free=Math.max(1-pin,clamp((Math.abs(origin.foreL)-7)/15,0,1))
+       blend=instant?null:{offset,speed,duration,end:duration+.12*free,free,pin}
        age=0
      },
      sample
@@ -163,27 +200,49 @@ function create(model,lib){
  }
  // The hand pose overlay has its own clock. Changing it never restarts an action.
  function hands(){
-   let id='auto',from=null,age=0,duration=.26
-   function sample(p){
+   let id='auto',from=null,age=0,duration=0,release=0,settle=0,shape=.28
+   const pin=model.contact.channel,speed={}
+   const ease=t=>t*t*(3-2*t)
+   function sample(p,time=age){
      if(!from&&id==='auto')return p
-     const u=clamp(age/duration,0,1),mix=u*u*(3-2*u)
+     const u=clamp((time-release)/shape,0,1)
      const q={...p}
+     // Contact and finger curl have different clocks. Free a resting hand
+     // before making a fist. Reconnect once the returning fingers are open.
+     if(!from)q[pin]=0
+     else if(time<=0)q[pin]=from[pin]
+     else if(release&&time<release)q[pin]=from[pin]*(1-ease(time/release))
+     else if(id==='auto'){
+       const t=ease(clamp((time-shape)/settle,0,1))
+       q[pin]=from[pin]+(p[pin]-from[pin])*t
+     }else q[pin]=0
      lib.handChannels.forEach((k,i)=>{
        const target=id==='auto'?p[k]:lib.handPoses[id].values[i]
-       q[k]=from?from[k]+mix*(target-from[k]):target
+       const tangent=from?speed[k]*shape*u*(1-u)**2:0
+       q[k]=from?clamp(from[k]+ease(u)*(target-from[k])+tangent,...model.limits[k]):target
      })
      return q
    }
    return {sample,get id(){return id},get moving(){return !!from},
      set(key,p,instant=false){
        if(key!=='auto'&&!Object.hasOwn(lib.handPoses,key))throw Error('未知手型 '+key)
-       from=instant?null:sample(p)
-       // A palm-to-back roll needs more time than a small change of grip.
-       const turns=['palmTurn','palmTurnL'].map(k=>{
+       if(!instant&&key===id)return
+       const current=sample(p),h=.001,prior=sample(p,Math.max(0,age-h))
+       const dist=k=>{
          const target=key==='auto'?p[k]:lib.handPoses[key].values[lib.handChannels.indexOf(k)]
-         return Math.abs((from||p)[k]-target)
-       })
-       duration=.26+.34*clamp((Math.max(...turns)-28)/132,0,1)
+         return Math.abs(current[k]-target)
+       }
+       const turn=Math.max(dist('palmTurn'),dist('palmTurnL'))
+       const curl=Math.max(...lib.handChannels.filter(k=>k.includes('Bend')).map(dist))
+       shape=.27+Math.max(.31*clamp((turn-25)/135,0,1),.23*curl)
+       release=key!=='auto' ? .18*current[pin] : 0
+       settle=key==='auto' ? .18 : 0
+       duration=release+shape+settle
+       for(const k of lib.handChannels){
+         const [lo,hi]=model.limits[k]
+         speed[k]=release?0:clamp((current[k]-prior[k])/h,3*(lo-current[k])/shape,3*(hi-current[k])/shape)
+       }
+       from=instant?null:current
        age=0;id=key
      },
      advance(dt){if(from&&Number.isFinite(dt)&&dt>=0){age+=dt;if(age>=duration)from=null}}
@@ -201,7 +260,8 @@ function about(parent,[x,y],deg){
  return mul(parent,[c,s,-s,c,x-c*x+s*y,y-s*x-c*y])
 }
 const xy=([a,b,c,d,e,f],[x,y])=>[a*x+c*y+e,b*x+d*y+f]
-function solve(model,p){
+function solve(model,raw){
+ let p=raw
  const j=model.joints,[hx,hy]=j.hip,[nx,ny]=j.neck
  const len=hy-ny,angle=Math.atan2(p.lean,len-p.bow),length=Math.hypot(p.lean,len-p.bow)/len
  const c=Math.cos(angle),s=Math.sin(angle)
@@ -219,33 +279,28 @@ function solve(model,p){
    return mul(mat,[size,0,0,size,x*(1-size),y*(1-size)])
  }
  const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
- // Same physical length on both sides. Only the projected distance changes.
- // A separate cuff transform carries the wrist without scaling the fingers.
+ const grip=motion.contact(model,p,{torso,pelvis,collarR,collarL,skirt:about(pelvis,j.hip,p.hem)})
+ p=grip.pose
  function arm(side,collar,suffix){
    const elbow=j['elbow'+side],wrist=j['wrist'+side]
    const upper=about(collar,j['shoulder'+side],p['upper'+suffix])
    const turn=p['fore'+suffix],fore=about(upper,elbow,turn)
-   const [a,b]=model.arms['depth'+side]
-   const t=clamp(turn/(side==='R'?65:82),0,1)
-   const depth=a+(b-a)*t*t*(3-2*t)
-   const dx=wrist[0]-elbow[0],dy=wrist[1]-elbow[1]
-   const scale=model.arms.length*Math.cos(depth*rad)/Math.hypot(dx,dy)
-   const delta=[dx*(scale-1),dy*(scale-1)]
+   const {delta}=motion.arms(model)[side].projection(turn*rad)
    const cuff=mul(fore,translate(...delta))
    const hand=about(cuff,wrist,p['palm'+suffix])
    return {upper,fore,cuff,hand,delta}
  }
  const {upper,fore,cuff,hand,delta}=arm('R',collarR,'')
  const {upper:upperL,fore:foreL,cuff:cuffL,hand:handL,delta:deltaL}=arm('L',collarL,'L')
- const q={root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,cuff,hand,upperL,foreL,cuffL,handL,delta,deltaL,
-  knees:translate(p.weight*.59-.28*p.drop,p.drop*.61),
+ const q={pose:p,grip,root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,cuff,hand,upperL,foreL,cuffL,handL,delta,deltaL,
+  knees:translate(p.weight*model.balance.kneeFollow-.28*p.drop,p.drop*model.balance.kneeBend),
   strandR:about(head,j.strandR,p.hair),strandL:about(head,j.strandL,p.hair*.87),
   backRibbon:about(torso,j.backRibbon,p.scarf*.94),frontRibbon:about(torso,j.frontRibbon,p.scarf*.76),
   skirt:about(pelvis,j.hip,p.hem),
   points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(cuff,j.wristR),xy(hand,j.palmR)],
   left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(cuffL,j.wristL),xy(handL,j.palmL)]}
  q.rightHand=handModel.solve(model.hand,p,'R')
- q.leftHand=handModel.solve(model.hand,p,'L')
+ q.leftHand=grip.digits
  q.points[5]=handModel.world(model,hand,q.rightHand.rotate([0,17,0]))
  q.left[3]=handModel.world(model,handL,q.leftHand.rotate([0,17,0]),'L')
  return q
@@ -264,7 +319,7 @@ function draw(g,model,images,p){
  handModel.draw(g,model,p,q,images.handPaint)
  return q
 }
-const api={handModel,create,solve,draw,xy,validate}
+const api={handModel,motion,create,solve,draw,xy,validate}
 if(typeof module==='object')module.exports=api
 else global.Qigong=api
 })(globalThis)

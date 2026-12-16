@@ -6,16 +6,16 @@ const skin=require('./skin.js')
 const meshes=Object.fromEntries(['legs','head','coat','foreR','foreL'].map(name=>[name,skin.mesh(meta,name)]))
 const bones=[...new Set(Object.values(meshes).flatMap(item=>item.verts.flatMap(v=>v[2].map(w=>w[0]))))]
 const ctl=rig.create(meta,lib),a=lib.actions.demo,fps=30
-const frames=Array.from({length:a.duration*fps+1},(_,i)=>ctl.decorate(ctl.pose('demo',i/fps),i/fps))
-const bindFrames=frames.map(p=>{
- const q=rig.solve(meta,p)
+const raw=Array.from({length:a.duration*fps+1},(_,i)=>ctl.decorate(ctl.pose('demo',i/fps),i/fps))
+const solved=raw.map(p=>rig.solve(meta,p))
+const frames=solved.map(q=>q.pose)
+const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v3')
+const folder=path.join(root,'Animation','Daily-v4')
 fs.mkdirSync(folder,{recursive:true})
 // Hand shapes are cached relative to each wrist. The cuff translation is
 // applied to the control hierarchy as well as the painted sleeve mesh.
-const solved=frames.map(p=>rig.solve(meta,p))
 const wristOffsets=solved.map(q=>[q.delta,q.deltaL])
 function exportHand(side){
  let geometry

@@ -29,7 +29,7 @@ await Promise.all(Object.entries(data).map(async([k,v])=>{
 const engine=Qigong.create(model,lib),player=engine.player('demo')
 const hands=engine.hands()
 const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
-let renderer='',detail=false,side='R'
+let renderer='',detail=false,side='R',grip=0
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
 const keys=['breath','blink','speaking','bones']
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
@@ -43,12 +43,13 @@ function redraw(){
     const zoom=Math.min(width/165,4.45)
     g.translate(240,360);g.scale(zoom,zoom);g.translate(-x,-y)
  }
- renderer=scene(g,p,{...state,backdrop,width,detail}).renderer
+ const frame=scene(g,p,{...state,backdrop,width,detail})
+ renderer=frame.renderer;grip=frame.grip.weight
  const d=player.duration,t=player.age
  $('time').max=d;$('time').value=t;$('time').style.setProperty('--pos',100*t/d+'%')
  $('clock').textContent=t.toFixed(2)+' / '+d.toFixed(2)+' s'
  const a=lib.actions[player.id],last=a.markers?.findLast(m=>t>=m[0])
- $('active').textContent=last?last[1]:a.title
+ $('active').textContent=state.bones?(grip>.99?'扶领接触':grip>.01?'松手 / 回位':'自由活动'):(last?last[1]:a.title)
  dirty=false
 }
 function focusHand(active){
@@ -149,7 +150,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,detail,side,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,detail,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

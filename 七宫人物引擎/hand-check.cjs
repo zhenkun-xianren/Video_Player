@@ -58,7 +58,7 @@ async function run(){
          for(let s=0;s<3;s++)stats.maxLengthError=Math.max(stats.maxLengthError,Math.abs(distance(world[s+1],world[s])-def.fingers[k].lengths[s]))
          if(id==='wave'&&side==='R')depths[k].push(world[3][2])
        }
-       if(id==='demo'&&i%6===0)geometry(p,pose)
+       if(id==='demo'&&i%6===0)geometry(q.pose,pose)
        if(id==='demo'&&[96,720].includes(i)){
          const {hand,forearm}=measure(p,q,side,e,b)
          stats.measurements[t+'s '+side]={hand,forearm}
@@ -77,7 +77,7 @@ async function run(){
    preset.set(id,base,true)
    const p=preset.sample(base),q=rig.solve(meta,p)
    assert.deepEqual(q.rightHand.joints,q.leftHand.joints,'asymmetric preset '+id)
-   for(const [,pose] of parts(q))geometry(p,pose)
+   for(const [,pose] of parts(q))geometry(q.pose,pose)
  }
  for(const id of ['wave','guide','both','left']){
    const player=ctl.player(id)
@@ -94,7 +94,7 @@ async function run(){
  assert(stats.maxTipStep<14)
  assert(stats.maxLengthError<1e-6&&stats.maxWristError<1e-6&&stats.minRenderMargin>3)
  assert(stats.maxCutDisplacement<1e-7)
- const dest=path.join(root,'Reports/0.3.0')
+ const dest=path.join(root,'Reports/0.4.0')
  fs.mkdirSync(dest,{recursive:true})
  fs.writeFileSync(path.join(dest,'hand-check.json'),JSON.stringify(stats,null,2)+'\n')
  console.log('PASS')

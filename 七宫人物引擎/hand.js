@@ -201,7 +201,7 @@ function draw(g,model,p,q,texture,quality,only){
  const scale=quality||(Math.hypot(a.a,a.b)>2.1?5:3)
  for(const [side,transform,pose] of [['R',q.hand,q.rightHand],['L',q.handL,q.leftHand]]){
    if(only&&side!==only)continue
-   const samples=raster(build(def,p,pose),scale,texture)
+   const samples=raster(build(def,q.pose,pose),scale,texture)
    if(!resolveTargets.has(scale))resolveTargets.set(scale,canvas(samples.width,samples.height))
    const image=resolveTargets.get(scale),filter=image.getContext('2d')
    filter.clearRect(0,0,image.width,image.height)
