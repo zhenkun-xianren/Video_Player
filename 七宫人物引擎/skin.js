@@ -7,8 +7,20 @@ const smooth=(x,a,b)=>{
  const u=Math.max(0,Math.min(1,(x-a)/(b-a)))
  return u*u*(3-2*u)
 }
-const has=k=>['legs','head','coat','foreR','foreL'].includes(k)
+const has=k=>['legs','head','coat','upperR','foreR','foreL'].includes(k)
 function weights(k,x,y,joints){
+ if(k==='upperR'){
+   // Project the sleeve onto its own arm axis. At a flexed elbow the
+   // outside fabric stretches around the cap and the inner fabric gathers.
+   const [sx,sy]=joints.shoulderR,[ex,ey]=joints.elbowR
+   const len=Math.hypot(ex-sx,ey-sy),a=(ex-sx)/len,b=(ey-sy)/len
+   const along=(x-sx)*a+(y-sy)*b,across=-(x-ex)*b+(y-ey)*a
+   const end=smooth(along,6,len-3)
+   const outer=end*smooth(-across,-1,25),inner=end*smooth(across,1,24)
+   const tip=(1-outer-inner)*smooth(along,len+1,len+24)
+   const cap=1-smooth(along,-1,10)
+   return {upper:1-outer-inner-tip-cap,elbowOuterR:outer,elbowInnerR:inner,elbowTipR:tip,shoulderCapR:cap}
+ }
  if(k==='foreR'||k==='foreL'){
    const side=k.at(-1),suffix=side==='R'?'':'L'
    const [a,b]=joints['elbow'+side],[u,v]=joints['wrist'+side]
@@ -44,7 +56,7 @@ function mesh(model,k){
  if(!cache){cache={};meshes.set(model,cache)}
  if(cache[k])return cache[k]
  const [x,y,w,h]=model.layers[k].box
- const cell=k.startsWith('fore')?6:15,nx=Math.ceil(w/cell),ny=Math.ceil(h/cell),verts=[],tri=[]
+ const cell=k.startsWith('fore')||k==='upperR'?6:15,nx=Math.ceil(w/cell),ny=Math.ceil(h/cell),verts=[],tri=[]
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
    const u=x+w*i/nx,v=y+h*j/ny
    const influences=Object.entries(weights(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
@@ -153,7 +165,7 @@ function fill(s,a,b,c){
 }
 function draw(g,model,image,k,q){
  const s=surface(image,model,k)
- const anchor=k==='head'?q.head:k==='legs'?q.root:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
+ const anchor=k==='head'?q.head:k==='legs'?q.root:k==='upperR'?q.upper:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
  const [a,b,c,d,u,v]=anchor,inv=1/(a*d-b*c)
  let change=0
  for(let i=0;i<s.verts.length;i++){

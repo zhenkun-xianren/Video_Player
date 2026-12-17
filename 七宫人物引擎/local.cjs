@@ -8,4 +8,10 @@ async function read(){
  const ctl=rig.create(meta,lib)
  return {rig,meta,imgs,ctl,lib}
 }
-module.exports={read,root,model}
+// Interior angle of the visible arm, including cuff and shoulder offsets.
+function elbowAngle(q){
+ const [s,e,w]=q.points.slice(2)
+ const a=s[0]-e[0],b=s[1]-e[1],c=w[0]-e[0],d=w[1]-e[1]
+ return Math.atan2(Math.abs(a*d-b*c),a*c+b*d)*180/Math.PI
+}
+module.exports={read,root,model,elbowAngle}

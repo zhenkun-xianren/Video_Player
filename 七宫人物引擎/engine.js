@@ -296,7 +296,16 @@ function solve(model,raw){
  // fabric at the cuff. The skeleton and fingertip paths remain untouched.
  const {axis,offset}=model.hand.wristR
  const rimR=mul(cuff,translate(offset*Math.cos(axis*rad),offset*Math.sin(axis*rad)))
- const q={pose:p,grip,rimR,root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,cuff,hand,upperL,foreL,cuffL,handL,delta,deltaL,
+ // Artwork corrections are in the arm's own frame. Bone lengths, wrist
+ // attachment, and the resting sleeve stay identical to the source rig.
+ const u=clamp((p.fore-22)/57,0,1),bend=u*u*(3-2*u)
+ const dx=j.elbowR[0]-j.shoulderR[0],dy=j.elbowR[1]-j.shoulderR[1],armLength=Math.hypot(dx,dy)
+ function fold(along,across){
+   return mul(upper,translate((dx*along-dy*across)*bend/armLength,(dy*along+dx*across)*bend/armLength))
+ }
+ const elbowOuterR=fold(-2.6,6.4),elbowInnerR=fold(-2.8,-2.7)
+ const elbowTipR=fold(-6,0),shoulderCapR=fold(-1.2,1.3)
+ const q={pose:p,grip,rimR,elbowOuterR,elbowInnerR,elbowTipR,shoulderCapR,root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,cuff,hand,upperL,foreL,cuffL,handL,delta,deltaL,
   knees:translate(p.weight*model.balance.kneeFollow-.28*p.drop,p.drop*model.balance.kneeBend),
   strandR:about(head,j.strandR,p.hair),strandL:about(head,j.strandL,p.hair*.87),
   backRibbon:about(torso,j.backRibbon,p.scarf*.94),frontRibbon:about(torso,j.frontRibbon,p.scarf*.76),

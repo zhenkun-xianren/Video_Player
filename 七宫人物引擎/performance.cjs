@@ -3,7 +3,7 @@ const {root,model}=require('./local.cjs'),fs=require('node:fs'),path=require('no
 const rig=require('./engine.js'),lib=require('./motions.json')
 const meta=JSON.parse(fs.readFileSync(path.join(model,'model.json')))
 const skin=require('./skin.js')
-const meshes=Object.fromEntries(['legs','head','coat','foreR','foreL'].map(name=>[name,skin.mesh(meta,name)]))
+const meshes=Object.fromEntries(['legs','head','coat','upperR','foreR','foreL'].map(name=>[name,skin.mesh(meta,name)]))
 const bones=[...new Set(Object.values(meshes).flatMap(item=>item.verts.flatMap(v=>v[2].map(w=>w[0]))))]
 const ctl=rig.create(meta,lib),a=lib.actions.demo,fps=30
 const raw=Array.from({length:a.duration*fps+1},(_,i)=>ctl.decorate(ctl.pose('demo',i/fps),i/fps))
@@ -12,7 +12,7 @@ const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v4.2')
+const folder=path.join(root,'Animation','Daily-v4.3')
 fs.mkdirSync(folder,{recursive:true})
 // Hand shapes are cached relative to each wrist. The cuff translation is
 // applied to the control hierarchy as well as the painted sleeve mesh.
