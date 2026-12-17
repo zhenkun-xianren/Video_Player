@@ -24,7 +24,7 @@ const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v5.3')
+const folder=path.join(root,'Animation','Daily-v5.4')
 fs.mkdirSync(folder,{recursive:true})
 const hair={layers:{},order:bound.layersOrder}
 const lids={tiles,indices:frames.map(skin.lidIndex)}

@@ -6,6 +6,7 @@ const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
 const motion=typeof module==='object'?require('./kinematics.js'):global.QigongKinematics
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const lockRig=typeof module==='object'?require('./locks.js'):global.QigongLocks
+const cloth=typeof module==='object'?require('./cloth.js'):global.QigongCloth
 const rad=Math.PI/180
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 function interpolate(frames,t,k){
@@ -113,11 +114,15 @@ function create(model,lib){
  const inertia=new Map(),hz=120
  const response=Object.entries(lib.response)
  const dynamic=['hair','scarf','hem',...Object.keys(lib.response)]
+ function secondary(seed){
+   const hair=portrait.simulator(model.joints,hz,seed),fabric=cloth.simulator(hz,seed)
+   return p=>({locks:hair(p),fabric:fabric(p)})
+ }
  function follow(id){
    const values=[],d=lib.actions[id].duration
    const modes=[[15,.61],[11,.66],[18,.74]]
    const x=[0,0,0],v=[0,0,0]
-   const state=response.map(()=>[0,0]),simulate=portrait.simulator(model.joints,hz)
+   const state=response.map(()=>[0,0]),simulate=secondary()
    for(let i=0;i<=Math.ceil(hz*d);i++){
      const t=i/hz,p=keyed(id,t)
      // Critically damped joint followers sampled at a fixed rate. Time
@@ -134,11 +139,13 @@ function create(model,lib){
        return delta
      })
      const drive=[p.tilt*.9+(p.lean+p.weight)*.38,p.turn*.52+p.lean*.35+p.weight*.21,p.roll*.94+p.weight*.25]
-     values.push(modes.map(([w,z],j)=>{
+     const joints=modes.map(([w,z],j)=>{
        v[j]+=((drive[j]-x[j])*w*w-2*z*w*v[j])/hz
        x[j]+=v[j]/hz
        return (x[j]-drive[j])*fade
-     }).concat(corrections,simulate(p).map(x=>x*fade||0)))
+     }).concat(corrections)
+     const {locks,fabric}=simulate(p)
+     values.push({joints,locks:locks.map(x=>x*fade||0),fabric:fabric.map(x=>x*fade||0)})
    }
    inertia.set(id,values)
    return values
@@ -148,7 +155,7 @@ function create(model,lib){
    const p=keyed(id,t),rows=inertia.get(id)||follow(id)
    const a=clamp(t*hz,0,rows.length-1),i=Math.floor(a),u=a-i
    const left=rows[i],right=rows[i+1]||left
-   for(const [j,k] of dynamic.entries())p[k]=clamp(p[k]+(1-u)*left[j]+u*right[j],...model.limits[k])
+   for(const [j,k] of dynamic.entries())p[k]=clamp(p[k]+(1-u)*left.joints[j]+u*right.joints[j],...model.limits[k])
    const duration=lib.actions[id].duration
    const phase=t%duration
    p.blinkGaps=eyelids.get(id).map(([start,end])=>{
@@ -157,7 +164,7 @@ function create(model,lib){
      return [gap-duration*Math.round(gap/duration),.64+(end-start)*.5]
    })
    p.feeling=portrait.expression(lib.actions[id],t,lib)
-   p.locks=left.slice(dynamic.length).map((x,k)=>(x*(1-u)+u*right[dynamic.length+k])||0)
+   for(const key of ['locks','fabric'])p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
    return p
  }
  // Transitions carry joint displacement and velocity forward, never two pictures.
@@ -184,7 +191,7 @@ function create(model,lib){
      }
      return p
    }
-   // Re-integrate the hair against the head path actually shown during
+   // Re-integrate hair and fabric against the body path actually shown during
    // a cut. Cache only the short transition; scrubbing remains stateless.
    function sample(t=age){
      const p=body(t)
@@ -197,9 +204,9 @@ function create(model,lib){
      }
      const z=clamp((t-duration)/(settle-duration),0,1)
      const mix=z*z*z*(10+z*(-15+6*z))
-     p.locks=history[i].map((v,j)=>{
-       const physical=v+u*(history[i+1][j]-v)
-       return physical+mix*(p.locks[j]-physical)
+     for(const key of ['locks','fabric'])p[key]=history[i][key].map((v,j)=>{
+       const physical=v+u*(history[i+1][key][j]-v)
+       return physical+mix*(p[key][j]-physical)
      })
      return p
    }
@@ -233,8 +240,8 @@ function create(model,lib){
        const free=Math.max(1-pin,clamp((Math.abs(origin.foreL)-7)/15,0,1))
        const settle=Math.min(duration+.5,.985)
        blend=instant?null:{origin,offset,speed,duration,end:duration+.12*free,free,pin,
-         settle,prior:prev,dt,history:[origin.locks],
-         step:portrait.simulator(model.joints,hz,{origin,prev,dt})}
+         settle,prior:prev,dt,history:[{locks:origin.locks,fabric:origin.fabric}],
+         step:secondary({origin,prev,dt})}
        age=0
      },
      sample
@@ -242,8 +249,7 @@ function create(model,lib){
  }
  function decorate(raw,t,settings={}){
    const p={...raw}
-   const breath=settings.breath===false?0:Math.sin(2*Math.PI*t/4)
-   p.bow=clamp(p.bow+breath*1.48,...model.limits.bow)
+   if(settings.breath!==false)cloth.breathe(p,t,model.limits)
 
    if(settings.speaking)p.mouth=lip(t)
    portrait.decorate(p,t,settings)
@@ -364,6 +370,7 @@ function solve(model,raw){
   skirt:about(pelvis,j.hip,p.hem),
   points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(cuff,j.wristR),xy(hand,j.palmR)],
   left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(cuffL,j.wristL),xy(handL,j.palmL)]}
+ cloth.solve(q,p,about)
  portrait.solve(q,p,translate,mul,about)
  q.rightHand=handModel.solve(model.hand,p,'R')
  q.leftHand=grip.digits

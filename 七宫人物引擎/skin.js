@@ -36,16 +36,24 @@ function weights(k,x,y,joints){
    return {pelvis:hip,knees:1-hip-shoe,root:shoe}
  }
  if(facial(k))return portrait.weights(k,x,y)
- const back=smooth(x,338,382)*smooth(y,294,366)
+ // Below the hem the long tail curves back towards the knees. Follow its
+ // painted contour so the curl stays attached to the rest of the scarf.
+ const curve=smooth(y,370,451)
+ const back=smooth(x,338-61*curve,382-70*curve)*smooth(y,294,366)
  const front=(1-smooth(x,85,158))*(1-smooth(y,299,329))*smooth(y,180,238)
  const cloth=(1-back-front)
  const lower=smooth(y,261,361)
  const skirt=smooth(y,321,397)*(1-smooth(y,397,436))*smooth(Math.abs(x-246),28,112)
  const shoulder=smooth(y,162,225)*(1-smooth(y,245,296))
  const r=(1-smooth(x,157,230))*shoulder*.86,l=smooth(x,280,351)*shoulder*.86
+ const shortFold=front*(1-smooth(x,108,154)),shortTip=shortFold*smooth(y,228,282)
+ const longFold=back*smooth(y,305,360),longTip=longFold*smooth(y,373,446)
+ const hem=cloth*lower*skirt,pleat=hem*smooth(Math.abs(x-246),36,83)
  return {torso:cloth*(1-lower)*(1-r-l),collarR:cloth*(1-lower)*r,
-   collarL:cloth*(1-lower)*l,pelvis:cloth*lower*(1-skirt),skirt:cloth*lower*skirt,
-   frontRibbon:front,backRibbon:back}
+   collarL:cloth*(1-lower)*l,pelvis:cloth*lower*(1-skirt),skirt:hem-pleat,
+   pleatR:x<246?pleat:0,pleatL:x<246?0:pleat,
+   frontRibbon:front-shortFold,shortFold:shortFold-shortTip,shortTip,
+   backRibbon:back-longFold,longFold:longFold-longTip,longTip}
 }
 const meshes=new WeakMap()
 function mesh(model,k){
