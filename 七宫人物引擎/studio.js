@@ -30,9 +30,9 @@ const engine=Qigong.create(model,lib),player=engine.player('demo')
 const hands=engine.hands()
 let portrait=false,wind=1,windTarget=1,breeze=1,breezeTarget=1
 const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
-let renderer='',detail=false,side='R',grip=0
+let renderer='',detail=false,side='R',grip=0,contacts=[]
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
-const keys=['breath','blink','speaking','bones','flyaways']
+const keys=['breath','blink','speaking','bones','flyaways','collision']
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
 function redraw(){
  const width=720*canvas.width/canvas.height
@@ -64,6 +64,8 @@ function redraw(){
    g.restore()
  }
  renderer=frame.renderer;grip=frame.grip.weight
+ contacts=frame.clothContact.contacts
+ $('contactHint').hidden=!(state.bones&&state.collision)
  const d=player.duration,t=player.age
  $('time').max=d;$('time').value=t;$('time').style.setProperty('--pos',100*t/d+'%')
  $('clock').textContent=t.toFixed(2)+' / '+d.toFixed(2)+' s'
@@ -193,7 +195,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,contacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

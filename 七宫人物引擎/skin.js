@@ -39,7 +39,10 @@ function weights(k,x,y,joints){
  // Below the hem the long tail curves back towards the knees. Follow its
  // painted contour so the curl stays attached to the rest of the scarf.
  const curve=smooth(y,370,451)
- const back=smooth(x,338-61*curve,382-70*curve)*smooth(y,294,366)
+ // Beyond the stockings the curl is the only painted surface. Give the
+ // inward swing room to contract across the unpainted space too.
+ const tail=smooth(y,427,527)
+ const back=smooth(x,338-61*curve-116*tail,382-70*curve-9*tail)*smooth(y,294,366)
  const front=(1-smooth(x,85,158))*(1-smooth(y,299,329))*smooth(y,180,238)
  const cloth=(1-back-front)
  const lower=smooth(y,261,361)
@@ -49,8 +52,12 @@ function weights(k,x,y,joints){
  const shortFold=front*(1-smooth(x,108,154)),shortTip=shortFold*smooth(y,228,282)
  const longFold=back*smooth(y,305,360),longTip=longFold*smooth(y,373,446)
  const hem=cloth*lower*skirt,pleat=hem*smooth(Math.abs(x-246),36,83)
- return {torso:cloth*(1-lower)*(1-r-l),collarR:cloth*(1-lower)*r,
-   collarL:cloth*(1-lower)*l,pelvis:cloth*lower*(1-skirt),skirt:hem-pleat,
+ // Local compliance along the sloping edge of the skirt. The two duplicate
+ // transforms equal their parent when the sleeve isn't touching the edge.
+ const tuck=(1-smooth(x,175,222))*smooth(x,120,156)*smooth(y,284,318)*(1-smooth(y,347,394))
+ const chest=cloth*(1-lower)*(1-r-l),hip=cloth*lower*(1-skirt)
+ return {torso:chest*(1-tuck),tuckTorso:chest*tuck,collarR:cloth*(1-lower)*r,
+   collarL:cloth*(1-lower)*l,pelvis:hip*(1-tuck),tuckPelvis:hip*tuck,skirt:hem-pleat,
    pleatR:x<246?pleat:0,pleatL:x<246?0:pleat,
    frontRibbon:front-shortFold,shortFold:shortFold-shortTip,shortTip,
    backRibbon:back-longFold,longFold:longFold-longTip,longTip}

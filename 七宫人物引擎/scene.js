@@ -36,6 +36,11 @@ function studio(rig,model,images){
      line([knee,hip,q.points[1],q.points[0]],'#ffec9f')
      line(q.points.slice(1),'#87ffe1')
      line([q.points[1],...q.left],'#fea7c7')
+     for(const {point} of q.clothContact.contacts){
+       g.beginPath();g.arc(...point,options.detail?2.5:4.5,0,2*Math.PI)
+       g.fillStyle='#ffcf50';g.fill()
+       g.strokeStyle='#64312a';g.lineWidth=options.detail ? .9 : 1.6;g.stroke()
+     }
      if(q.grip.weight>0){
        g.save();g.globalAlpha=q.grip.weight
        g.lineWidth=options.detail ? .68 : 1.5

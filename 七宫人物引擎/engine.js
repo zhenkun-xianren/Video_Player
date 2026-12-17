@@ -7,6 +7,7 @@ const motion=typeof module==='object'?require('./kinematics.js'):global.QigongKi
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const lockRig=typeof module==='object'?require('./locks.js'):global.QigongLocks
 const cloth=typeof module==='object'?require('./cloth.js'):global.QigongCloth
+const collision=typeof module==='object'?require('./collision.js'):global.QigongCollision
 const rad=Math.PI/180
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 function interpolate(frames,t,k){
@@ -116,7 +117,12 @@ function create(model,lib){
  const dynamic=['hair','scarf','hem',...Object.keys(lib.response)]
  function secondary(seed){
    const hair=portrait.simulator(model.joints,hz,seed),fabric=cloth.simulator(hz,seed)
-   return p=>({locks:hair(p),fabric:fabric(p)})
+   const contact=collision.simulator(model,hz,seed)
+   return p=>{
+     const locks=hair(p),angles=fabric(p)
+     const free=skeleton(model,{...p,fabric:angles},true)
+     return {locks,fabric:angles,pressure:contact(free)}
+   }
  }
  function follow(id){
    const values=[],d=lib.actions[id].duration
@@ -144,8 +150,9 @@ function create(model,lib){
        x[j]+=v[j]/hz
        return (x[j]-drive[j])*fade
      }).concat(corrections)
-     const {locks,fabric}=simulate(p)
-     values.push({joints,locks:locks.map(x=>x*fade||0),fabric:fabric.map(x=>x*fade||0)})
+     const {locks,fabric,pressure}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
+     const tail=xs=>xs.map(x=>x*fade||0)
+     values.push({joints,locks:tail(locks),fabric:tail(fabric),pressure:tail(pressure)})
    }
    inertia.set(id,values)
    return values
@@ -164,7 +171,7 @@ function create(model,lib){
      return [gap-duration*Math.round(gap/duration),.64+(end-start)*.5]
    })
    p.feeling=portrait.expression(lib.actions[id],t,lib)
-   for(const key of ['locks','fabric'])p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
+   for(const key of ['locks','fabric','pressure'])p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
    return p
  }
  // Transitions carry joint displacement and velocity forward, never two pictures.
@@ -204,7 +211,7 @@ function create(model,lib){
      }
      const z=clamp((t-duration)/(settle-duration),0,1)
      const mix=z*z*z*(10+z*(-15+6*z))
-     for(const key of ['locks','fabric'])p[key]=history[i][key].map((v,j)=>{
+     for(const key of ['locks','fabric','pressure'])p[key]=history[i][key].map((v,j)=>{
        const physical=v+u*(history[i+1][key][j]-v)
        return physical+mix*(p[key][j]-physical)
      })
@@ -240,7 +247,7 @@ function create(model,lib){
        const free=Math.max(1-pin,clamp((Math.abs(origin.foreL)-7)/15,0,1))
        const settle=Math.min(duration+.5,.985)
        blend=instant?null:{origin,offset,speed,duration,end:duration+.12*free,free,pin,
-         settle,prior:prev,dt,history:[{locks:origin.locks,fabric:origin.fabric}],
+         settle,prior:prev,dt,history:[{locks:origin.locks,fabric:origin.fabric,pressure:origin.pressure}],
          step:secondary({origin,prev,dt})}
        age=0
      },
@@ -250,6 +257,7 @@ function create(model,lib){
  function decorate(raw,t,settings={}){
    const p={...raw}
    if(settings.breath!==false)cloth.breathe(p,t,model.limits)
+   p.collision=settings.collision!==false
 
    if(settings.speaking)p.mouth=lip(t)
    portrait.decorate(p,t,settings)
@@ -318,7 +326,9 @@ function about(parent,[x,y],deg){
  return mul(parent,[c,s,-s,c,x-c*x+s*y,y-s*x-c*y])
 }
 const xy=([a,b,c,d,e,f],[x,y])=>[a*x+c*y+e,b*x+d*y+f]
-function solve(model,raw){
+// The pressure predictor only needs the moving sleeve, legs and coat. The
+// final pass also solves the opposite hand's contact with the bow.
+function skeleton(model,raw,predict=false){
  let p=raw
  const j=model.joints,[hx,hy]=j.hip,[nx,ny]=j.neck
  const len=hy-ny,angle=Math.atan2(p.lean,len-p.bow),length=Math.hypot(p.lean,len-p.bow)/len
@@ -337,8 +347,8 @@ function solve(model,raw){
    return mul(mat,[size,0,0,size,x*(1-size),y*(1-size)])
  }
  const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
- const grip=motion.contact(model,p,{torso,pelvis,collarR,collarL,skirt:about(pelvis,j.hip,p.hem)})
- p=grip.pose
+ const grip=predict?null:motion.contact(model,p,{torso,pelvis,collarR,collarL,skirt:about(pelvis,j.hip,p.hem)})
+ if(grip)p=grip.pose
  function arm(side,collar,suffix){
    const elbow=j['elbow'+side],wrist=j['wrist'+side]
    const upper=about(collar,j['shoulder'+side],p['upper'+suffix])
@@ -371,6 +381,12 @@ function solve(model,raw){
   points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(cuff,j.wristR),xy(hand,j.palmR)],
   left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(cuffL,j.wristL),xy(handL,j.palmL)]}
  cloth.solve(q,p,about)
+ q.tuckTorso=torso;q.tuckPelvis=pelvis
+ return q
+}
+function solve(model,raw){
+ const q=skeleton(model,raw),{pose:p,grip,hand,handL}=q
+ q.clothContact=collision.solve(model,q)
  portrait.solve(q,p,translate,mul,about)
  q.rightHand=handModel.solve(model.hand,p,'R')
  q.leftHand=grip.digits
