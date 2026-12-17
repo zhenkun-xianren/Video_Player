@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
-assets = base / 'Models' / 'Daily-v4.1'
-out = base / 'Animation' / 'Daily-v5.6'
+assets = base / 'Models' / 'Daily-v4.2'
+out = base / 'Animation' / 'Daily-v5.7'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)

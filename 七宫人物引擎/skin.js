@@ -9,8 +9,17 @@ const smooth=(x,a,b)=>{
 }
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
-const has=k=>facial(k)||['legs','coat','upperR','foreR','foreL'].includes(k)
+const has=k=>facial(k)||['legs','coat','upperR','foreR','foreL','upperL','capeL'].includes(k)
 function weights(k,x,y,joints){
+ if(k==='upperL'){
+   const into=smooth(y,224,265)
+   const fold=smooth(y,226,251)*(1-smooth(y,253,273))
+   return {shoulderCapL:(1-into)*(1-fold),upperL:into*(1-fold),sleeveBendL:fold}
+ }
+ if(k==='capeL'){
+   const free=smooth(y,192,251)*smooth(x,289,332)
+   return {collarL:1-free,capeLiftL:free}
+ }
  if(k==='upperR'){
    // Project the sleeve onto its own arm axis. At a flexed elbow the
    // outside fabric stretches around the cap and the inner fabric gathers.
@@ -70,7 +79,7 @@ function mesh(model,k){
  const [x,y,w,h]=model.layers[k].box
  // A dense centre band follows the eyes and mouth without subdividing
  // every curl at eyelash resolution.
- const cell=k.startsWith('fore')||k==='upperR'?6:15
+ const cell=k==='foreL'||k==='upperL'||k==='capeL'?4:k==='foreR'||k==='upperR'?6:15
  function grid(a,d,lo,hi){
    if(portrait.bunches.has(k)){
      const steps=Math.ceil(d/4)
@@ -261,7 +270,7 @@ function draw(g,model,image,k,q){
    g.restore();return
  }
  const s=surface(image,model,k)
- const anchor=facial(k)?q.head:k==='legs'?q.root:k==='upperR'?q.upper:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
+ const anchor=facial(k)?q.head:k==='legs'?q.root:k==='upperR'?q.upper:k==='upperL'?q.upperL:k==='capeL'?q.collarL:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
  const [a,b,c,d,u,v]=anchor,inv=1/(a*d-b*c)
  let change=0
  for(let i=0;i<s.verts.length;i++){

@@ -396,6 +396,11 @@ function skeleton(model,raw,predict=false){
   skirt:about(pelvis,j.hip,p.hem),
   points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(cuff,j.wristR),xy(hand,j.palmR)],
   left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(cuffL,j.wristL),xy(handL,j.palmL)]}
+ // The shoulder stays tucked beneath the cape as the elbow opens.
+ const open=clamp(-p.upperL/29,0,1),lift=open*open*(3-2*open)
+ q.shoulderCapL=mul(about(collarL,j.shoulderL,p.upperL*.53),translate(-6*lift,2*lift))
+ q.sleeveBendL=mul(upperL,translate(-9*lift,4*lift))
+ q.capeLiftL=about(mul(collarL,translate(-4.2*lift,-4.8*lift)),[298,220],-5*lift)
  cloth.solve(q,p,about)
  q.tuckTorso=torso;q.tuckPelvis=pelvis
  return q

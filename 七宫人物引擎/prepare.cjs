@@ -5,7 +5,7 @@ const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const rig=require('./daily-rig.json')
 const root=process.env.QG_STUDIO||'D:/QigongStudio'
 const source=path.join(root,'Originals',rig.source)
-const target=path.join(root,'Models/Daily-v4.1')
+const target=path.join(root,'Models/Daily-v4.2')
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex')
 const write=(name,data)=>fs.writeFileSync(path.join(target,name),data)
 const read=name=>fs.readFileSync(path.join(source,name))
@@ -60,8 +60,20 @@ async function main(){
    draw(null,m.clearR)
    // Cell 123 reveals the original ribbon and embroidery behind her lifted arm.
    draw(null,m.shoulderLeftEdge)
-   draw(123,m.revealL,-1,-3);draw(null,m.capEdge)
-   draw(90,m.lineL,-22,5);draw(90,m.lineL2,-40,5)
+   draw(123,m.revealL,-1,-3)
+   // The same atlas cell exposes a clean band of dark lining on the
+   // outside. Carry that fabric behind the opening (the old arm is baked
+   // into the centre of both atlas cells).
+   // Underlap keeps the seam opaque where the two scallops diverge.
+   p.save();p.clip(new Path2D(m.liningCoreL))
+   p.translate(293,240);p.scale(3.5,3.1);p.translate(-326,-253)
+   draw(123,null,-1,-3);p.restore()
+   p.save();p.clip(new Path2D(m.liningL))
+   p.save()
+   p.translate(326,239);p.scale(-1.5,1.27);p.translate(-326,-243)
+   draw(123,'M323 218L355 220L356 290L323 290Z',-1,-3);p.restore()
+   draw(123,'M326 221L355 221L356 291L326 291Z',-1,-3)
+   p.restore()
  })
  for(const [k,box] of Object.entries({upperR:[134,230,90,100],capeR:[136,190,102,88]}))layer(k,box,draw=>draw(90,m[k]))
  // Match the width of the bloused sleeves in their local axes while
@@ -75,13 +87,45 @@ async function main(){
    p.translate(...rig.joints.wristR);p.rotate(rig.hand.wristR.axis*Math.PI/180)
    p.clip(new Path2D(rig.hand.wristR.opening));p.clearRect(-40,-40,80,80)
  })
- layer('capeL',[284,180,86,96],draw=>draw(123,m.capeL,-1,-3))
- layer('upperL',[290,212,48,72],(draw,p)=>{
-   p.save();p.clip(new Path2D(m.upperL));p.translate(318,250);p.scale(1.11,1.7);p.translate(-321,-243);draw(90);p.restore()
- })
- layer('foreL',[292,192,60,94],(draw,p)=>{p.translate(319,0);p.scale(1.18,1);p.translate(-319,0);draw(90,m.foreL);draw(90,m.elbowL,-4,16);draw(90,m.cuffL,0,-12)})
- // This original paint is sampled via UVs by the hand rig, never drawn as a sprite.
+ layer('capeL',[278,168,90,106],draw=>draw(123,m.capeL,-1,-3))
  const original=await loadImage(path.join(source,rig.hand.source))
+ // Match the shadow under the raised cape with the same sleeve lining
+ // already visible below the other shoulder in the supplied artwork.
+ layer('upperL',[290,212,48,72],(draw,p)=>{
+   p.clip(new Path2D(m.upperL))
+   p.translate(314,248);p.scale(-.57,.71);p.translate(-389,-554);p.drawImage(original,0,0)
+ })
+ // Sample a single continuous run of folds from the original painting.
+ // The cape covers the inner elbow in that drawing, so remap the hidden
+ // margin into intact cloth in the same row. No extra rotating elbow disc.
+ layer('foreL',[292,192,60,94],(draw,p)=>{
+   p.translate(319,211);p.scale(.45,.415);p.translate(-696,-440)
+   // The palm can roll inside the frill. Keep the shaded reverse of the
+   // cuff underneath the wrist instead of leaving an open U in the fabric.
+   p.save();p.clip(new Path2D(m.cuffL))
+   p.drawImage(original,665,424,15,10,676,416,38,38)
+   p.restore()
+   p.clip(new Path2D(m.foreL))
+   const rows=[[410,410,652,744],[515,515,652,742],[530,529,655,741],
+     [540,537,669,735],[556,546,677,728],[575,559,688,721],
+     [590,579,676,718],[601,588,673,710]]
+   // Gather UV rows at integer pixel boundaries before the single
+   // antialiased outline clip, keeping the interior fully opaque.
+   const strip=createCanvas(92,191),tex=strip.getContext('2d')
+   for(let i=1;i<rows.length;i++){
+     const [a,src,left,right]=rows[i-1],[b,end,l,r]=rows[i]
+     for(let y=a;y<b;y++){
+       const t=(y-a)/(b-a),u=left+t*(l-left),v=right+t*(r-right)
+       tex.drawImage(original,u,src+t*(end-src),v-u,1,0,y-410,92,1)
+     }
+   }
+   const sleeve=createCanvas(35,73)
+   const folds=sleeve.getContext('2d')
+   folds.imageSmoothingQuality='high'
+   folds.drawImage(strip,0,0,35,73)
+   p.drawImage(sleeve,652,410,92,191)
+ })
+ // The hand rig addresses the original paint directly in UV space.
  const [ox,oy,ow,oh]=rig.hand.patch
  if(original.width!==971||original.height!==1619)throw Error('Unexpected hand artwork dimensions')
  const [bx,by,bw,bh]=rig.hand.backPatch
