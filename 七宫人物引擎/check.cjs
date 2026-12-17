@@ -1,7 +1,7 @@
 const {read,root,model}=require('./local.cjs')
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
 const {createCanvas,loadImage}=require('@napi-rs/canvas')
-const out=path.join(root,'Reports/0.4.3')
+const out=path.join(root,'Reports/0.5.0')
 const verify=(v,msg)=>assert(v,msg)
 async function test(){
  const {rig,meta,lib,imgs,ctl}=await read()
@@ -116,6 +116,8 @@ async function test(){
  const still=Buffer.from(canvas.data())
  g.clearRect(0,0,480,720);rig.draw(g,meta,imgs,ctl.pose('idle',0))
  const base=Buffer.from(canvas.data())
+ // The undeformed reference includes only the source layers. The active
+ // hairstyle (including independent flyaways) is checked for every clip.
  let sum=0,big=0,unchangedSum=0,unchangedBig=0
  for(let i=0;i<base.length;i+=4){
   const delta=(Math.abs(still[i]-base[i])+Math.abs(still[i+1]-base[i+1])+Math.abs(still[i+2]-base[i+2]))/3

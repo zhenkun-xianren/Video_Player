@@ -14,7 +14,9 @@ async function check(){
      const [x,y,links]=v
      assert(Math.abs(1-links.reduce((s,[k,w])=>s+w,0))<1e-7)
      if(key==='legs'&&y>594)foot.push(v)
-     if(key==='head'&&x>=207&&x<=277&&y>91&&y<145)face.push(v)
+     // Measure the skull at fixed landmarks. Moving eyelids and lips are
+     // validated by portrait-check.cjs relative to these anchors.
+     if(key==='head'&&x>=207&&x<=277&&y>91&&y<155&&links.length===1&&links[0][0]==='head')face.push(v)
    }
  }
  assert(foot.length&&face.length)
@@ -50,7 +52,7 @@ async function check(){
    result.speech[id]={changesPerSecond:+(changes/duration).toFixed(2),minOpenFramesAt60:minFrames}
    assert(changes/duration<11&&minFrames>=4)
  }
- const folder=path.join(root,'Reports/0.4.3')
+ const folder=path.join(root,'Reports/0.5.0')
  fs.mkdirSync(folder,{recursive:true})
  fs.writeFileSync(path.join(folder,'body-check.json'),JSON.stringify(result,null,2)+'\n')
  console.log(JSON.stringify(result))

@@ -27,7 +27,8 @@ await Promise.all(Object.entries(data).map(async([k,v])=>{
  const im=new Image();im.src=v;await im.decode();images[k]=im
 }))
 const engine=Qigong.create(model,lib),player=engine.player('demo')
-const hands=engine.hands()
+const hands=engine.hands(),expressions=engine.expressions()
+let portrait=false,wind=1,windTarget=1
 const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
 let renderer='',detail=false,side='R',grip=0
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
@@ -35,15 +36,32 @@ const keys=['breath','blink','speaking','bones']
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
 function redraw(){
  const width=720*canvas.width/canvas.height
- const state=config(),raw=hands.sample(player.sample()),p=engine.decorate(raw,player.elapsed,state)
+ const state=config(),raw=hands.sample(player.sample()),p=engine.decorate(expressions.apply(raw),player.elapsed,{...state,wind})
  g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
- if(detail){
+ const split=Math.min(492,Math.max(393,width*.677+85))
+ if(portrait){
+    const zoom=Math.min(width/448,(split-70)/283)
+    g.translate(240,(split+62)*.5);g.scale(zoom,zoom);g.translate(-241,-137)
+ }else if(detail){
     const q=Qigong.solve(model,p),[x,y]=side==='R'?q.points[5]:q.left[3]
     const zoom=Math.min(width/165,4.45)
     g.translate(240,360);g.scale(zoom,zoom);g.translate(-x,-y)
  }
- const frame=scene(g,p,{...state,backdrop,width,detail})
+ const frame=scene(g,p,{...state,backdrop,width,detail:detail||portrait})
+ if(portrait){
+   // Inspect the entire moving silhouette and the eyes at the exact same
+   // timestamp, with a single pose solve and no second animation clock.
+   const centre=Qigong.xy(frame.head,[241,114])
+   const pt=g.getTransform().transformPoint({x:centre[0],y:centre[1]})
+   const w=canvas.width,h=canvas.height,cut=Math.round(split*h/720)
+   const scale=g.getTransform().a
+   const sw=Math.min(w,Math.max(164,105*w/(h-cut))*scale),sh=sw*(h-cut)/w
+   g.save();g.resetTransform()
+   g.drawImage(canvas,pt.x-sw*.5,pt.y-sh*.5,sw,sh,0,cut,w,h-cut)
+   g.fillStyle='#fffaf7';g.fillRect(0,cut-4,w,8)
+   g.restore()
+ }
  renderer=frame.renderer;grip=frame.grip.weight
  const d=player.duration,t=player.age
  $('time').max=d;$('time').value=t;$('time').style.setProperty('--pos',100*t/d+'%')
@@ -52,7 +70,17 @@ function redraw(){
  $('active').textContent=state.bones?(grip>.99?'扶领接触':grip>.01?'松手 / 回位':'自由活动'):(last?last[1]:a.title)
  dirty=false
 }
+function focusFace(active){
+ portrait=active
+ $('portrait').setAttribute('aria-pressed',String(active))
+ $('portrait').textContent=active?'返回全身':'头部特写'
+ dirty=true
+}
+$('portrait').onclick=()=>{focusHand(false);focusFace(!portrait);redraw()}
+$('expression').onchange=()=>{expressions.set($('expression').value,player.sample());dirty=true}
+$('wind').onchange=()=>{windTarget=Number($('wind').value);dirty=true}
 function focusHand(active){
+ if(active)focusFace(false)
  detail=active
  if(!active)side='R'
  $('side').hidden=!active
@@ -125,6 +153,8 @@ for(const [id,label] of [['dawn','晨光'],['night','星夜'],['room','卧室'],
 $('reset').onclick=()=>{
  for(const k of keys)$(k).checked=$(k).defaultChecked
  speed=1;$('speed').value='1';repeat=true;$('repeat').setAttribute('aria-pressed','true')
+ $('expression').value='auto';expressions.set('auto',player.sample(),true)
+ $('wind').value='1';wind=windTarget=1;focusFace(false)
  focusHand(false);setHand('auto',true);changeView('dawn');player.seek(0);choose('demo',true)
 }
 $('full').onclick=async()=>{
@@ -141,6 +171,12 @@ document.onkeydown=e=>{
 document.onvisibilitychange=()=>{prev=performance.now()}
 function frame(now){
  const dt=Math.max(0,(now-prev)*.001);prev=now
+ if(expressions.moving&&!document.hidden){expressions.advance(dt);dirty=true}
+ if(wind!==windTarget&&!document.hidden){
+   wind=windTarget+(wind-windTarget)*Math.exp(-dt*12)
+   if(Math.abs(wind-windTarget)<.002)wind=windTarget
+   dirty=true
+ }
  if(hands.moving&&!document.hidden){hands.advance(dt);dirty=true}
  if(!paused&&!document.hidden){
     player.advance(dt*speed,repeat)
@@ -150,7 +186,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,detail,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,detail,portrait,wind,expression:expressions.id,expressionMoving:expressions.moving,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

@@ -4,6 +4,8 @@
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
 const motion=typeof module==='object'?require('./kinematics.js'):global.QigongKinematics
+const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
+const lockRig=typeof module==='object'?require('./locks.js'):global.QigongLocks
 const rad=Math.PI/180
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 function interpolate(frames,t,k){
@@ -70,9 +72,10 @@ function create(model,lib){
  }
  function keyed(id,t){
    const a=lib.actions[id]||lib.actions.idle,p={...zero(),...lib.neutral}
-   p.eyes=false;p.mouth=0
+   p.eyes=false;p.mouth=0;p.lid=0
    function face(layer,age){
-      if(layer.blinks?.some(([x,y])=>age>=x&&age<y))p.eyes=true
+      for(const [x,y]of layer.blinks||[])p.lid=Math.max(p.lid,portrait.blink(age,x,y))
+      p.eyes=p.lid>.62
       const line=layer.speech?.find(([x,y])=>age>=x&&age<y)
       if(line)p.mouth=lip(age-line[0],line[1]-line[0])
    }
@@ -100,7 +103,7 @@ function create(model,lib){
    const values=[],d=lib.actions[id].duration
    const modes=[[15,.61],[11,.66],[18,.74]]
    const x=[0,0,0],v=[0,0,0]
-   const state=response.map(()=>[0,0])
+   const state=response.map(()=>[0,0]),simulate=portrait.simulator(model.joints,hz)
    for(let i=0;i<=Math.ceil(hz*d);i++){
      const t=i/hz,p=keyed(id,t)
      // Critically damped joint followers sampled at a fixed rate. Time
@@ -121,7 +124,7 @@ function create(model,lib){
        v[j]+=((drive[j]-x[j])*w*w-2*z*w*v[j])/hz
        x[j]+=v[j]/hz
        return (x[j]-drive[j])*fade
-     }).concat(corrections))
+     }).concat(corrections,simulate(p).map(x=>x*fade||0)))
    }
    inertia.set(id,values)
    return values
@@ -132,6 +135,8 @@ function create(model,lib){
    const a=clamp(t*hz,0,rows.length-1),i=Math.floor(a),u=a-i
    const left=rows[i],right=rows[i+1]||left
    for(const [j,k] of dynamic.entries())p[k]=clamp(p[k]+(1-u)*left[j]+u*right[j],...model.limits[k])
+   p.feeling=portrait.expression(lib.actions[id],t,lib)
+   p.locks=left.slice(dynamic.length).map((x,k)=>(x*(1-u)+u*right[dynamic.length+k])||0)
    return p
  }
  // Transitions carry joint displacement and velocity forward, never two pictures.
@@ -141,6 +146,7 @@ function create(model,lib){
      const p=pose(id,t)
      if(blend&&t<blend.end){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
+       portrait.transition(p,blend.origin,u)
        const pin=model.contact.channel,incoming=p[pin],s=u*u*(3-2*u)
        if(u<1)for(const k of channels){
          const start=lib.neutral[k]??0
@@ -183,7 +189,7 @@ function create(model,lib){
        }
        const pin=origin[model.contact.channel]
        const free=Math.max(1-pin,clamp((Math.abs(origin.foreL)-7)/15,0,1))
-       blend=instant?null:{offset,speed,duration,end:duration+.12*free,free,pin}
+       blend=instant?null:{origin,offset,speed,duration,end:duration+.12*free,free,pin}
        age=0
      },
      sample
@@ -193,9 +199,9 @@ function create(model,lib){
    const p={...raw}
    const breath=settings.breath===false?0:Math.sin(2*Math.PI*t/4)
    p.bow=clamp(p.bow+breath*1.48,...model.limits.bow)
-   const auto=t%5.6
-   p.eyes=!!(p.eyes||settings.blink!==false&&((auto>1.39&&auto<1.51)||(auto>4.45&&auto<4.57)))
+
    if(settings.speaking)p.mouth=lip(t)
+   portrait.decorate(p,t,settings)
    return p
  }
  // The hand pose overlay has its own clock. Changing it never restarts an action.
@@ -248,7 +254,7 @@ function create(model,lib){
      advance(dt){if(from&&Number.isFinite(dt)&&dt>=0){age+=dt;if(age>=duration)from=null}}
    }
  }
- return {pose,player,decorate,hands,lip}
+ return {pose,player,decorate,hands,lip,expressions:portrait.override}
 }
 const translate=(x,y)=>[1,0,0,1,x,y]
 function mul(a,b){
@@ -312,6 +318,7 @@ function solve(model,raw){
   skirt:about(pelvis,j.hip,p.hem),
   points:[xy(head,[243,101]),neck,xy(collarR,j.shoulderR),xy(upper,j.elbowR),xy(cuff,j.wristR),xy(hand,j.palmR)],
   left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(cuffL,j.wristL),xy(handL,j.palmL)]}
+ portrait.solve(q,p,translate,mul,about)
  q.rightHand=handModel.solve(model.hand,p,'R')
  q.leftHand=grip.digits
  q.points[5]=handModel.world(model,hand,q.rightHand.rotate([0,17,0]))
@@ -320,6 +327,7 @@ function solve(model,raw){
 }
 function draw(g,model,images,p){
  const q=solve(model,p)
+ if(p.wind)lockRig.draw(g,looseHair(q),p.wind)
  if(skin.gpu(g,model,images,p,q)){
    q.renderer='WebGL2';handModel.draw(g,model,p,q,images.handPaint);return q
  }
@@ -332,7 +340,8 @@ function draw(g,model,images,p){
  handModel.draw(g,model,p,q,images.handPaint)
  return q
 }
-const api={handModel,motion,create,solve,draw,xy,validate}
+function looseHair(q){return lockRig.geometry(q,skin.bind,portrait.weights)}
+const api={looseHair,handModel,motion,create,solve,draw,xy,validate}
 if(typeof module==='object')module.exports=api
 else global.Qigong=api
 })(globalThis)

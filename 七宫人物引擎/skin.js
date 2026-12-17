@@ -7,7 +7,9 @@ const smooth=(x,a,b)=>{
  const u=Math.max(0,Math.min(1,(x-a)/(b-a)))
  return u*u*(3-2*u)
 }
-const has=k=>['legs','head','coat','upperR','foreR','foreL'].includes(k)
+const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
+const facial=k=>k==='head'||k==='blink'||k.startsWith('mouth')
+const has=k=>facial(k)||['legs','coat','upperR','foreR','foreL'].includes(k)
 function weights(k,x,y,joints){
  if(k==='upperR'){
    // Project the sleeve onto its own arm axis. At a flexed elbow the
@@ -33,12 +35,7 @@ function weights(k,x,y,joints){
    const hip=1-smooth(y,458,522),shoe=smooth(y,507,586)
    return {pelvis:hip,knees:1-hip-shoe,root:shoe}
  }
- if(k==='head'){
-   const outer=smooth(y,65,196)
-   // Mouth, eyelids, jawline and fringe remain on the same rigid skull.
-   const r=(1-smooth(x,138,205))*outer,l=smooth(x,287,356)*outer
-   return {head:1-r-l,strandR:r,strandL:l}
- }
+ if(facial(k))return portrait.weights(k,x,y)
  const back=smooth(x,338,382)*smooth(y,294,366)
  const front=(1-smooth(x,85,158))*(1-smooth(y,299,329))*smooth(y,180,238)
  const cloth=(1-back-front)
@@ -56,9 +53,23 @@ function mesh(model,k){
  if(!cache){cache={};meshes.set(model,cache)}
  if(cache[k])return cache[k]
  const [x,y,w,h]=model.layers[k].box
- const cell=k.startsWith('fore')||k==='upperR'?6:15,nx=Math.ceil(w/cell),ny=Math.ceil(h/cell),verts=[],tri=[]
+ // A dense centre band follows the eyes and mouth without subdividing
+ // every curl at eyelash resolution.
+ const cell=k.startsWith('fore')||k==='upperR'?6:15
+ function grid(a,d,lo,hi){
+   const count=Math.ceil(d/cell)
+   if(!facial(k))return Array.from({length:count+1},(_,i)=>a+d*i/count)
+   const axis=[a]
+   for(let z=a;z<a+d;){
+     z=Math.min(a+d,z<lo?Math.min(z+7,lo):z<hi?z+2:z+7)
+     axis.push(z)
+   }
+   return axis
+ }
+ const xs=grid(x,w,204,278),ys=grid(y,h,86,148)
+ const nx=xs.length-1,ny=ys.length-1,verts=[],tri=[]
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
-   const u=x+w*i/nx,v=y+h*j/ny
+   const u=xs[i],v=ys[j]
    const influences=Object.entries(weights(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
    verts.push([u,v,influences])
    if(i&&j){
@@ -102,6 +113,27 @@ const canvas=(w,h)=>{
  }
  return require('@napi-rs/canvas').createCanvas(w,h)
 }
+// Fade only the perimeter of the painted lash insert in its own UV space.
+// Both renderers share this cached mask. The source layer remains unchanged.
+const eyelids=new WeakMap()
+function layer(model,k,image){
+ if(k!=='blink')return image
+ if(eyelids.has(image))return eyelids.get(image)
+ const [x,y,w,h]=model.layers.blink.box
+ const el=canvas(image.width,image.height),g=el.getContext('2d')
+ g.drawImage(image,0,0)
+ const pixels=g.getImageData(0,0,el.width,el.height)
+ for(let i=0;i<el.height;i++)for(let j=0;j<el.width;j++){
+   const a=x+w*(j+.5)/el.width,b=y+h*(i+.5)/el.height
+   const dx=a-(a<240?221.7:259.6),dy=b-(a<240?120.5:109)
+   const u=dx*.956-dy*.294,v=dx*.294+dy*.956
+   const edge=Math.hypot(u/12,(v-.35)/8)
+   pixels.data[4*(i*el.width+j)+3]*=1-smooth(edge,.62,1.13)
+ }
+ g.putImageData(pixels,0,0);eyelids.set(image,el)
+ return el
+}
+function lidOpacity(p){return p.lid===undefined?1:smooth(p.lid,.62,.93)}
 const surfaces=new WeakMap()
 function surface(img,model,k){
  const old=surfaces.get(img)
@@ -164,8 +196,9 @@ function fill(s,a,b,c){
  }
 }
 function draw(g,model,image,k,q){
+ image=layer(model,k,image)
  const s=surface(image,model,k)
- const anchor=k==='head'?q.head:k==='legs'?q.root:k==='upperR'?q.upper:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
+ const anchor=facial(k)?q.head:k==='legs'?q.root:k==='upperR'?q.upper:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
  const [a,b,c,d,u,v]=anchor,inv=1/(a*d-b*c)
  let change=0
  for(let i=0;i<s.verts.length;i++){
@@ -176,6 +209,7 @@ function draw(g,model,image,k,q){
    change=Math.max(change,Math.abs(pt[0]-pt[2]-s.pad),Math.abs(pt[1]-pt[3]-s.pad))
  }
  g.save();g.transform(...anchor)
+ if(k==='blink')g.globalAlpha*=lidOpacity(q.pose)
  if(change<1e-6)g.drawImage(image,...model.layers[k].box)
  else{
    s.dst.fill(0)
@@ -208,18 +242,20 @@ function gpuRenderer(model,images){
  precision highp float;
  in vec2 uv;
  uniform sampler2D image;
+ uniform float opacity;
  out vec4 pixel;
- void main(){pixel=texture(image,uv);}`)
+ void main(){pixel=texture(image,uv)*opacity;}`)
  const program=gl.createProgram()
  gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
  gl.useProgram(program)
+ const opacity=gl.getUniformLocation(program,'opacity')
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
  const layers=model.layersOrder.map(([key,link])=>{
    const tex=gl.createTexture()
    gl.bindTexture(gl.TEXTURE_2D,tex)
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,images[key])
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,layer(model,key,images[key]))
    for(const mode of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,mode,gl.CLAMP_TO_EDGE)
    for(const mode of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,mode,gl.LINEAR)
    const [x,y,w,h]=model.layers[key].box
@@ -248,6 +284,7 @@ function gpuRenderer(model,images){
        const [x,y]=bind(verts[i],q)
        positions[2*i]=x;positions[2*i+1]=y
      }
+     gl.uniform1f(opacity,key==='blink'?lidOpacity(p):1)
      gl.bindVertexArray(vao)
      gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions)
      gl.bindTexture(gl.TEXTURE_2D,tex)

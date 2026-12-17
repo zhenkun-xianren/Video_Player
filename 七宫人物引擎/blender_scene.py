@@ -11,7 +11,7 @@ from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
 assets = base / 'Models' / 'Daily-v4.1'
-out = base / 'Animation' / 'Daily-v4.3'
+out = base / 'Animation' / 'Daily-v5.0'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
@@ -239,6 +239,63 @@ def add_hand(side,label,wrist):
     print('HAND_MESH',count,len(mesh.polygons),len(keys.key_blocks))
 add_hand('R','右',links['hand'])
 add_hand('L','左',links['handL'])
+def add_locks():
+    spec=clip['locks']
+    count=spec['vertices']
+    cache=array('f')
+    with (out/'locks.bin').open('rb') as f:
+        cache.fromfile(f,count*3*len(clip['frames']))
+    def frame(i):
+        start=count*i*3
+        return [v*.01 for v in cache[start:start+count*3]]
+    faces=[]
+    colors=[]
+    first=0
+    for size in spec['groups']:
+        for color in range(len(spec['colors'])):
+            for k in range(size-1):
+                a=first+2*k
+                faces.append((a,a+1,a+3,a+2))
+                colors.append(color)
+            first+=size*2
+    assert first==count
+    xyz=frame(0)
+    mesh=bpy.data.meshes.new('发束截面')
+    mesh.from_pydata(list(zip(xyz[0::3],xyz[1::3],xyz[2::3])),[],faces)
+    mesh.update()
+    hair=bpy.data.objects.new('七束散发 · 弯曲与扭转',mesh)
+    parts.objects.link(hair)
+    hair.location.z=-.005
+    def linear(byte):
+        x=byte/255
+        return x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4
+    for title,value in zip(['发丝暗部','发丝中间色','发丝亮部'],spec['colors']):
+        mat=bpy.data.materials.new(title)
+        mat.use_nodes=True
+        color=tuple(linear(c) for c in bytes.fromhex(value[1:]))+(1,)
+        mat.diffuse_color=color
+        nodes=mat.node_tree.nodes
+        nodes.clear()
+        ink=nodes.new('ShaderNodeEmission')
+        ink.inputs['Color'].default_value=color
+        mat.node_tree.links.new(ink.outputs[0],nodes.new('ShaderNodeOutputMaterial').inputs['Surface'])
+        mesh.materials.append(mat)
+    for polygon,index in zip(mesh.polygons,colors):
+        polygon.material_index=index
+    hair.shape_key_add(name='基准发束',from_mix=False)
+    keys=mesh.shape_keys
+    keys.use_relative=False
+    for i in range(len(clip['frames'])):
+        key=hair.shape_key_add(name=f'发束 {i:03}',from_mix=False) if i else keys.key_blocks[0]
+        key.data.foreach_set('co',frame(i))
+        key.interpolation='KEY_LINEAR'
+        keys.eval_time=key.frame
+        keys.keyframe_insert(data_path='eval_time',frame=i+1)
+    for curve in keys.animation_data.action.fcurves:
+        for point in curve.keyframe_points:
+            point.interpolation='LINEAR'
+    print('LOCK_MESH',count,len(mesh.polygons),len(keys.key_blocks))
+add_locks()
 eye=layers['blink']
 mouths=[layers['mouth'+str(i)] for i in [1,2,3]]
 for t,label in clip['markers']:
