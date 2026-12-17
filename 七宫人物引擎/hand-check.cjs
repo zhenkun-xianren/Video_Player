@@ -95,7 +95,7 @@ async function run(){
  assert(stats.maxTipStep<14)
  assert(stats.maxLengthError<1e-6&&stats.maxWristError<1e-6&&stats.minRenderMargin>3)
  assert(stats.maxCutDisplacement<1e-7)
- const dest=path.join(root,'Reports/0.5.2')
+ const dest=path.join(root,'Reports/0.5.3')
  fs.mkdirSync(dest,{recursive:true})
  fs.writeFileSync(path.join(dest,'hand-check.json'),JSON.stringify(stats,null,2)+'\n')
  console.log('PASS')

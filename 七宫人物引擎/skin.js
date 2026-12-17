@@ -117,27 +117,66 @@ const canvas=(w,h)=>{
  }
  return require('@napi-rs/canvas').createCanvas(w,h)
 }
-// Fade only the perimeter of the painted lash insert in its own UV space.
-// Both renderers share this cached mask. The source layer remains unchanged.
-const eyelids=new WeakMap()
-function layer(model,k,image){
- if(k!=='blink')return image
- if(eyelids.has(image))return eyelids.get(image)
- const [x,y,w,h]=model.layers.blink.box
- const el=canvas(image.width,image.height),g=el.getContext('2d')
- g.drawImage(image,0,0)
- const pixels=g.getImageData(0,0,el.width,el.height)
- for(let i=0;i<el.height;i++)for(let j=0;j<el.width;j++){
-   const a=x+w*(j+.5)/el.width,b=y+h*(i+.5)/el.height
-   const dx=a-(a<240?221.7:259.6),dy=b-(a<240?120.5:109)
-   const u=dx*.956-dy*.294,v=dx*.294+dy*.956
-   const edge=Math.hypot(u/12,(v-.35)/8)
-   pixels.data[4*(i*el.width+j)+3]*=1-smooth(edge,.62,1.13)
+// Local-space eyelid occlusion shared by Canvas, WebGL and the offline
+// atlas. Sample the original closed-lid pigments, keeping the iris behind
+// the advancing lash. Only the covered area changes, never the whole face.
+const lidCache=new WeakMap(),lidSteps=48
+function lidIndex(p){return Math.round((p.lid??Number(p.eyes))*lidSteps)}
+function lidFrame(model,image,index){
+ let cache=lidCache.get(image)
+ const [x,y,w,h]=model.layers.blink.box,scale=3
+ if(!cache){
+   const el=canvas(w*scale,h*scale),g=el.getContext('2d')
+   g.drawImage(image,0,0,el.width,el.height)
+   const pixels=g.getImageData(0,0,el.width,el.height).data
+   const samples=[]
+   for(let i=0;i<el.height;i++)for(let j=0;j<el.width;j++){
+     const a=x+(j+.5)/scale,b=y+(i+.5)/scale
+     const left=a<240,cx=left?221.7:259.6,cy=left?120.5:109
+     const u=.956*(a-cx)-.294*(b-cy)+(left?1:0),v=.294*(a-cx)+.956*(b-cy)
+     const t=(left?-u:u)/10
+     if(Math.abs(t)>1.27||v < -10||v>9)continue
+     const pigment=(s,r)=>{
+       const m=Math.round((cx+.956*s+.294*r-x)*scale-.5)
+       const n=Math.round((cy-.294*s+.956*r-y)*scale-.5)
+       const off=4*(n*el.width+m)
+       return [pixels[off],pixels[off+1],pixels[off+2]]
+     }
+     const upper=left?-4.65:-4.3
+     const open=upper+4.95*t*t+.48*t
+     const shut=2.68-2.15*t*t-.51*t
+     const top=1-smooth(open-v,.25,5.4)
+     const width=1-smooth(Math.abs(t-.025),.68,1.24)
+     if(!width||!top)continue
+     const base=pigment(u*.86,-1.28+.118*v)
+     const ink=pigment(u*.49,4.3-.36*t*t)
+     const skin=base.map((color,k)=>(.64*color+.36*[255,209,187][k])*(1-.08*Math.max(0,t)))
+     samples.push({offset:4*(i*el.width+j),skin,ink,v,t,open,shut,top,width})
+   }
+   cache={samples,frames:[]}
+   lidCache.set(image,cache)
  }
- g.putImageData(pixels,0,0);eyelids.set(image,el)
+ if(cache.frames[index])return cache.frames[index]
+ const lid=index/lidSteps,el=canvas(w*scale,h*scale),g=el.getContext('2d')
+ const out=g.createImageData(el.width,el.height),data=out.data
+ for(const {offset,skin,ink,v,t,open,shut,top,width}of cache.samples){
+   const line=open+(shut-open)*lid
+   const half=(1.24-.29*lid)*(.67+.18*t+.36*(1-t*t))
+   const z=v-line
+   const lash=.89*Math.exp(-.61*z*z/(half*half+.19))
+   const shade=.087*Math.exp(-.43*(z+1.09)**2)+.044*Math.exp(-.86*(z+4.6-.75*t*t)**2)+.08*Math.exp(-.49*(z-1.79)**2)
+   const cover=1-smooth(z,half*.5+.67*smooth(lid,.64,1),half+1.3+3.86*smooth(lid,.6,1))
+   const alpha=Math.min(1,width*1.08)*top*cover*smooth(lid,0,.32)
+   for(let k=0;k<3;k++){
+     const color=skin[k]*(1-shade)
+     data[offset+k]=color+(ink[k]-color)*lash
+   }
+   data[offset+3]=255*alpha
+ }
+ g.putImageData(out,0,0)
+ cache.frames[index]=el
  return el
 }
-function lidOpacity(p){return p.lid===undefined?1:smooth(p.lid,.62,.93)}
 const surfaces=new WeakMap()
 function surface(img,model,k){
  const old=surfaces.get(img)
@@ -177,10 +216,11 @@ function fill(s,a,b,c){
  if(c[1]<b[1]){const t=b;b=c;c=t}
  if(b[1]<a[1]){const t=a;a=b;b=t}
  const first=Math.max(0,Math.ceil(a[1]-.5)),last=Math.min(th,Math.ceil(c[1]-.5))
- const axis=(c[0]-a[0])/(c[1]-a[1])
+ // Use identical arithmetic on either side of a shared edge. A half-pixel
+ // can otherwise be rounded away by both adjacent triangles.
  for(let j=first;j<last;j++){
    const h=j+.5,pa=h<b[1]?a:b,pb=h<b[1]?b:c
-   const x1=a[0]+(h-a[1])*axis,x2=pa[0]+(h-pa[1])*(pb[0]-pa[0])/(pb[1]-pa[1])
+   const x1=a[0]+(h-a[1])*(c[0]-a[0])/(c[1]-a[1]),x2=pa[0]+(h-pa[1])*(pb[0]-pa[0])/(pb[1]-pa[1])
    const lo=Math.max(0,Math.ceil(Math.min(x1,x2)-.5)),hi=Math.min(tw,Math.ceil(Math.max(x1,x2)-.5))
    let rx=u+ux*(lo+.5-x)+uy*(h-y)-.5,ry=v+vx*(lo+.5-x)+vy*(h-y)-.5
    for(let i=lo;i<hi;i++,rx+=ux,ry+=vx){
@@ -200,7 +240,11 @@ function fill(s,a,b,c){
  }
 }
 function draw(g,model,image,k,q){
- image=layer(model,k,image)
+ if(k==='blink'){
+   g.save();g.transform(...q.head)
+   g.drawImage(lidFrame(model,image,lidIndex(q.pose)),...model.layers.blink.box)
+   g.restore();return
+ }
  const s=surface(image,model,k)
  const anchor=facial(k)?q.head:k==='legs'?q.root:k==='upperR'?q.upper:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
  const [a,b,c,d,u,v]=anchor,inv=1/(a*d-b*c)
@@ -208,12 +252,11 @@ function draw(g,model,image,k,q){
  for(let i=0;i<s.verts.length;i++){
    const [wx,wy]=bind(s.verts[i],q),pt=s.pts[i]
    const x=(d*(wx-u)-c*(wy-v))*inv,y=(a*(wy-v)-b*(wx-u))*inv
-   pt[0]=(x-s.x)*s.scale+s.pad
-   pt[1]=(y-s.y)*s.scale+s.pad
+   pt[0]=Math.round((x-s.x)*s.scale*65536)/65536+s.pad
+   pt[1]=Math.round((y-s.y)*s.scale*65536)/65536+s.pad
    change=Math.max(change,Math.abs(pt[0]-pt[2]-s.pad),Math.abs(pt[1]-pt[3]-s.pad))
  }
  g.save();g.transform(...anchor)
- if(k==='blink')g.globalAlpha*=lidOpacity(q.pose)
  if(change<1e-6)g.drawImage(image,...model.layers[k].box)
  else{
    s.dst.fill(0)
@@ -246,20 +289,20 @@ function gpuRenderer(model,images){
  precision highp float;
  in vec2 uv;
  uniform sampler2D image;
- uniform float opacity;
+
  out vec4 pixel;
- void main(){pixel=texture(image,uv)*opacity;}`)
+ void main(){pixel=texture(image,uv);}`)
  const program=gl.createProgram()
  gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
  gl.useProgram(program)
- const opacity=gl.getUniformLocation(program,'opacity')
+ let lastLid=-1
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
  const layers=model.layersOrder.map(([key,link])=>{
    const tex=gl.createTexture()
    gl.bindTexture(gl.TEXTURE_2D,tex)
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,layer(model,key,images[key]))
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,images[key])
    for(const mode of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,mode,gl.CLAMP_TO_EDGE)
    for(const mode of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,mode,gl.LINEAR)
    const [x,y,w,h]=model.layers[key].box
@@ -283,12 +326,16 @@ function gpuRenderer(model,images){
    if(gl.isContextLost())return false
    gl.clear(gl.COLOR_BUFFER_BIT)
    for(const {key,vao,tex,verts,positions,vb,count} of layers){
-     if(key==='blink'&&!p.eyes||key.startsWith('mouth')&&key!=='mouth'+p.mouth)continue
+     if(key==='blink'&&!lidIndex(p)||key.startsWith('mouth')&&key!=='mouth'+p.mouth)continue
      for(let i=0;i<verts.length;i++){
        const [x,y]=bind(verts[i],q)
        positions[2*i]=x;positions[2*i+1]=y
      }
-     gl.uniform1f(opacity,key==='blink'?lidOpacity(p):1)
+     if(key==='blink'&&lastLid!==lidIndex(p)){
+       lastLid=lidIndex(p)
+       gl.bindTexture(gl.TEXTURE_2D,tex)
+       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,lidFrame(model,images.blink,lastLid))
+     }
      gl.bindVertexArray(vao)
      gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions)
      gl.bindTexture(gl.TEXTURE_2D,tex)
@@ -310,7 +357,7 @@ function gpu(g,model,images,p,q){
  return caches.get(images)?.(g,p,q)??false
 }
 const bundle=(model,images)=>portrait.bunches.bundle(model,images,canvas)
-const api={mesh,bind,pin,draw,has,gpu,bundle}
+const api={lidIndex,lidSteps,lidFrame,mesh,bind,pin,draw,has,gpu,bundle}
 if(typeof module==='object')module.exports=api
 else global.QigongSkin=api
 })(globalThis)

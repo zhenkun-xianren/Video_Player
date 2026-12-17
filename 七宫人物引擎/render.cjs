@@ -3,14 +3,14 @@ const {createCanvas}=require('@napi-rs/canvas')
 const {read,root}=require('./local.cjs')
 const sceneFactory=require('./scene.js')
 const {spawn}=require('node:child_process'),{once}=require('node:events')
-const out=path.join(root,'Previews/0.5.2')
+const out=path.join(root,'Previews/0.5.3')
 async function main(){
  const {meta,lib,ctl,imgs,rig}=await read()
  const scene=sceneFactory(rig,meta,imgs)
  const fps=30,n=fps*lib.actions.demo.duration
  const c=createCanvas(720,1080),g=c.getContext('2d')
- const marks=[58,131,155,265,363,432],sheet=createCanvas(3*360,2*540),sh=sheet.getContext('2d')
- const f=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','720x1080','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',path.join(out,'七宫V0.5.2_发束惯性.mp4')],{windowsHide:true,stdio:['pipe','ignore','inherit']})
+ const marks=[130,145,157,180,366,442],sheet=createCanvas(3*360,2*540),sh=sheet.getContext('2d')
+ const f=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','720x1080','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',path.join(out,'七宫V0.5.3_挥手与眨眼.mp4')],{windowsHide:true,stdio:['pipe','ignore','inherit']})
  const done=once(f,'close')
  for(let i=0;i<n;i++){
    const t=i/fps

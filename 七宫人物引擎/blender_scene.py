@@ -11,7 +11,7 @@ from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
 assets = base / 'Models' / 'Daily-v4.1'
-out = base / 'Animation' / 'Daily-v5.2'
+out = base / 'Animation' / 'Daily-v5.3'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
@@ -160,6 +160,22 @@ def sprite(key,title,parent,z):
     output=nodes.new('ShaderNodeOutputMaterial')
     output.location=(300,80)
     wire=mat.node_tree.links.new
+    if key=='blink':
+        # Same aperture samples as the desktop shader. Hold each UV tile
+        # until the next frame so neighbouring cells never bleed through.
+        n=clip['lids']['tiles']
+        uv_in=nodes.new('ShaderNodeTexCoord')
+        tile=nodes.new('ShaderNodeVectorMath')
+        tile.operation='MULTIPLY_ADD'
+        wire(uv_in.outputs['UV'],tile.inputs[0])
+        tile.inputs[1].default_value=(1/n,1/n,1)
+        wire(tile.outputs['Vector'],tex.inputs['Vector'])
+        for i,index in enumerate(clip['lids']['indices'],1):
+            tile.inputs[2].default_value=((index%n)/n,1-(1+index//n)/n,0)
+            tile.inputs[2].keyframe_insert('default_value',frame=i)
+        for curve in mat.node_tree.animation_data.action.fcurves:
+            for point in curve.keyframe_points:
+                point.interpolation='CONSTANT'
     wire(tex.outputs['Color'],ink.inputs['Color'])
     wire(tex.outputs['Alpha'],mix.inputs[0])
     wire(transparent.outputs[0],mix.inputs[1])
@@ -334,7 +350,7 @@ for i,p in enumerate(clip['frames'],1):
         x,y=J['wrist'+side]
         obj.location=delta((x+dx,y+dy),J['elbow'+side])
         obj.keyframe_insert('location',frame=i)
-    visible(eye,p['eyes'],i)
+    visible(eye,clip['lids']['indices'][i-1]>0,i)
     for k,obj in enumerate(mouths,1):
         visible(obj,p['mouth']==k,i)
 for obj in list(control.objects)+list(parts.objects):

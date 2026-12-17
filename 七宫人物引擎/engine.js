@@ -43,6 +43,11 @@ function validate(model,lib){
      const c=lib.curves[id]
      if(!c||!Number.isFinite(start)||start<0||c.keys.length<2||start+c.keys.at(-1)[0]>a.duration)throw Error('动作长度无效 '+id)
      if(c.keys[0][0]!==0||[c.keys[0],c.keys.at(-1)].some(f=>f.slice(1).some((v,i)=>v!==(lib.neutral[c.tracks[i]]??0))))throw Error('动作须从基准姿势起止 '+id)
+     // An action can let the wrist trail the elbow without changing
+     // the timing of that joint for other actions. Local time must advance.
+     for(const [name,delay] of Object.entries(c.delays||{})){
+       if(!c.tracks.includes(name)||!Number.isFinite(delay)||delay<0||4*delay>=c.keys.at(-1)[0])throw Error('动作延迟无效 '+id)
+     }
      for(const [k,name] of c.tracks.entries()){
        const range=model.limits[name]
        if(!range||!lib.channels.includes(name))throw Error('未知关节 '+name)
@@ -94,7 +99,7 @@ function create(model,lib){
      const d=c.keys.at(-1)[0]
      c.tracks.forEach((k,n)=>{
        // Keep the endpoints exact. Elbows, wrists and fingers settle in sequence.
-       const lag=lib.delays[k]||0
+       const lag=c.delays?.[k]??lib.delays[k]??0
        const u=age/d,local=age-lag*4*u*(1-u)
        p[k]=interpolate(c.keys,local,n+1)
      })
@@ -375,7 +380,7 @@ function draw(g,model,images,p){
  }
  q.renderer='CPU'
  for(const [name,link] of model.layersOrder){
-   if(name==='blink'&&!p.eyes||name.startsWith('mouth')&&name!=='mouth'+p.mouth)continue
+   if(name==='blink'&&!skin.lidIndex(p)||name.startsWith('mouth')&&name!=='mouth'+p.mouth)continue
    if(skin.has(name)){skin.draw(g,model,images[name],name,q);continue}
    g.save();g.transform(...q[link]);g.drawImage(images[name],...model.layers[name].box);g.restore()
  }

@@ -94,7 +94,9 @@ function build(def,p,pose=solve(def,p)){
          }
          const k=points.length
          points.push(pt)
-         const f=id ? .5+x*.278 : .5+x*.366
+         // Keep the outer edge of the ring finger inside its painted
+         // contour. The dark outline is shared with the adjacent finger.
+         const f=id===2?(.57+x*.154):id?(.5+x*.278):(.5+x*.366)
          tex.push(face<0&&!id?back(origin[1],t):front(mix(l,r,f),mix(u,v,f)))
          parts.push(id)
          const nz=pose.rotate(across.map((a,n)=>a*x+normal[n]*z))[2]

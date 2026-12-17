@@ -3,10 +3,18 @@ const {root,model}=require('./local.cjs'),fs=require('node:fs'),path=require('no
 const rig=require('./engine.js'),lib=require('./motions.json')
 const meta=JSON.parse(fs.readFileSync(path.join(model,'model.json')))
 const skin=require('./skin.js')
-const {loadImage}=require('@napi-rs/canvas')
+const {loadImage,createCanvas}=require('@napi-rs/canvas')
 async function main(){
 const painted={head:await loadImage(path.join(model,'head.png'))}
 const {model:bound,images}=skin.bundle(meta,painted)
+const blink=await loadImage(path.join(model,'blink.png'))
+const tiles=Math.ceil(Math.sqrt(skin.lidSteps+1))
+const tile=skin.lidFrame(meta,blink,0)
+const atlas=createCanvas(tile.width*tiles,tile.height*tiles),atlasCtx=atlas.getContext('2d')
+for(let i=0;i<=skin.lidSteps;i++){
+ atlasCtx.drawImage(skin.lidFrame(meta,blink,i),i%tiles*tile.width,Math.floor(i/tiles)*tile.height)
+}
+images.blink=atlas
 const meshes=Object.fromEntries(bound.layersOrder.map(([name])=>name).filter(skin.has).map(name=>[name,skin.mesh(bound,name)]))
 const bones=[...new Set(Object.values(meshes).flatMap(item=>item.verts.flatMap(v=>v[2].map(w=>w[0]))))]
 const ctl=rig.create(meta,lib),a=lib.actions.demo,fps=30
@@ -16,9 +24,10 @@ const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v5.2')
+const folder=path.join(root,'Animation','Daily-v5.3')
 fs.mkdirSync(folder,{recursive:true})
 const hair={layers:{},order:bound.layersOrder}
+const lids={tiles,indices:frames.map(skin.lidIndex)}
 for(const [id,texture] of Object.entries(images)){
  hair.layers[id]={box:bound.layers[id].box}
  fs.writeFileSync(path.join(folder,id+'.png'),texture.toBuffer('image/png'))
@@ -64,7 +73,7 @@ function exportLocks(){
 }
 const locks=exportLocks()
 const hands={R:exportHand('R'),L:exportHand('L')}
-fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers:a.markers,meshes,bones,bindFrames,frames,hands,locks,hair,wristOffsets}))
+fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers:a.markers,meshes,bones,bindFrames,frames,hands,locks,hair,lids,wristOffsets}))
 console.log(frames.length,'samples including loop boundary')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

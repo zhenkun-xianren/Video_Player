@@ -59,8 +59,10 @@ function expressionLabel(action,t){
  return (active||first)?.[1]||'自然'
 }
 function blink(t,start,end){
- // The upstroke of the lids takes longer than the downstroke.
- return ease(t,start-.091,start+.008)*(1-ease(t,end-.012,end+.133))
+ // Limit the closed hold on a long nod. The opening is slower than
+ // the downstroke, and the lid rests at the bottom only briefly.
+ const inset=Math.max(0,(end-start-.15)*.5)
+ return ease(t,start+inset-.093,start+inset+.004)*(1-ease(t,end-inset-.006,end-inset+.139))
 }
 function override(){
  let selected='auto',from=neutral,age=1
@@ -139,15 +141,23 @@ function simulator(joints,hz,seed){
    return result.concat(simulateBunches(p,roots))
  }
 }
+// Vary spontaneous blink spacing. The last listening release has an
+// uninterrupted open gaze. Suppress this clock during deliberate closures.
+const blinkTimes=[1.42,4.15,7.06,10.07,12.51,14.73]
 function decorate(p,t,settings){
- const auto=t%5.6
+ const auto=t%16
  function automatic(start,end){
    const amount=blink(auto,start,end)
    if(!amount)return 0
    const offset=(start+end)*.5-auto
    return p.blinkGaps?.some(([gap,radius])=>Math.abs(gap-offset)<radius)?0:amount
  }
- const blinkAmount=settings.blink===false?0:Math.max(automatic(1.39,1.51),automatic(4.45,4.57))
+ let blinkAmount=0
+ if(settings.blink!==false){
+   for(const time of blinkTimes){
+     if(Math.abs(auto-time)<.21){blinkAmount=automatic(time-.024,time+.024);break}
+   }
+ }
  const f=p.feeling.slice()
  const drift=Math.sin(t*1.57)*.09
  f[4]+=drift;f[5]+=.055*Math.sin(t*2.7)
@@ -212,11 +222,7 @@ function weights(k,x,y){
    w.fringe=.24*fringe*(1-ease(Math.abs(x-236),3,13))
    w.part=.24*ease(y,68,88)*(1-ease(y,90,105))*(1-ease(Math.abs(x-259),6,21))
  }
- if(k==='blink'){
-   // The same original closed lashes curve upwards in a smile.
-   w['lash'+side]=.72*(1-ease(Math.abs(u),1,11))
-   w['corner'+side]=.25*ease(Math.abs(u),2,10)
- }
+ if(k==='blink')return {head:1}
  const mx=x-246,my=y-137,mu=mx*.956-my*.294,mv=my*.956+mx*.294
  const lip=(1-ease(Math.abs(mv),3.2,8.8))*(1-ease(Math.abs(mu),7.4,12.6))
  if(k!=='blink'){
@@ -229,9 +235,9 @@ function weights(k,x,y){
 function solve(q,p,translate,mul,about){
  const put=(name,x,y)=>{q[name]=mul(q.head,translate(x,y))}
  const axis=(name,x,y)=>put(name,x*.956+y*.294,y*.956-x*.294)
- const [smile,squeeze,rise,asym,horizontal,vertical,worry,joy]=p.feeling||neutral
+ const [smile,squeeze,rise,asym,horizontal,vertical,worry]=p.feeling||neutral
  const blink=p.lid??Number(p.eyes),closed=clamp(blink)
- const narrow=squeeze+(.76-squeeze)*closed
+ const narrow=squeeze*(1-closed)+.14*closed
  const wind=p.wind??0,t=p.air||0
  const breeze=p.breeze??wind
  const flow=breeze===0?0:Math.sin(t*2.15)*.58+Math.sin(t*3.86)*.29+Math.sin(t*1.14)*.28
@@ -240,12 +246,10 @@ function solve(q,p,translate,mul,about){
    const tension=rise+sign*asym
    axis('iris'+side,1.78*clamp(horizontal,-1,1)*(1-closed)/.19,1.18*vertical*(1-closed)/.19)
    axis('upperLid'+side,0,(5.54*narrow+.27*sign*asym)/.26)
-   axis('lowerLid'+side,0,(-4.15*narrow-.46*smile*(1-closed))/.26)
+   axis('lowerLid'+side,0,(-4.15*narrow-1.88*closed*closed-.46*smile*(1-closed))/.26)
    axis('browIn'+side,0,(-1.88*tension-1.88*worry)/.28)
    axis('browOut'+side,0,(-1.4*tension+1.14*worry)/.28)
    axis('cheek'+side,-.14*sign*smile,-.85*smile/.12)
-   axis('lash'+side,0,(-3.3*joy-.54*smile)/.72)
-   axis('corner'+side,0,1.34*joy/.25)
    axis('lip'+side,sign*1.65*smile/.24,(-1.94*smile-.48*sign*asym)/.24)
    // Air deflects the lighter outside locks first. Phase delay, curl
    // compression and radial spread all vary along a lock and between sides.
