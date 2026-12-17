@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "rig": "daily.v4",
+  "rig": "daily.v4.1",
   "channels": [
     "lean",
     "bow",

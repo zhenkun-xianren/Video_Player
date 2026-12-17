@@ -12,7 +12,7 @@ const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v4')
+const folder=path.join(root,'Animation','Daily-v4.1')
 fs.mkdirSync(folder,{recursive:true})
 // Hand shapes are cached relative to each wrist. The cuff translation is
 // applied to the control hierarchy as well as the painted sleeve mesh.

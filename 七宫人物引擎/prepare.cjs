@@ -5,7 +5,7 @@ const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const rig=require('./daily-rig.json')
 const root=process.env.QG_STUDIO||'D:/QigongStudio'
 const source=path.join(root,'Originals',rig.source)
-const target=path.join(root,'Models/Daily-v4')
+const target=path.join(root,'Models/Daily-v4.1')
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex')
 const write=(name,data)=>fs.writeFileSync(path.join(target,name),data)
 const read=name=>fs.readFileSync(path.join(source,name))
@@ -68,9 +68,12 @@ async function main(){
  // retaining the painted folds and a fixed centerline through each cuff.
  layer('foreR',[114,268,80,76],(draw,p)=>{
    const slope=Math.atan2(24,-33)
-   p.translate(163,296);p.rotate(slope);p.scale(1,.91)
+   p.save();p.translate(163,296);p.rotate(slope);p.scale(1,.91)
    p.rotate(-slope);p.translate(-163,-296)
-   draw(90,m.foreR)
+   draw(90,m.foreR);p.restore()
+   // Keep the frill and remove the original exposed wrist from the sleeve.
+   p.translate(...rig.joints.wristR);p.rotate(rig.hand.wristR.axis*Math.PI/180)
+   p.clip(new Path2D(rig.hand.wristR.opening));p.clearRect(-40,-40,80,80)
  })
  layer('capeL',[284,180,86,96],draw=>draw(123,m.capeL,-1,-3))
  layer('upperL',[290,212,48,72],(draw,p)=>{

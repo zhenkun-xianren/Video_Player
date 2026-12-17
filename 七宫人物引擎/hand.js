@@ -47,7 +47,8 @@ function solve(def,p,side='R'){
 // Palm and dorsal surfaces come from the two hands of art/original.png.
 // The same UVs stay attached to each phalanx through pronation and flexion.
 function build(def,p,pose=solve(def,p)){
- const points=[],triangles=[],tex=[],parts=[],shade=[]
+ const extended=pose.side==='R',wrist=def.wristR
+ const points=[],triangles=[],tex=[],parts=[],shade=[],occlusion=[]
  const [ox,oy,w,h]=def.patch,[bx,by,bw]=def.backPatch
  const ca=cos(-140*rad),sa=sin(-140*rad)
  function front(x,y){
@@ -55,7 +56,8 @@ function build(def,p,pose=solve(def,p)){
            (703-oy+(sa*(x-390)+ca*(y-794))*.25)/h]
  }
  function back(y,t){
-   const k=clamp((y+5)/33,0,1)
+   // Stay inside the illustrated skin, clear of the bow shadow at the cuff.
+   const k=extended?clamp((y+15)/43,.30,1):clamp((y+5)/33,0,1)
    const edge=(2*t-1)*mix(5,7.6,k)
    return [(w-bx+mix(697,656,k)+edge)/(w+bw),
            (mix(418,369,k)-edge-by)/h]
@@ -69,13 +71,23 @@ function build(def,p,pose=solve(def,p)){
        for(let i=0;i<=steps;i++){
          const x=-cos(Math.PI*i/steps),z=sin(Math.PI*i/steps)*face,t=(x+1)*.5
          const local=plus(plus(origin,across,x*width),normal,z*depth)
-         const pt=pose.rotate(local)
-         if(!id&&origin[1]<10){
+         let pt=pose.rotate(local)
+         if(!id&&extended&&origin[1]<10){
+           // A circular section sits just inside the frill. Keep its center
+           // in forearm space. Resolve bend and twist toward the palm over
+           // several shared rings, without a second image at the joint.
+           const y=origin[1],flex=ease((10-y)/18)
+           const pitch=pose.pitch*(1-flex)
+           const [a,b,c]=local,h=b*sin(pitch)+c*cos(pitch)
+           const u=a*cos(pose.yaw)+h*sin(pose.yaw)
+           const v=b*cos(pitch)-c*sin(pitch)+1.4*(u/7.45)**2*ease((-y-9)/5)
+           const delta=(def.baseAngle.R+p.palm-wrist.axis)*rad*flex
+           pt=[u*cos(delta)-v*sin(delta),u*sin(delta)+v*cos(delta),h*cos(pose.yaw)-a*sin(pose.yaw)]
+         }else if(!id&&origin[1]<10){
            // The heel sits inside the cuff. Limit rotation at that end and
            // carry the twist through the base instead of leaving a hard cut.
-           const flex=ease((10-origin[1])/16),suffix=pose.side==='R'?'':'L'
-           const angle=rad*(def.baseAngle[pose.side]+p['palm'+suffix]+(pose.side==='R'?126:1))
-           const yaw=(pose.side==='R'?1:-1)*angle*flex
+           const flex=ease((10-origin[1])/16)
+           const yaw=-rad*(def.baseAngle.L+p.palmL+1)*flex
            const [px,py]=pt
            pt[0]=px*cos(yaw)-py*sin(yaw)
            pt[1]=px*sin(yaw)+py*cos(yaw)
@@ -86,6 +98,11 @@ function build(def,p,pose=solve(def,p)){
          tex.push(face<0&&!id?back(origin[1],t):front(mix(l,r,f),mix(u,v,f)))
          parts.push(id)
          const nz=pose.rotate(across.map((a,n)=>a*x+normal[n]*z))[2]
+         // Sleeve light falls off over the final rows of the wrist. Keep the
+         // penumbra attached to the cloth even when the hand rolls.
+         const end=!id&&extended ? ease((-origin[1]-5)/9) : 0
+         const rim=!id&&extended ? ease((-origin[1]-12.5)/2.2) : 0
+         occlusion.push(.64*end+.36*rim)
          shade.push(1-.27*(1-Math.abs(nz))**2-(id ? .015 : .03)*(face<0?1:0))
          if(i&&j){
            const a=k-steps-2,b=a+1,c=k-1
@@ -96,7 +113,8 @@ function build(def,p,pose=solve(def,p)){
      }
    }
  }
- ring(0,def.palm.map(([y,x,width,depth,...paint])=>({
+ const rows=extended?[...wrist.rings,...def.palm.slice(1)]:def.palm
+ ring(0,rows.map(([y,x,width,depth,...paint])=>({
    origin:pose.arch(x,y),width,depth,paint,across:[1,0,0],normal:[0,0,1]
  })),8)
  def.fingers.forEach((f,i)=>{
@@ -117,7 +135,7 @@ function build(def,p,pose=solve(def,p)){
    })
    ring(i+1,rows,5)
  })
- return {points,triangles,tex,parts,pose,shade}
+ return {points,triangles,tex,parts,pose,shade,occlusion}
 }
 function local(def,wrist,[x,y],side='R'){
  const t=rad*def.baseAngle[side]
@@ -136,7 +154,7 @@ function canvas(w,h){
  return require('@napi-rs/canvas').createCanvas(w,h)
 }
 const buffers=new Map(),resolveTargets=new Map()
-const bx=48,by=59,bottom=16
+const bx=48,by=59,bottom=24
 function target(scale){
  if(!buffers.has(scale)){
    const w=2*bx*scale,h=(by+bottom)*scale,c=canvas(w,h),g=c.getContext('2d'),out=g.createImageData(w,h)
@@ -156,7 +174,7 @@ function original(image){
 function raster(data,scale,image){
  const {w,h,c,g,out,pixel,depth}=target(scale)
  const {w:sw,h:sh,pixels:src}=original(image)
- const pt=data.points.map(([x,y,z],idx)=>[(x+bx)*scale,(by-y)*scale,z,data.tex[idx][0]*sw-.5,data.tex[idx][1]*sh-.5,data.shade[idx]])
+ const pt=data.points.map(([x,y,z],idx)=>[(x+bx)*scale,(by-y)*scale,z,data.tex[idx][0]*sw-.5,data.tex[idx][1]*sh-.5,data.shade[idx],data.occlusion[idx]])
  const {triangles}=data
  pixel.fill(0);depth.fill(-1000)
  for(const [ia,ib,ic] of triangles){
@@ -184,11 +202,13 @@ function raster(data,scale,image){
        const red=((A&255)*s+(B&255)*t+(C&255)*l+(D&255)*r)/alpha+.5
        const green=(((A>>8)&255)*s+((B>>8)&255)*t+((C>>8)&255)*l+((D>>8)&255)*r)/alpha+.5
        const blue=(((A>>16)&255)*s+((B>>16)&255)*t+((C>>16)&255)*l+((D>>16)&255)*r)/alpha+.5
-       const fade=ease((by-(j+.5)/scale+7)/6)
+       const fade=data.pose.side==='R'?1:ease((by-(j+.5)/scale+7)/6)
        const lit=a[5]+(b[5]-a[5])*u+(f[5]-a[5])*v
        if(alpha<128&&depth[idx]>-990)continue
        depth[idx]=z
-       pixel[idx]=(red*lit|0)|((green*lit|0)<<8)|((blue*lit|0)<<16)|((alpha*fade+.5)<<24)
+       const shadow=a[6]+(b[6]-a[6])*u+(f[6]-a[6])*v
+       const rr=red*lit*(1-.16*shadow),gg=green*lit*(1-.292*shadow),bb=blue*lit*(1-.24*shadow)
+       pixel[idx]=(rr|0)|((gg|0)<<8)|((bb|0)<<16)|((alpha*fade+.5)<<24)
      }
    }
  }
@@ -217,7 +237,7 @@ function draw(g,model,p,q,texture,quality,only){
    g.restore()
  }
 }
-const api={solve,build,draw,world,local,raster}
+const api={solve,build,draw,world,local,raster,bounds:{bx,by,bottom}}
 if(typeof module==='object')module.exports=api
 else global.QigongHand=api
 })(globalThis)

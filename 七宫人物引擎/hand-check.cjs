@@ -20,20 +20,21 @@ async function run(){
  for(let i=0;i<actual.length;i++)error=Math.max(error,Math.abs(expected[i]-actual[i]))
  assert(error<=1,'texture differs from archived illustration')
  const stats={sourceMaxError:error,sampleCount:0,maxLengthError:0,maxWristError:0,maxCutDisplacement:0,maxTipStep:0,minRenderMargin:100,measurements:{}}
- let uv
+ const uv={}
  const [w,hgt]=meta.space,c=createCanvas(w,hgt),g=c.getContext('2d')
  const wrist=[],tips=[],elbow=[],depths=def.fingers.map(()=>[])
  const parts=q=>[['R',q.rightHand,q.hand,q.points[3],q.points[4]],['L',q.leftHand,q.handL,q.left[1],q.left[2]]]
  const trace=q=>parts(q).flatMap(([side,hand,m])=>hand.joints.map(f=>h.world(meta,m,f.world[3],side)))
  function geometry(p,hand){
    const geo=h.build(def,p,hand)
-   uv??=JSON.stringify(geo.tex)
-   assert.equal(JSON.stringify(geo.tex),uv,'unstable texture mapping')
+   uv[hand.side]??=JSON.stringify(geo.tex)
+   assert.equal(JSON.stringify(geo.tex),uv[hand.side],'unstable texture mapping')
    assert(geo.tex.every(t=>t.every(v=>v>=0&&v<=1)))
-   stats.geometryPerHand=[geo.points.length,geo.triangles.length]
+   stats.geometryPerHand??={}
+   stats.geometryPerHand[hand.side]=[geo.points.length,geo.triangles.length]
    for(const [x,y,z] of geo.points){
      assert(Number.isFinite(x+y+z))
-     stats.minRenderMargin=Math.min(stats.minRenderMargin,48-Math.abs(x),59-y,16+y)
+     stats.minRenderMargin=Math.min(stats.minRenderMargin,h.bounds.bx-Math.abs(x),h.bounds.by-y,h.bounds.bottom+y)
    }
  }
  function measure(p,q,side,e,b){
@@ -94,7 +95,7 @@ async function run(){
  assert(stats.maxTipStep<14)
  assert(stats.maxLengthError<1e-6&&stats.maxWristError<1e-6&&stats.minRenderMargin>3)
  assert(stats.maxCutDisplacement<1e-7)
- const dest=path.join(root,'Reports/0.4.0')
+ const dest=path.join(root,'Reports/0.4.1')
  fs.mkdirSync(dest,{recursive:true})
  fs.writeFileSync(path.join(dest,'hand-check.json'),JSON.stringify(stats,null,2)+'\n')
  console.log('PASS')

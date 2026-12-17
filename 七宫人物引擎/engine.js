@@ -292,7 +292,11 @@ function solve(model,raw){
  }
  const {upper,fore,cuff,hand,delta}=arm('R',collarR,'')
  const {upper:upperL,fore:foreL,cuff:cuffL,hand:handL,delta:deltaL}=arm('L',collarL,'L')
- const q={pose:p,grip,root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,cuff,hand,upperL,foreL,cuffL,handL,delta,deltaL,
+ // The sleeve opening is offset in the source painting. Center only the
+ // fabric at the cuff. The skeleton and fingertip paths remain untouched.
+ const {axis,offset}=model.hand.wristR
+ const rimR=mul(cuff,translate(offset*Math.cos(axis*rad),offset*Math.sin(axis*rad)))
+ const q={pose:p,grip,rimR,root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,cuff,hand,upperL,foreL,cuffL,handL,delta,deltaL,
   knees:translate(p.weight*model.balance.kneeFollow-.28*p.drop,p.drop*model.balance.kneeBend),
   strandR:about(head,j.strandR,p.hair),strandL:about(head,j.strandL,p.hair*.87),
   backRibbon:about(torso,j.backRibbon,p.scarf*.94),frontRibbon:about(torso,j.frontRibbon,p.scarf*.76),

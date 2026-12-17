@@ -15,7 +15,7 @@ function weights(k,x,y,joints){
    const t=((x-a)*(u-a)+(y-b)*(v-b))/((u-a)**2+(v-b)**2)
    // Leave the frill and elbow round, absorb the extension in the sleeve.
    const w=smooth(t,-.12,.72)
-   return {['fore'+suffix]:1-w,['cuff'+suffix]:w}
+   return {['fore'+suffix]:1-w,[side==='R'?'rimR':'cuffL']:w}
  }
  if(k==='legs'){
    const hip=1-smooth(y,458,522),shoe=smooth(y,507,586)
