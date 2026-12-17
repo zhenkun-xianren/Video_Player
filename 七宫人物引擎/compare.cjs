@@ -1,57 +1,68 @@
-const fs=require('fs'),path=require('path'),{createCanvas,GlobalFonts}=require('@napi-rs/canvas')
-const {read,root}=require('./local.cjs'),{spawn}=require('child_process'),{once}=require('events')
-const folder=path.join(root,'Previews',require('./package.json').version)
-const fontFile='C:/Windows/Fonts/msyh.ttc'
-if(fs.existsSync(fontFile))GlobalFonts.registerFromPath(fontFile,'StudioText')
-const timecodes=[0,1.6,4.9,5.28,6.3,12.3]
-function panel(g,session,index,t,x,y,w,h,zoom){
- const {rig,meta,ctl,imgs}=session
- const p=ctl.decorate(ctl.pose('demo',t),t),q=rig.solve(meta,p)
- const [cx,cy]=q.points[4]
- g.save()
- g.beginPath();g.rect(x,y,w,h);g.clip()
- g.fillStyle=index?'#f5e9e7':'#f1eaf1';g.fillRect(x,y,w,h)
- g.translate(x+w/2,y+h/2);g.scale(zoom,zoom);g.translate(-cx,-cy)
- rig.draw(g,meta,imgs,p)
- g.restore()
-}
+// Keep the cameras fixed in character space. Tracking a wrist hides the
+// shoulder and elbow contribution. Render each pose directly at both speeds.
+const fs=require('node:fs'),path=require('node:path')
+const {createCanvas,GlobalFonts}=require('@napi-rs/canvas')
+const {spawn}=require('node:child_process'),{once}=require('node:events')
+const {read,root}=require('./local.cjs')
+const output=path.join(root,'Previews',require('./package.json').version)
+const font='C:/Windows/Fonts/msyh.ttc'
+if(fs.existsSync(font))GlobalFonts.registerFromPath(font,'StudioText')
+const ranges=[[168,444,'挥手问候'],[642,840,'双手确认']] // ticks at 60 Hz
 async function main(){
- if(!process.argv[2])throw Error('Pass the V0.4.0 engine source directory')
+ if(!process.argv[2])throw Error('Provide a V0.4.1 source directory')
  const sessions=await Promise.all([require(path.resolve(process.argv[2],'local.cjs')).read(),read()])
- fs.mkdirSync(folder,{recursive:true})
- const sheet=createCanvas(1144,1070),g=sheet.getContext('2d')
- g.fillStyle='#fffbfa';g.fillRect(0,0,1144,1070)
- g.fillStyle='#392436';g.font='bold 25px StudioText';g.fillText('画面左侧  ·  手腕与袖口',28,46)
- g.fillStyle='#806879';g.font='16px StudioText';g.fillText('每组左边为 V0.4.0，右边为 V0.4.1',825,44)
- for(const [i,t] of timecodes.entries()){
-   const x=28+(i%2)*552,y=72+Math.floor(i/2)*325
-   for(const [n,session] of sessions.entries()){
-     panel(g,session,n,t,x+n*271,y+40,266,262,4.95)
-     g.fillStyle=n?'#942950':'#716173';g.font='bold 17px Arial'
-     g.fillText((n?'V0.4.1':'V0.4.0')+'     '+t.toFixed(2)+' s',x+n*271+8,y+24)
-   }
+ fs.mkdirSync(output,{recursive:true})
+ const frame=createCanvas(1200,672),g=frame.getContext('2d')
+ const sheet=createCanvas(1200,840),sg=sheet.getContext('2d')
+ function view(ctx,side,t,x,y,w,h,zoom){
+   const {ctl,rig,imgs,meta}=sessions[side]
+   ctx.save();ctx.translate(x,y);ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip()
+   const grad=ctx.createLinearGradient(0,0,0,h);grad.addColorStop(0,'#e9e2ed');grad.addColorStop(1,'#ffede5')
+   ctx.fillStyle=grad;ctx.fillRect(0,0,w,h)
+   ctx.translate(w/2,0);ctx.scale(zoom,zoom);ctx.translate(-240,-3)
+   ctx.imageSmoothingQuality='high'
+   rig.draw(ctx,meta,imgs,ctl.decorate(ctl.pose('demo',t),t))
+   ctx.restore()
  }
- fs.writeFileSync(path.join(folder,'手腕六姿势对照.png'),sheet.toBuffer('image/png'))
+ for(const [n,marks]of [[0,[4.4,5.83,6.42]],[1,[12.23,12.80,13.20]]]){
+   sg.fillStyle='#fffcfa';sg.fillRect(0,0,1200,840)
+   for(const side of [0,1]){
+     const y=side*420
+     sg.fillStyle=side?'#942951':'#635367';sg.font='bold 24px Arial'
+     sg.fillText(side?'V0.4.2':'V0.4.1',24,y+34)
+     sg.font='20px StudioText';sg.fillText(ranges[n][2],132,y+34)
+     for(const [i,t] of marks.entries()){
+       const ctx=sg
+       ctx.save();ctx.translate(400*i+2,y+50);ctx.beginPath();ctx.rect(0,0,396,366);ctx.clip()
+       view(ctx,side,t,0,0,396,366,.83)
+       ctx.fillStyle='#fffaf4dd';ctx.fillRect(7,333,87,29)
+       ctx.fillStyle='#562944';ctx.font='18px Consolas';ctx.fillText(t.toFixed(2)+' s',18,353)
+       ctx.restore()
+     }
+   }
+   fs.writeFileSync(path.join(output,ranges[n][2]+'对照.png'),sheet.toBuffer('image/png'))
+ }
  if(process.argv.includes('--sheet'))return
- const c=createCanvas(1200,672),p=c.getContext('2d')
- const output=path.join(folder,'挥手侧手腕对照.mp4')
- const ff=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','1200x672','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',output],{windowsHide:true,stdio:['pipe','ignore','inherit']})
- const done=once(ff,'close')
- for(let i=0;i<480;i++){
-   const t=i/30
-   p.fillStyle='#fffbfa';p.fillRect(0,0,1200,672)
-   for(const [n,session] of sessions.entries()){
-     panel(p,session,n,t,600*n+4,64,592,598,5.3)
-     p.fillStyle=n?'#902b4e':'#665367';p.font='bold 24px Arial'
-     p.fillText((n?'V0.4.1':'V0.4.0'),20+n*600,42)
-     p.font='18px Consolas';p.fillText(t.toFixed(2)+' s',n*600+482,42)
+ const dest=path.join(output,'挥手与双手确认_新旧对照.mp4')
+ const child=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','1200x672','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',dest],{windowsHide:true,stdio:['pipe','ignore','inherit']})
+ const done=once(child,'close')
+ let n=0
+ for(const step of [2,1])for(const [start,end,label]of ranges)for(let tick=start;tick<end;tick+=step){
+   const t=tick/60
+   g.fillStyle='#fffbf9';g.fillRect(0,0,1200,672)
+   for(let i=0;i<2;i++){
+     const x=i*600
+     view(g,i,t,x+3,66,594,598,1.25)
+     g.fillStyle=i?'#922452':'#645267';g.font='bold 25px Arial';g.fillText(i?'V0.4.2':'V0.4.1',x+24,42)
+     g.font='20px StudioText';g.fillText(label,x+142,41)
+     g.font='19px Consolas';g.fillText((step===2?'1.0×':'0.5×')+'     '+t.toFixed(2)+' s',x+398,41)
    }
-   p.fillStyle='#942950';p.fillRect(0,666,1200*(i+1)/480,6)
-   if(!ff.stdin.write(c.data()))await once(ff.stdin,'drain')
+   g.fillStyle='#97264e';g.fillRect(0,666,1200*(tick-start)/(end-start),6)
+   if(!child.stdin.write(frame.data()))await once(child.stdin,'drain')
+   n++
  }
- ff.stdin.end()
- const [code]=await done
- if(code!==0)throw Error('Wrist video render failed')
- console.log(output)
+ child.stdin.end()
+ if((await done)[0]!==0)throw Error('Video encode failed')
+ console.log(dest,n)
 }
 main().catch(e=>{console.error(e);process.exitCode=1})
