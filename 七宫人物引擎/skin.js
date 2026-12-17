@@ -8,7 +8,7 @@ const smooth=(x,a,b)=>{
  return u*u*(3-2*u)
 }
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
-const facial=k=>k==='head'||k==='blink'||k.startsWith('mouth')
+const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
 const has=k=>facial(k)||['legs','coat','upperR','foreR','foreL'].includes(k)
 function weights(k,x,y,joints){
  if(k==='upperR'){
@@ -57,6 +57,10 @@ function mesh(model,k){
  // every curl at eyelash resolution.
  const cell=k.startsWith('fore')||k==='upperR'?6:15
  function grid(a,d,lo,hi){
+   if(portrait.bunches.has(k)){
+     const steps=Math.ceil(d/4)
+     return Array.from({length:steps+1},(_,i)=>a+d*i/steps)
+   }
    const count=Math.ceil(d/cell)
    if(!facial(k))return Array.from({length:count+1},(_,i)=>a+d*i/count)
    const axis=[a]
@@ -305,7 +309,8 @@ function gpu(g,model,images,p,q){
  }
  return caches.get(images)?.(g,p,q)??false
 }
-const api={mesh,bind,pin,draw,has,gpu}
+const bundle=(model,images)=>portrait.bunches.bundle(model,images,canvas)
+const api={mesh,bind,pin,draw,has,gpu,bundle}
 if(typeof module==='object')module.exports=api
 else global.QigongSkin=api
 })(globalThis)

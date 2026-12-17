@@ -32,11 +32,12 @@ let portrait=false,wind=1,windTarget=1
 const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
 let renderer='',detail=false,side='R',grip=0
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
-const keys=['breath','blink','speaking','bones']
+const keys=['breath','blink','speaking','bones','flyaways']
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
 function redraw(){
  const width=720*canvas.width/canvas.height
  const state=config(),raw=hands.sample(player.sample()),p=engine.decorate(expressions.apply(raw),player.elapsed,{...state,wind})
+ p.flyaways=state.flyaways
  g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
  const split=Math.min(492,Math.max(393,width*.677+85))

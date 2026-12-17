@@ -11,12 +11,14 @@ from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
 assets = base / 'Models' / 'Daily-v4.1'
-out = base / 'Animation' / 'Daily-v5.0'
+out = base / 'Animation' / 'Daily-v5.1'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
 meta = json.loads((assets/'model.json').read_text('utf-8'))
 clip = json.loads((out/'performance.json').read_text('utf-8'))
+meta['layers'].update(clip['hair']['layers'])
+meta['layersOrder']=clip['hair']['order']
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
 scene.name='七宫 · 全身协调'
@@ -144,7 +146,8 @@ def sprite(key,title,parent,z):
     nodes=mat.node_tree.nodes
     nodes.clear()
     tex=nodes.new('ShaderNodeTexImage')
-    tex.image=bpy.data.images.load(str(assets/(key+'.png')))
+    source=out if key in clip['hair']['layers'] else assets
+    tex.image=bpy.data.images.load(str(source/(key+'.png')))
     tex.image.pack()
     tex.extension='CLIP'
     tex.location=(-550,0)

@@ -3,7 +3,11 @@ const {root,model}=require('./local.cjs'),fs=require('node:fs'),path=require('no
 const rig=require('./engine.js'),lib=require('./motions.json')
 const meta=JSON.parse(fs.readFileSync(path.join(model,'model.json')))
 const skin=require('./skin.js')
-const meshes=Object.fromEntries(['legs','head','blink','mouth1','mouth2','mouth3','coat','upperR','foreR','foreL'].map(name=>[name,skin.mesh(meta,name)]))
+const {loadImage}=require('@napi-rs/canvas')
+async function main(){
+const painted={head:await loadImage(path.join(model,'head.png'))}
+const {model:bound,images}=skin.bundle(meta,painted)
+const meshes=Object.fromEntries(bound.layersOrder.map(([name])=>name).filter(skin.has).map(name=>[name,skin.mesh(bound,name)]))
 const bones=[...new Set(Object.values(meshes).flatMap(item=>item.verts.flatMap(v=>v[2].map(w=>w[0]))))]
 const ctl=rig.create(meta,lib),a=lib.actions.demo,fps=30
 const raw=Array.from({length:a.duration*fps+1},(_,i)=>ctl.decorate(ctl.pose('demo',i/fps),i/fps))
@@ -12,8 +16,13 @@ const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v5.0')
+const folder=path.join(root,'Animation','Daily-v5.1')
 fs.mkdirSync(folder,{recursive:true})
+const hair={layers:{},order:bound.layersOrder}
+for(const [id,texture] of Object.entries(images)){
+ hair.layers[id]={box:bound.layers[id].box}
+ fs.writeFileSync(path.join(folder,id+'.png'),texture.toBuffer('image/png'))
+}
 // Hand shapes are cached relative to each wrist. The cuff translation is
 // applied to the control hierarchy as well as the painted sleeve mesh.
 const wristOffsets=solved.map(q=>[q.delta,q.deltaL])
@@ -55,5 +64,7 @@ function exportLocks(){
 }
 const locks=exportLocks()
 const hands={R:exportHand('R'),L:exportHand('L')}
-fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers:a.markers,meshes,bones,bindFrames,frames,hands,locks,wristOffsets}))
+fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers:a.markers,meshes,bones,bindFrames,frames,hands,locks,hair,wristOffsets}))
 console.log(frames.length,'samples including loop boundary')
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

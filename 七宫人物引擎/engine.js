@@ -327,7 +327,8 @@ function solve(model,raw){
 }
 function draw(g,model,images,p){
  const q=solve(model,p)
- if(p.wind)lockRig.draw(g,looseHair(q),p.wind)
+ if(p.wind&&p.flyaways!==false)lockRig.draw(g,looseHair(q),p.wind)
+ if(p.wind)({model,images}=skin.bundle(model,images))
  if(skin.gpu(g,model,images,p,q)){
    q.renderer='WebGL2';handModel.draw(g,model,p,q,images.handPaint);return q
  }

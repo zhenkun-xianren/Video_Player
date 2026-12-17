@@ -2,6 +2,7 @@
 // The pose clock (120 Hz), manual fades and air clock are independent.
 ;(function(global){
 'use strict'
+const bunches=typeof module==='object'?require('./bunches.js'):global.QigongBunches
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
 const ease=(x,a=0,b=1)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
 const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
@@ -69,12 +70,13 @@ function override(){
 // of the three sections relative to the skull. The curl has a lighter spring.
 const stride=8
 function simulator(joints,hz){
+ const simulateBunches=bunches.simulator(hz)
  const chains=[joints.strandR,joints.strandL].map(([x,y],i)=>({
    x:x-joints.neck[0],y:y-joints.neck[1],sign:i?1:-1,
    last:[0,0],speed:[0,0],r:new Float64Array(stride),v:new Float64Array(stride)
  }))
  return p=>{
-   const angle=p.tilt*Math.PI/180,c=Math.cos(angle)-1,s=Math.sin(angle),result=[]
+   const angle=p.tilt*Math.PI/180,c=Math.cos(angle)-1,s=Math.sin(angle),result=[],roots=[]
    for(const b of chains){
      const {x,y,r,v,sign}=b
      const root=[p.weight+p.lean+x*c-y*s,p.drop+p.bow+x*s+y*c]
@@ -84,6 +86,7 @@ function simulator(joints,hz){
        b.last[j]=value;b.speed[j]=velocity
        return 880*Math.tanh(acc/880)
      })
+     roots.push([ax,ay])
      const load=(k,frequency,damping,target,a)=>{
        const w=frequency*(1+.047*sign)
        v[k]+=((target-r[k])*w*w-2*damping*w*v[k]-a)/hz
@@ -101,7 +104,7 @@ function simulator(joints,hz){
      load(7,16,.49,sign*.27*r[2]+r[1],ay*.56)
      result.push(...r)
    }
-   return result
+   return result.concat(simulateBunches(p,roots))
  }
 }
 function decorate(p,t,settings){
@@ -143,6 +146,7 @@ function hairWeights(x,y){
  return w
 }
 function weights(k,x,y){
+ if(bunches.has(k))return bunches.weights(k,x,y,hairWeights(x,y))
  if(k==='head'){
    if(x<190||x>303)return hairWeights(x,y)
    if(y<65){
@@ -231,13 +235,14 @@ function solve(q,p,translate,mul,about){
      }
    }
  }
+ bunches.solve(q,p,about)
  axis('lipCenter',0,(smile*.44+.34*worry)/.18)
  const lead=Math.min(wind,1)*((p.locks?.[0]||0)*.52+(p.locks?.[8]||0)*.48)
  q.crown=about(q.head,[222,57],clamp(lead*1.6+flow*wind*5.7,-12,12))
  put('fringe',clamp(lead*.47+flow*wind*.78,-2,2)/.24,(-Math.abs(lead)*.18)/.24)
  put('part',clamp(lead*.27+flow*wind*.48,-1.45,1.45)/.24,0)
 }
-const api={weights,solve,simulator,expression,decorate,transition,blink,override,moods}
+const api={bunches,weights,solve,simulator,expression,decorate,transition,blink,override,moods}
 if(typeof module==='object')module.exports=api
 else global.QigongPortrait=api
 })(globalThis)
