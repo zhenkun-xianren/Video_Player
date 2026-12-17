@@ -30,12 +30,30 @@ function guide([side,width,points],id){
 const guides=paths.map(guide)
 const colors=['#a34f62','#c97480','#e39498']
 const bands=[[-1,1],[-.77,.72],[-.48,-.18]]
-function geometry(q,bind,weights){
- const p=q.pose,wind=p.wind??0,t=p.air||0
- return guides.map(({side,width,origin,links,id})=>{
-   const [x,y]=origin
-   const start=bind([x,y,Object.entries(weights('head',x,y))],q)
+// Pin the root and its tangent to the visible painted strand. The layer
+// boxes are the same UV coordinates used by the runtime and Blender.
+const parents=['arcR','arcR','rollR','arcL','rollL','coilL','coilL']
+function attach(skin,parts){
+ const model={layers:Object.fromEntries(parts.map(({id,box})=>[id,{box}]))}
+ return guides.map(({origin:[x,y],id})=>{
+   const name=parents[id]
+   const root=skin.pin(model,name,[x,y])
+   const along=skin.pin(model,name,[x+5,y]),across=skin.pin(model,name,[x,y+5])
+   return q=>{
+     const point=root(q),u=along(q),v=across(q)
+     // Polar rotation of the local frame. Ignore shear and scale so the
+     // links retain their own length even as the parent ribbon bends.
+     const roll=Math.atan2(u[1]-point[1]-v[0]+point[0],u[0]-point[0]+v[1]-point[1])
+     return {point,roll}
+   }
+ })
+}
+function geometry(q,anchors){
+ const p=q.pose,wind=p.wind??0,breeze=p.breeze??wind,t=p.air||0
+ return guides.map(({side,width,links,id})=>{
+   const {point:start,roll}=anchors[id](q)
    const [a,b]=q.head
+   const angle0=Math.atan2(b,a),bend=.18*Math.tanh((roll-angle0)/.18)
    const points=[start],normals=[]
    const r=(p.locks||[]).slice(side*8,side*8+8)
    const dir=side?1:-1,phase=t*(2.05+.08*id)+1.86*id
@@ -44,15 +62,15 @@ function geometry(q,bind,weights){
    for(const [i,[angle,len]] of links.entries()){
      const f=i/(links.length-1)
      const gust=.154*Math.sin(phase-3.42*f)+.068*Math.sin(1.62*phase-4.7*f)
-     const wave=wind===0?0:Math.tanh((wind*gust+response+dir*twist*f)*2.1)*.46
-     const theta=angle+Math.atan2(b,a)+wave*(.46+f)
+     const wave=Math.tanh((breeze*.78*gust+Math.min(wind,1)*(response+dir*twist*f))*2.1)*.46
+     const theta=angle+angle0+bend*(1-f)**2+wave*(.22+1.16*f)
      const [u,v]=points.at(-1)
      points.push([u+Math.cos(theta)*len,v+Math.sin(theta)*len])
    }
    for(let i=0;i<points.length;i++){
      const f=i/links.length,prev=points[Math.max(0,i-1)],next=points[Math.min(i+1,links.length)]
      const dx=next[0]-prev[0],dy=next[1]-prev[1]
-     const turn=f*6.6+id+(wind?Math.sin(phase-f*2.4)*.84+twist:0)
+     const turn=f*6.6+id+Math.min(1,breeze)*Math.sin(phase-f*2.4)*.84+Math.min(1,wind)*twist
      const thick=.54*width*(.79+.21*Math.cos(turn))*(1-.84*f**1.85)
      const radius=Math.max(1.02,thick)*Math.min(1,(1-f)*10+.02)/Math.hypot(dx,dy)
      normals.push([-dy*radius,dx*radius])
@@ -85,7 +103,7 @@ function draw(destination,locks,strength){
  destination.save();destination.globalAlpha*=.86*Math.min(strength,1)
  destination.drawImage(buffer,0,0);destination.restore()
 }
-const api={geometry,draw,edge,colors,bands}
+const api={attach,geometry,draw,edge,colors,bands,parents}
 if(typeof module==='object')module.exports=api
 else global.QigongLocks=api
 })(globalThis)

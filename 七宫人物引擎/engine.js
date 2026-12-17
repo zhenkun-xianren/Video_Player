@@ -62,6 +62,15 @@ function create(model,lib){
  validate(model,lib)
  const channels=lib.channels
  const zero=()=>Object.fromEntries(channels.map(k=>[k,0]))
+ // Reserve a quiet window around an intentional eye closure. Compare the
+ // centre of each automatic blink, so the entire blink is kept or skipped.
+ const eyelids=new Map(Object.entries(lib.actions).map(([id,action])=>{
+   const intervals=[...(action.blinks||[])]
+   for(const [start,key]of action.parts){
+     for(const [a,b]of lib.curves[key].blinks||[])intervals.push([a+start,b+start])
+   }
+   return [id,intervals]
+ }))
  // Variable holds keep vowels legible and reserve a real rest at phrase boundaries.
  function lip(t,end=Infinity){
    const seq=lib.speechPattern,phase=t%seq.at(-1)[0]
@@ -135,6 +144,13 @@ function create(model,lib){
    const a=clamp(t*hz,0,rows.length-1),i=Math.floor(a),u=a-i
    const left=rows[i],right=rows[i+1]||left
    for(const [j,k] of dynamic.entries())p[k]=clamp(p[k]+(1-u)*left[j]+u*right[j],...model.limits[k])
+   const duration=lib.actions[id].duration
+   const phase=t%duration
+   p.blinkGaps=eyelids.get(id).map(([start,end])=>{
+     const mid=(start+end)*.5
+     const gap=mid-phase
+     return [gap-duration*Math.round(gap/duration),.64+(end-start)*.5]
+   })
    p.feeling=portrait.expression(lib.actions[id],t,lib)
    p.locks=left.slice(dynamic.length).map((x,k)=>(x*(1-u)+u*right[dynamic.length+k])||0)
    return p
@@ -142,7 +158,7 @@ function create(model,lib){
  // Transitions carry joint displacement and velocity forward, never two pictures.
  function player(initial='idle'){
    let id=initial,age=0,elapsed=0,blend=null
-   function sample(t=age){
+   function body(t){
      const p=pose(id,t)
      if(blend&&t<blend.end){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
@@ -163,6 +179,25 @@ function create(model,lib){
      }
      return p
    }
+   // Re-integrate the hair against the head path actually shown during
+   // a cut. Cache only the short transition; scrubbing remains stateless.
+   function sample(t=age){
+     const p=body(t)
+     if(!blend||t>=blend.settle)return p
+     const {history,step,settle,duration}=blend
+     const frame=t*hz,i=Math.floor(frame),u=frame-i
+     while(history.length<=i+1){
+       const at=history.length/hz
+       history.push(step(body(at)))
+     }
+     const z=clamp((t-duration)/(settle-duration),0,1)
+     const mix=z*z*z*(10+z*(-15+6*z))
+     p.locks=history[i].map((v,j)=>{
+       const physical=v+u*(history[i+1][j]-v)
+       return physical+mix*(p.locks[j]-physical)
+     })
+     return p
+   }
    return {
      get id(){return id},get age(){return age},get elapsed(){return elapsed},
      get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&age<blend.end)},
@@ -177,6 +212,8 @@ function create(model,lib){
      },
      play(next,instant=false){
        const origin=sample(),h=.001,prior=sample(Math.max(0,age-h))
+       const prev=age>0?sample(Math.max(0,age-1/hz)):blend?.prior||origin
+       const dt=age>0?Math.min(age,1/hz):blend?.dt||1/hz
        id=Object.hasOwn(lib.actions,next)?next:'idle'
        const goal=pose(id,0),offset=zero(),speed=zero()
        for(const k of channels){offset[k]=origin[k]-goal[k];speed[k]=(origin[k]-prior[k])/h}
@@ -189,7 +226,10 @@ function create(model,lib){
        }
        const pin=origin[model.contact.channel]
        const free=Math.max(1-pin,clamp((Math.abs(origin.foreL)-7)/15,0,1))
-       blend=instant?null:{origin,offset,speed,duration,end:duration+.12*free,free,pin}
+       const settle=Math.min(duration+.5,.985)
+       blend=instant?null:{origin,offset,speed,duration,end:duration+.12*free,free,pin,
+         settle,prior:prev,dt,history:[origin.locks],
+         step:portrait.simulator(model.joints,hz,{origin,prev,dt})}
        age=0
      },
      sample
@@ -254,7 +294,8 @@ function create(model,lib){
      advance(dt){if(from&&Number.isFinite(dt)&&dt>=0){age+=dt;if(age>=duration)from=null}}
    }
  }
- return {pose,player,decorate,hands,lip,expressions:portrait.override}
+ return {pose,player,decorate,hands,lip,expressions:portrait.override,
+   expressionLabel:(id,t)=>portrait.expressionLabel(lib.actions[id]||lib.actions.idle,t)}
 }
 const translate=(x,y)=>[1,0,0,1,x,y]
 function mul(a,b){
@@ -341,7 +382,8 @@ function draw(g,model,images,p){
  handModel.draw(g,model,p,q,images.handPaint)
  return q
 }
-function looseHair(q){return lockRig.geometry(q,skin.bind,portrait.weights)}
+const hairAnchors=lockRig.attach(skin,portrait.bunches.parts)
+function looseHair(q){return lockRig.geometry(q,hairAnchors)}
 const api={looseHair,handModel,motion,create,solve,draw,xy,validate}
 if(typeof module==='object')module.exports=api
 else global.Qigong=api

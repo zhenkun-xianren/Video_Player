@@ -37,8 +37,14 @@ const smooth=(x,a,b)=>{const u=Math.min(1,Math.max(0,(x-a)/(b-a)));return u*u*(3
 const sideOf=p=>p.id.endsWith('R')?0:1
 // Damped angular followers, one chain per lock. Integrate on the fixed
 // animation clock so that seeking, interrupted gestures and export agree.
-function simulator(hz){
- const state=parts.map(()=>({position:[0,0,0],velocity:[0,0,0]}))
+function simulator(hz,seed,offset){
+ const state=parts.map((_,i)=>{
+   if(!seed)return {position:[0,0,0],velocity:[0,0,0]}
+   const k=offset+i*3
+   const position=seed.origin.locks.slice(k,k+3)
+   const velocity=position.map((x,j)=>(x-seed.prev.locks[k+j])/seed.dt)
+   return {position,velocity}
+ })
  return (pose,roots)=>{
    const angles=[]
    parts.forEach((part,i)=>{
@@ -53,7 +59,7 @@ function simulator(hz){
        const a=j===2?part.bend:part.root,b=j===0?part.bend:part.end
        const dx=b[0]-a[0],dy=b[1]-a[1]
        const torque=(dy*ax-dx*ay)/Math.hypot(dx,dy)
-       v[j]+=((drive-x[j])*w*w-2*part.damping*w*v[j]+torque*(.9+.09*j))/hz
+       v[j]+=((drive-x[j])*w*w-2*part.damping*w*v[j]*(seed?1.13:1)+torque*(.9+.09*j))/hz
        x[j]+=v[j]/hz
        angles.push(x[j])
      }
@@ -62,7 +68,7 @@ function simulator(hz){
  }
 }
 function solve(q,p,about){
- const wind=p.wind??0,t=p.air||0
+ const wind=p.wind??0,t=p.air||0,breeze=p.breeze??wind
  parts.forEach((part,i)=>{
    const {id,phase,arc,root,bend,end}=part
    const cheek=id.startsWith('cheek'),lower=id.startsWith('coil')
@@ -73,7 +79,7 @@ function solve(q,p,about){
      const a=gust-.72*j
      const air=.63*Math.sin(a)+.27*Math.sin(1.6*a+.39*arc)+.22*Math.sin(.89*t-j)
      const input=p.locks?.[16+3*i+j]||0
-     return strength*limit(Math.min(1,wind)*input+amplitude*wind*air,max)
+     return strength*limit(Math.min(1,wind)*input+amplitude*breeze*air,max)
    }
    const wave=angle(0,lower?8.2:8.4,12)
    const flex=angle(1,7.1,10.5)

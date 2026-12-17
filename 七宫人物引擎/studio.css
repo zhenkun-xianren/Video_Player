@@ -149,3 +149,7 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
  #portrait,#detail{top:12px;right:9px;min-height:29px;font-size:11px;padding:5px 7px}
  #portrait{right:102px}.portraitBar{gap:12px}.portraitBar label{gap:7px}
 }
+
+.faceState{display:flex;align-items:center;gap:12px;color:#533343;font-weight:600;font-size:13px}
+.faceState output{display:flex;align-items:center;flex:1;align-self:stretch;padding:0 11px;font-size:12px;color:#772c4a;border-radius:9px;background:#f8eef2}
+.faceState output::before{content:"";height:6px;width:6px;border-radius:50%;background:#ae5974;margin-right:8px}

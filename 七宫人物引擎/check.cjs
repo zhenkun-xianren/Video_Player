@@ -1,7 +1,7 @@
 const {read,root,model}=require('./local.cjs')
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
 const {createCanvas,loadImage}=require('@napi-rs/canvas')
-const out=path.join(root,'Reports/0.5.1')
+const out=path.join(root,'Reports/0.5.2')
 const verify=(v,msg)=>assert(v,msg)
 async function test(){
  const {rig,meta,lib,imgs,ctl}=await read()

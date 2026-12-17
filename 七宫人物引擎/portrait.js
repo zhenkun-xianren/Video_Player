@@ -9,6 +9,7 @@ const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
 const neutral=[0,0,0,0,0,0,0,0]
 // Smile, lid squeeze, brow rise, asymmetry, gaze X/Y, brow worry, closed smile.
 const moods={
+ attentive:[.13,-.06,.31,.09,0,-.04,.12,0],
  soft:[.66,.29,.28,.04,0,.06,0,0],
  joy:[1,.26,.45,.08,0,-.1,0,1],
  curious:[.1,-.18,.82,.64,.48,-.37,.16,0],
@@ -19,34 +20,43 @@ const moods={
  glance:[.3,-.08,.37,-.4,.91,-.12,.1,0],
  invite:[.55,.09,.3,.26,-.83,.23,0,0]
 }
-// Cues attach to body curves so the same timing survives clip composition.
-const cues={
- waveBody:[[.38,'curious'],[.88,'bright'],[1.31,'bright'],[1.55,'joy'],[1.78,'joy'],[2.07,'bright'],[2.58,'soft'],[3.03,'soft']],
- presentBody:[[.54,'invite'],[.93,'bright'],[1.47,'soft'],[1.95,'glance'],[2.32,'bright'],[2.85,'soft']],
- guideBody:[[.49,'glance'],[.84,'curious'],[1.19,'curious'],[1.54,'intent'],[1.9,'intent'],[2.36,'bright']],
- showBody:[[.51,'glance'],[1.02,'curious'],[1.38,'bright'],[1.91,'soft'],[2.3,'invite']],
- raiseBody:[[.63,'bright'],[1.22,'soft'],[1.65,'bright'],[2.16,'soft']],
- listen:[[.39,'curious'],[.85,'curious'],[1.18,'gentle'],[1.65,'soft'],[1.92,'soft']],
- tilt:[[.43,'glance'],[.82,'curious'],[1.24,'curious'],[1.56,'soft']],
- talk:[[.26,'invite'],[.62,'bright'],[1.19,'soft'],[1.52,'gentle'],[1.84,'intent'],[2.23,'curious'],[2.57,'bright'],[2.89,'soft']],
- nod:[[.23,'soft'],[.53,'joy'],[.73,'joy'],[.97,'soft']],
- dualNod:[[.51,'bright'],[.88,'soft'],[1.36,'gentle'],[1.68,'joy'],[1.82,'joy'],[2.12,'bright'],[2.56,'soft']],
- answer:[[.58,'bright'],[1.17,'soft'],[1.66,'joy'],[2.05,'bright'],[2.37,'soft']]
+// One expression per body gesture. The hand, lips and scripted eyelids
+// keep their own timing. Composite clips reuse the same gesture binding.
+const profiles={
+ presentBody:['invite','亲切',.44,.56],
+ waveBody:['bright','微笑',.48,.58],
+ showBody:['glance','侧望',.52,.49],
+ guideBody:['glance','侧望',.46,.54],
+ raiseBody:['soft','浅笑',.39,.53],
+ tilt:['curious','好奇',.38,.46],
+ listen:['attentive','专注',.34,.45],
+ talk:['neutral','自然',.38,.45],
+ nod:['soft','浅笑',.21,.32],
+ dualNod:['soft','浅笑',.45,.47],
+ answer:['soft','浅笑',.38,.43]
 }
 function expression(action,t,lib){
  for(const [start,key]of action.parts){
-   const track=cues[key],u=t-start
-   if(!track||u<=0)continue
+   const profile=profiles[key],u=t-start
+   if(!profile||u<=0)continue
    const d=lib.curves[key].keys.at(-1)[0]
    if(u>=d)continue
-   let a=0,value=neutral
-   for(const [b,name]of track){
-     if(u<b)return mix(value,moods[name],ease(u,a,b))
-     a=b;value=moods[name]
-   }
-   return mix(value,neutral,ease(u,a,d))
+   const [name,,attack,release]=profile
+   const amount=ease(u,0,attack)*ease(d-u,0,release)
+   return mix(neutral,moods[name]||neutral,amount)
  }
  return neutral
+}
+function expressionLabel(action,t){
+ // Retain the gesture label through its release; avoid flashing another
+ // expression in the short rest before the next section starts.
+ let first,active
+ for(const [start,key]of action.parts){
+   if(!profiles[key])continue
+   first??=profiles[key]
+   if(t>=start)active=profiles[key]
+ }
+ return (active||first)?.[1]||'自然'
 }
 function blink(t,start,end){
  // The upstroke of the lids takes longer than the downstroke.
@@ -69,22 +79,44 @@ function override(){
 // Each tied bunch has a separate moving attachment. Integrate the deflection
 // of the three sections relative to the skull. The curl has a lighter spring.
 const stride=8
-function simulator(joints,hz){
- const simulateBunches=bunches.simulator(hz)
+function simulator(joints,hz,seed){
+ const simulateBunches=bunches.simulator(hz,seed,2*stride)
  const chains=[joints.strandR,joints.strandL].map(([x,y],i)=>({
    x:x-joints.neck[0],y:y-joints.neck[1],sign:i?1:-1,
-   last:[0,0],speed:[0,0],r:new Float64Array(stride),v:new Float64Array(stride)
+   last:[0,0],speed:[0,0],acc:[0,0],r:new Float64Array(stride),v:new Float64Array(stride)
  }))
+ function anchor(p,{x,y}){
+   const angle=p.tilt*Math.PI/180,c=Math.cos(angle)-1,s=Math.sin(angle)
+   return [p.weight+p.lean+x*c-y*s,p.drop+p.bow+x*s+y*c]
+ }
+ if(seed){
+   const {origin,prev,dt}=seed
+   for(const [i,b]of chains.entries()){
+     b.last=anchor(origin,b)
+     const before=anchor(prev,b)
+     b.speed=b.last.map((v,k)=>(v-before[k])/dt)
+     for(let j=0;j<stride;j++){
+       const k=i*stride+j
+       b.r[j]=origin.locks[k]
+       b.v[j]=(origin.locks[k]-prev.locks[k])/dt
+     }
+   }
+ }
  return p=>{
-   const angle=p.tilt*Math.PI/180,c=Math.cos(angle)-1,s=Math.sin(angle),result=[],roots=[]
+   const result=[],roots=[]
    for(const b of chains){
-     const {x,y,r,v,sign}=b
-     const root=[p.weight+p.lean+x*c-y*s,p.drop+p.bow+x*s+y*c]
+     const {r,v,sign}=b
+     const root=anchor(p,b)
      const [ax,ay]=root.map((value,j)=>{
        const velocity=(value-b.last[j])*hz
        const acc=(velocity-b.speed[j])*hz
        b.last[j]=value;b.speed[j]=velocity
-       return 880*Math.tanh(acc/880)
+       const force=880*Math.tanh(acc/880)
+       if(!seed)return force
+       // During a handover, distribute the acceleration of a new root
+       // across several solver steps to avoid whipping the curl tips.
+       b.acc[j]+=0.28*(force-b.acc[j])
+       return b.acc[j]*0.65
      })
      roots.push([ax,ay])
      const load=(k,frequency,damping,target,a)=>{
@@ -109,7 +141,13 @@ function simulator(joints,hz){
 }
 function decorate(p,t,settings){
  const auto=t%5.6
- const blinkAmount=settings.blink===false?0:Math.max(blink(auto,1.39,1.51),blink(auto,4.45,4.57))
+ function automatic(start,end){
+   const amount=blink(auto,start,end)
+   if(!amount)return 0
+   const offset=(start+end)*.5-auto
+   return p.blinkGaps?.some(([gap,radius])=>Math.abs(gap-offset)<radius)?0:amount
+ }
+ const blinkAmount=settings.blink===false?0:Math.max(automatic(1.39,1.51),automatic(4.45,4.57))
  const f=p.feeling.slice()
  const drift=Math.sin(t*1.57)*.09
  f[4]+=drift;f[5]+=.055*Math.sin(t*2.7)
@@ -119,10 +157,10 @@ function decorate(p,t,settings){
  p.eyes=p.lid>.62
  p.air=t
  p.wind=settings.wind??1
+ p.breeze=settings.breeze??p.wind
 }
 function transition(p,origin,u){
  const t=ease(u)
- p.locks=mix(origin.locks,p.locks,t)
  p.feeling=mix(origin.feeling,p.feeling,t)
  p.lid=origin.lid+(p.lid-origin.lid)*ease(u,0,.5)
  p.eyes=p.lid>.62
@@ -195,7 +233,8 @@ function solve(q,p,translate,mul,about){
  const blink=p.lid??Number(p.eyes),closed=clamp(blink)
  const narrow=squeeze+(.76-squeeze)*closed
  const wind=p.wind??0,t=p.air||0
- const flow=wind===0?0:Math.sin(t*2.15)*.58+Math.sin(t*3.86)*.29+Math.sin(t*1.14)*.28
+ const breeze=p.breeze??wind
+ const flow=breeze===0?0:Math.sin(t*2.15)*.58+Math.sin(t*3.86)*.29+Math.sin(t*1.14)*.28
  for(const [index,side] of ['R','L'].entries()){
    const sign=index?1:-1
    const tension=rise+sign*asym
@@ -213,7 +252,7 @@ function solve(q,p,translate,mul,about){
    const r=(p.locks||[]).slice(index*stride,index*stride+stride)
    const air=(i,phase=0)=>{
      const a=t*(1.91+.13*sign)-.66*i+phase
-     return wind*(.62*Math.sin(a)+.25*Math.sin(1.84*a+.35*sign)+.23*Math.sin(.79*t+sign))
+     return breeze*(.62*Math.sin(a)+.25*Math.sin(1.84*a+.35*sign)+.23*Math.sin(.79*t+sign))
    }
    const soft=(v,m)=>m*Math.tanh(v/m)
    const spring=(j)=>Math.min(1,wind)*(r[j]||0)
@@ -238,11 +277,11 @@ function solve(q,p,translate,mul,about){
  bunches.solve(q,p,about)
  axis('lipCenter',0,(smile*.44+.34*worry)/.18)
  const lead=Math.min(wind,1)*((p.locks?.[0]||0)*.52+(p.locks?.[8]||0)*.48)
- q.crown=about(q.head,[222,57],clamp(lead*1.6+flow*wind*5.7,-12,12))
- put('fringe',clamp(lead*.47+flow*wind*.78,-2,2)/.24,(-Math.abs(lead)*.18)/.24)
- put('part',clamp(lead*.27+flow*wind*.48,-1.45,1.45)/.24,0)
+ q.crown=about(q.head,[222,57],clamp(lead*1.6+flow*breeze*5.7,-12,12))
+ put('fringe',clamp(lead*.47+flow*breeze*.78,-2,2)/.24,(-Math.abs(lead)*.18)/.24)
+ put('part',clamp(lead*.27+flow*breeze*.48,-1.45,1.45)/.24,0)
 }
-const api={bunches,weights,solve,simulator,expression,decorate,transition,blink,override,moods}
+const api={bunches,weights,solve,simulator,expression,expressionLabel,decorate,transition,blink,override,moods}
 if(typeof module==='object')module.exports=api
 else global.QigongPortrait=api
 })(globalThis)

@@ -27,8 +27,8 @@ await Promise.all(Object.entries(data).map(async([k,v])=>{
  const im=new Image();im.src=v;await im.decode();images[k]=im
 }))
 const engine=Qigong.create(model,lib),player=engine.player('demo')
-const hands=engine.hands(),expressions=engine.expressions()
-let portrait=false,wind=1,windTarget=1
+const hands=engine.hands()
+let portrait=false,wind=1,windTarget=1,breeze=1,breezeTarget=1
 const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
 let renderer='',detail=false,side='R',grip=0
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
@@ -36,7 +36,7 @@ const keys=['breath','blink','speaking','bones','flyaways']
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
 function redraw(){
  const width=720*canvas.width/canvas.height
- const state=config(),raw=hands.sample(player.sample()),p=engine.decorate(expressions.apply(raw),player.elapsed,{...state,wind})
+ const state=config(),raw=hands.sample(player.sample()),p=engine.decorate(raw,player.elapsed,{...state,wind,breeze})
  p.flyaways=state.flyaways
  g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
@@ -67,6 +67,8 @@ function redraw(){
  const d=player.duration,t=player.age
  $('time').max=d;$('time').value=t;$('time').style.setProperty('--pos',100*t/d+'%')
  $('clock').textContent=t.toFixed(2)+' / '+d.toFixed(2)+' s'
+ const expression=engine.expressionLabel(player.id,player.age)
+ if($('expression').value!==expression)$('expression').value=expression
  const a=lib.actions[player.id],last=a.markers?.findLast(m=>t>=m[0])
  $('active').textContent=state.bones?(grip>.99?'扶领接触':grip>.01?'松手 / 回位':'自由活动'):(last?last[1]:a.title)
  dirty=false
@@ -78,8 +80,12 @@ function focusFace(active){
  dirty=true
 }
 $('portrait').onclick=()=>{focusHand(false);focusFace(!portrait);redraw()}
-$('expression').onchange=()=>{expressions.set($('expression').value,player.sample());dirty=true}
-$('wind').onchange=()=>{windTarget=Number($('wind').value);dirty=true}
+$('wind').onchange=()=>{
+ const mode=$('wind').value
+ windTarget=mode==='still'?1:Number(mode)
+ breezeTarget=mode==='still'?0:windTarget
+ dirty=true
+}
 function focusHand(active){
  if(active)focusFace(false)
  detail=active
@@ -154,8 +160,7 @@ for(const [id,label] of [['dawn','晨光'],['night','星夜'],['room','卧室'],
 $('reset').onclick=()=>{
  for(const k of keys)$(k).checked=$(k).defaultChecked
  speed=1;$('speed').value='1';repeat=true;$('repeat').setAttribute('aria-pressed','true')
- $('expression').value='auto';expressions.set('auto',player.sample(),true)
- $('wind').value='1';wind=windTarget=1;focusFace(false)
+ $('wind').value='1';wind=windTarget=breeze=breezeTarget=1;focusFace(false)
  focusHand(false);setHand('auto',true);changeView('dawn');player.seek(0);choose('demo',true)
 }
 $('full').onclick=async()=>{
@@ -172,8 +177,9 @@ document.onkeydown=e=>{
 document.onvisibilitychange=()=>{prev=performance.now()}
 function frame(now){
  const dt=Math.max(0,(now-prev)*.001);prev=now
- if(expressions.moving&&!document.hidden){expressions.advance(dt);dirty=true}
- if(wind!==windTarget&&!document.hidden){
+ if((wind!==windTarget||breeze!==breezeTarget)&&!document.hidden){
+   breeze=breezeTarget+(breeze-breezeTarget)*Math.exp(-dt*12)
+   if(Math.abs(breeze-breezeTarget)<.002)breeze=breezeTarget
    wind=windTarget+(wind-windTarget)*Math.exp(-dt*12)
    if(Math.abs(wind-windTarget)<.002)wind=windTarget
    dirty=true
@@ -187,7 +193,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,detail,portrait,wind,expression:expressions.id,expressionMoving:expressions.moving,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

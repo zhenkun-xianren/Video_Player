@@ -11,7 +11,7 @@ from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
 assets = base / 'Models' / 'Daily-v4.1'
-out = base / 'Animation' / 'Daily-v5.1'
+out = base / 'Animation' / 'Daily-v5.2'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)

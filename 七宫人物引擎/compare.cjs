@@ -1,68 +1,44 @@
-// Stabilize the skull and suppress the same seven floating wisps in both
-// versions. Isolate the head without arm occlusion or camera tracking.
-const fs=require('node:fs'),path=require('node:path')
+// Repeat the same live cuts at normal speed and half speed. One actor,
+// a fixed camera, and no air force so only head motion drives the hair.
+const {read,root}=require('./local.cjs'),fs=require('node:fs'),path=require('node:path')
 const {createCanvas,GlobalFonts}=require('@napi-rs/canvas')
 const {spawn}=require('node:child_process'),{once}=require('node:events')
-const {read,root}=require('./local.cjs')
 const output=path.join(root,'Previews',require('./package.json').version)
 const font='C:/Windows/Fonts/msyh.ttc'
 if(fs.existsSync(font))GlobalFonts.registerFromPath(font,'StudioText')
 async function main(){
- if(!process.argv[2])throw Error('Provide a V0.5.0 source directory')
- const src=path.resolve(process.argv[2])
- const sessions=await Promise.all([require(path.join(src,'local.cjs')).read(),read()])
- const renderers=[require(path.join(src,'skin.js')),require('./skin.js')]
+ const {rig,imgs,meta,ctl,lib}=await read()
  fs.mkdirSync(output,{recursive:true})
- const frame=createCanvas(1440,900),g=frame.getContext('2d')
- const plate=createCanvas(930,610),ctx=plate.getContext('2d')
- const colors=['#70596b','#982852']
- function draw(t){
-   g.fillStyle='#fffbf9';g.fillRect(0,0,1440,900)
-   for(const [side,{ctl,rig,imgs,meta}] of sessions.entries()){
-     const x=720*side,skin=renderers[side]
-     const p=ctl.decorate(ctl.pose('demo',t),t,{wind:1})
-     const q=rig.solve(meta,{...p,upper:0,upperL:0,fore:0,foreL:0,pinL:0})
-     const {model,images}=side?skin.bundle(meta,imgs):{model:meta,images:imgs}
-     const grad=ctx.createLinearGradient(0,0,0,610)
-     grad.addColorStop(0,'#ece4ef');grad.addColorStop(1,'#fff0e5')
-     ctx.fillStyle=grad;ctx.fillRect(0,0,930,610)
-     ctx.save();ctx.translate(465,305);ctx.scale(2.11,2.11);ctx.translate(-240,-139)
-     const [a,b,c,d,u,v]=q.head
-     ctx.transform(a,-b,-c,d,-a*u-c*v,-b*u-d*v)
-     ctx.imageSmoothingQuality='high'
-     for(const [key,link] of model.layersOrder){
-       if((link!=='head'&&key!=='coat'&&!key.startsWith('cape')&&!key.startsWith('upper'))||key==='blink'&&!p.eyes||key.startsWith('mouth')&&key!=='mouth'+p.mouth)continue
-       if(skin.has(key))skin.draw(ctx,model,images[key],key,q)
-       else{
-         ctx.save();ctx.transform(...q.head)
-         ctx.drawImage(images[key],...model.layers[key].box);ctx.restore()
-       }
-     }
-     ctx.restore()
-     g.drawImage(plate,x+5,72,710,466)
-     for(const [i,centre] of [143,338].entries()){
-       g.drawImage(plate,465+(centre-240)*2.11-134,305-117,268,236,x+5+i*358,545,352,310)
-     }
-     g.fillStyle=colors[side];g.font='bold 26px Arial';g.fillText(side?'V0.5.1':'V0.5.0',x+25,46)
-     g.font='23px StudioText';g.fillText(side?'主发束分层':'原版主发束',x+161,46)
-     g.font='21px Consolas';g.fillText(t.toFixed(2)+' s',x+593,46)
-   }
-   g.fillStyle='#70596b';g.font='19px StudioText'
-   g.fillText('固定头部，隐藏外围细发，放下手臂   /   下方放大两侧马尾内部的卷发',24,883)
-   g.fillStyle=colors[1];g.fillRect(0,894,1440*t/16,6)
- }
- draw(4.27)
- fs.writeFileSync(path.join(output,'主发束新旧对照.png'),frame.toBuffer('image/png'))
- if(process.argv.includes('--sheet'))return
- const dest=path.join(output,'主发束对照_隐藏外围细发.mp4')
- const child=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','1440x900','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',dest],{windowsHide:true,stdio:['pipe','ignore','inherit']})
+ const dest=path.join(output,'挥手转倾听_无风慢放.mp4')
+ const canvas=createCanvas(960,880),g=canvas.getContext('2d')
+ const child=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','960x880','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',dest],{windowsHide:true,stdio:['pipe','ignore','inherit']})
  const done=once(child,'close')
- for(let n=0;n<480;n++){
-   draw(n/30)
-   if(!child.stdin.write(frame.data()))await once(child.stdin,'drain')
+ const plan=new Map([[66,'listen'],[174,'nod'],[234,'idle']])
+ const frames=300
+ const background=g.createLinearGradient(0,75,0,880)
+ background.addColorStop(0,'#e5e2f1');background.addColorStop(1,'#ffebdf')
+ for(const step of [2,1]){
+   const player=ctl.player('wave')
+   for(let frame=0;frame<frames;frame+=step){
+     if(frame)player.advance(step/60)
+     if(plan.has(frame))player.play(plan.get(frame))
+     const p=ctl.decorate(player.sample(),player.elapsed,{wind:1,breeze:0})
+     g.fillStyle=background;g.fillRect(0,0,960,880)
+     g.save();g.translate(480,78);g.scale(2,2);g.translate(-240,0)
+     g.imageSmoothingQuality='high';rig.draw(g,meta,imgs,p);g.restore()
+     g.fillStyle='#fffaf7';g.fillRect(0,0,960,78)
+     g.fillStyle='#8c2950';g.font='bold 27px StudioText';g.fillText(lib.actions[player.id].title,34,49)
+     g.fillStyle='#66495d';g.font='23px StudioText'
+     g.fillText(ctl.expressionLabel(player.id,player.age),230,49)
+     g.fillText('无风跟随',632,49)
+     g.font='bold 23px Arial';g.fillText(step===2?'1.0×':'0.5×',833,49)
+     g.fillStyle='#af4569';g.fillRect(0,74,960*frame/frames,4)
+     if(frame===102&&step===2)fs.writeFileSync(path.join(output,'倾听.png'),canvas.toBuffer('image/png'))
+     if(!child.stdin.write(canvas.data()))await once(child.stdin,'drain')
+   }
  }
  child.stdin.end()
  if((await done)[0]!==0)throw Error('Video encode failed')
- console.log(dest,480)
+ console.log(dest,frames*1.5)
 }
 main().catch(e=>{console.error(e);process.exitCode=1})
