@@ -3,14 +3,14 @@ const {createCanvas}=require('@napi-rs/canvas')
 const {read,root}=require('./local.cjs')
 const sceneFactory=require('./scene.js')
 const {spawn}=require('node:child_process'),{once}=require('node:events')
-const out=path.join(root,'Previews/0.5.5')
+const out=path.join(root,'Previews/0.5.6')
 async function main(){
  const {meta,lib,ctl,imgs,rig}=await read()
  const scene=sceneFactory(rig,meta,imgs)
  const fps=30,n=fps*lib.actions.demo.duration
  const c=createCanvas(720,1080),g=c.getContext('2d')
- const marks=[130,151,192,250,285,364],sheet=createCanvas(3*360,2*540),sh=sheet.getContext('2d')
- const f=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','720x1080','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',path.join(out,'七宫V0.5.5_衣料碰撞.mp4')],{windowsHide:true,stdio:['pipe','ignore','inherit']})
+ const marks=[43,84,151,179,257,367],sheet=createCanvas(3*360,2*540),sh=sheet.getContext('2d')
+ const f=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','720x1080','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',path.join(out,'七宫V0.5.6_发束碰撞.mp4')],{windowsHide:true,stdio:['pipe','ignore','inherit']})
  const done=once(f,'close')
  for(let i=0;i<n;i++){
    const t=i/fps

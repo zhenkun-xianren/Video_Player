@@ -63,7 +63,9 @@ function geometry(q,anchors){
      const f=i/(links.length-1)
      const gust=.154*Math.sin(phase-3.42*f)+.068*Math.sin(1.62*phase-4.7*f)
      const wave=Math.tanh((breeze*.78*gust+Math.min(wind,1)*(response+dir*twist*f))*2.1)*.46
-     const theta=angle+angle0+bend*(1-f)**2+wave*(.22+1.16*f)
+     // Reorient the tangent instead of pulling the end away from its root.
+     const brush=(q.hairContact?.bend[id]||0)*f*(2-f)
+     const theta=angle+angle0+bend*(1-f)**2+wave*(.22+1.16*f)+brush
      const [u,v]=points.at(-1)
      points.push([u+Math.cos(theta)*len,v+Math.sin(theta)*len])
    }

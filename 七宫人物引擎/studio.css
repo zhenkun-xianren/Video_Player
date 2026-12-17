@@ -54,7 +54,9 @@ h3{font-size:16px;letter-spacing:.4px}
 #buttons [aria-pressed=true]{border-color:#bf698a;background:var(--pale);color:#942d57;font-weight:bold}
 .options,.backgrounds{border-top:1px solid var(--edge);padding-top:20px}
 #switches{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 24px}
-#contactHint{font-size:12px;color:#86562b}
+#contactHint{font-size:12px;color:#86562b;white-space:nowrap}
+#contactHint b{color:#1764a9;font-weight:600}
+#hairCollision:disabled{opacity:.45;cursor:default}
 @media(max-width:415px){#switches{grid-template-columns:repeat(2,1fr)}#contactHint{font-size:11px}}
 label{display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:13px}
 input[type=checkbox]{appearance:none;margin:0;cursor:pointer;width:33px;height:19px;border-radius:20px;background:#d7cfd5;transition:background .15s}
