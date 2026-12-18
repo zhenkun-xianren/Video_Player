@@ -227,7 +227,7 @@ function draw(g,model,p,q,texture,quality,only){
    if(!resolveTargets.has(scale))resolveTargets.set(scale,canvas(samples.width,samples.height))
    const image=resolveTargets.get(scale),filter=image.getContext('2d')
    filter.clearRect(0,0,image.width,image.height)
-   filter.filter='blur('+(scale*.39)+'px)'
+   filter.filter='blur('+(scale*(model.scarfB?.13:.39))+'px)'
    filter.drawImage(samples,0,0)
    g.save()
    g.transform(...transform)

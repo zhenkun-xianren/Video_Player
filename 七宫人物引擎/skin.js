@@ -11,7 +11,7 @@ const smooth=(x,a,b)=>{
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
-const has=k=>facial(k)||['legR','legL','coat','upperR','foreR','foreL','upperL','capeL'].includes(k)
+const has=k=>facial(k)||['tailB','legR','legL','coat','upperR','foreR','foreL','upperL','capeL'].includes(k)
 function weights(k,x,y,joints){
  if(k==='upperL'){
    const into=smooth(y,224,265)
@@ -75,6 +75,43 @@ function weights(k,x,y,joints){
    frontRibbon:front-shortFold,shortFold:shortFold-shortTip,shortTip,
    backRibbon:back-longFold,longFold:longFold-longTip,longTip}
 }
+// Rig B uses a continuous hair mesh with overlapping lock influences.
+// The atlas has different curls, so the legacy cutout masks are not reused.
+function scarfWeights(k,x,y,joints){
+ if(k==='head'){
+   const result=portrait.weights(k,x,y)
+   if(x>183&&x<302)return result
+   const side=x<240?'R':'L'
+   // Combine neighbouring bends across the parting instead of cutting
+   // separate strips out of the new drawing at the old UV seams.
+   const s=smooth(Math.abs(x-240),63,146)
+   const u=smooth(y,95,177),v=smooth(y,137,236)
+   const add=(name,f)=>{
+     const w=portrait.bunches.weights(name,x,y,result)
+     for(const key of new Set([...Object.keys(result),...Object.keys(w)])){
+       result[key]=(1-f)*(result[key]||0)+f*(w[key]||0)
+     }
+   }
+   add('roll'+side,(1-s)*s*.7)
+   add('arc'+side,s*(1-.65*v)*.66)
+   add('coil'+side,u*s*.62)
+   if(side==='L')add('loopL',v*s*.53)
+   return result
+ }
+ if(k==='tailB'){
+   const other=x<226
+   const intensity=other?smooth(y,196,270):smooth(y,219,352)
+   const tip=other?smooth(y,240,335):smooth(y,306,498)
+   return {torso:1-intensity,[other?'shortFold':'longFold']:intensity*(1-tip),[other?'shortTip':'longTip']:intensity*tip}
+ }
+ if(k==='legR'||k==='legL'){
+   const side=k.at(-1)
+   const knee=joints['knee'+side][1],ankle=joints['ankle'+side][1]
+   const hip=1-smooth(y,396,knee),shin=smooth(y,knee-18,knee+18),shoe=smooth(y,ankle-27,ankle+17)
+   return {pelvis:hip,['knee'+side]:(1-hip)*(1-shin),['shin'+side]:(1-hip)*shin-shoe,['shoe'+side]:shoe}
+ }
+ return weights(k,x,y,joints)
+}
 const meshes=new WeakMap()
 function mesh(model,k){
  let cache=meshes.get(model)
@@ -102,7 +139,7 @@ function mesh(model,k){
  const nx=xs.length-1,ny=ys.length-1,verts=[],tri=[]
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
    const u=xs[i],v=ys[j]
-   const influences=Object.entries(weights(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
+   const influences=Object.entries((model.scarfB?scarfWeights:weights)(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
    verts.push([u,v,influences])
    if(i&&j){
      const d=verts.length-1,c=d-1,b=d-nx-1,a=b-1
@@ -233,7 +270,7 @@ function surface(img,model,k){
  const old=surfaces.get(img)
  if(old&&old.model===model)return old
  const [x,y,w,h]=model.layers[k].box
- const sw=img.width,sh=img.height,pad=k.startsWith('leg')?78:48,scale=sw/w
+ const sw=img.width,sh=img.height,pad=k==='tailB'?155:k.startsWith('leg')?78:48,scale=sw/w
  const tw=sw+pad*2,th=sh+pad*2
  const buffer=canvas(tw,th),g=buffer.getContext('2d',{willReadFrequently:true})
  g.drawImage(img,0,0)

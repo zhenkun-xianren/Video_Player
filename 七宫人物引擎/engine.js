@@ -371,6 +371,7 @@ function create(model,lib){
      if(!from&&id==='auto')return p
      const u=clamp((time-release)/shape,0,1)
      const q={...p}
+     if(model.scarfB)q.bManual=from?((from.bManual||0)*(1-ease(u))+(id==='auto'?0:ease(u))):1
      // Contact and finger curl have different clocks. Free a resting hand
      // before making a fist. Reconnect once the returning fingers are open.
      if(!from)q[pin]=0

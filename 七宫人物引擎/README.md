@@ -1,8 +1,13 @@
-# 七宫动作工坊 V0.6.6
+# 七宫动作工坊 V0.7.0
 
-电脑端日常装从交叉站姿改为双脚略微错开。倾听时探步，思考时收步提跟，挥手时向侧面迈开。继续使用原来的上半身、表情和日语播报。其他服装、睡眠和开发板保持原样。
+电脑端日常立绘试用 B 款「轻扶围巾」。动作工坊默认展示自然待机。双击视频播放器目录下的「启动七宫日语同步.cmd」体验实时对话，选择日常装和全身。普通陪伴入口、其他服装、睡觉、唤醒和开发板沿用原版。
 
-## 查看脚步
+- 离线旧版在 `Previews/0.6.6/七宫动作工坊.html`。实时服务启动后，用 `http://127.0.0.1:8779/?sync=1&rig=066#outfit=normal` 载入 V0.6.6，用 `http://127.0.0.1:8779/?sync=1#outfit=normal` 回到 B 款。
+- `b-assets.cjs` 读取本机 `Art/日常立绘-B_轻扶围巾/B_轻扶围巾.png`，校验原图后生成 `Models/Daily-B-v1`。围巾、披肩和袖子被遮住的区域从同图相邻的纹样取样。头、双腿、围巾尾与各段衣袖独立绑定。
+- `b-tracks.cjs` 在动作时间线上增加扶巾、展开、抵颏、托肘等权重。播放器在切换和打断时保存这些权重。`scarf-b.js` 把原动作投射到 B 款的颈部和双臂。画面左侧的手对应角色右手。腕部跟随围巾布面，松手后向外挥动。另一只手从身侧起势。手指由原有立体关节驱动，局部轮廓与静态选稿有差别。
+- `b-check.cjs` 对 B 款各动作、打断和整段语音进行采样，检查手腕连接、扶巾、抵颏、耳边落点和画面边缘。`browser-test.cjs` 和 `live-check.cjs` 分别验证工坊和本地对话。其余基础测试保留原版绑定，用来检查共用模块。以下涉及 Daily-v4.5、pinL 和旧衣袖拆分的部分记录共用引擎与原版实现，B 款的接触和图层以本节为准。
+
+## 查看动作
 
 双击 `D:\QigongStudio\七宫动作工坊.html`，在全身视图点击「对话预览 · 22 s」。点击「显示骨骼」查看膝、踝和鞋尖。手型选「跟随」，视线选「随动作」。原交叉站姿版在 `Previews/0.6.5`。
 
@@ -12,7 +17,7 @@
 | 3.3 秒 | 脚已落地，身体放松，手仍在耳边 |
 | 4.4 至 6.1 秒 | 探出的脚收回，另一膝稍向内，提跟并托肘抵颏 |
 | 6.1 至 7.4 秒 | 脚跟放下，双手依次放松，随开口调整站姿 |
-| 10.4 至 11.8 秒 | 画面左侧的脚向侧方迈开，起身挥手，另一只手轻扶领口 |
+| 10.4 至 11.8 秒 | 画面左侧的脚向侧方迈开，松开围巾并挥手，另一只手自然放低 |
 | 11.86 秒 | 打断后收脚并重新集中注意力 |
 
 ## 腿部与鞋
@@ -49,7 +54,7 @@
 - 在动作库右上方点击「对话预览 · 22 s」。开头 6 秒模拟等待人声、持续倾听和思考，不启动麦克风。接下来使用原有的 16 秒日语音轨。单独的「日语播报」仍可查看原组合演示。
 - 在 3.3 秒看拢耳，4.26 秒看视线先行，5.54 秒看指尖停在下巴，11.08 秒看睁眼挥手。11.86 秒在两句话间模拟打断，原始日语音轨完整保留。按 Esc 可随时试验句中打断。退出预览时从当前帧的位置和速度接续下一个动作。
 - 本地对话和离线演示共用 `conversation.js`。实时对话按人声检测、录音、识别、文本返回、实际开播和中止事件推进。等待时保持放松，录音时侧头拢耳，长时间倾听也不会提前回到待机。回复时先做一次手势，后续动作由语气和呼吸带动。打断立即停止声音，嘴唇和肩颈分别在约 0.12 秒和 0.32 秒内收势。
-- `腿脚动作_新旧对照.mp4` 左右分别运行 V0.6.5 和 V0.6.6，采用同一组模拟事件、日语音轨和机位。对照画面保留全身和脚底，另有竖屏全身版和带双语字幕的特写版。
+- `B款_新旧对照.mp4` 左右分别运行 V0.6.6 和 V0.7.0，采用同一组模拟事件、日语音轨和机位。对照画面保留全身和脚底，另有竖屏全身版和带双语字幕的特写版。
 
 ## 画面与语气
 
@@ -85,9 +90,9 @@
 | 表情跟随 | 选「挥手」，中途点「打断并倾听」。表情栏只显示当前动作对应的表情，人物在切换时渐变 |
 | 发束惯性 | 选「头部特写」「无风跟随」，在点头和侧头之间切换，观察发饰下方的粗发束和发尾如何跟随、回弹和停稳 |
 | 主发束 | 在「素色」背景关闭「外围细发」。将「发丝」切到「自然」或「微风」可加入气流，「固定」则恢复原始轮廓 |
-| 手部 | 在「手部特写」中点「查看画面右手」，打开「显示骨骼」检查扶领和指节，试选「轻握拳」再恢复「跟随」 |
+| 手部 | 待机时点「手部特写」，打开「显示骨骼」检查扶围巾的指尖和腕部，试选「轻握拳」再恢复「跟随」 |
 
-Previews/0.6.6 含离线网页、日语有声全身演示、并排特写和供本地对话使用的渲染脚本。
+Previews/0.7.0 含离线网页、日语有声全身演示、并排特写和供本地对话使用的渲染脚本。
 
 ## 连续口型
 
@@ -196,6 +201,8 @@ npm install
 $env:QG_STUDIO = 'D:\QigongStudio-Example'
 node snapshot.cjs 'D:\desktop\视频播放器\七宫陪伴桌面版'
 node prepare.cjs
+# 先将本机 B 款原图按上面列出的相对路径放进资源目录
+node b-assets.cjs
 $voicePython = 'D:/desktop/Qwen 3B Q4/voice-local/.venv/Scripts/python.exe'
 # 首次构建时准备隔离的音素对齐依赖
 uv pip install --target D:/tool/QigongLipSync --python $voicePython --no-deps onnx==1.24.0 ml-dtypes==0.7.0
@@ -205,12 +212,12 @@ npm test
 npm run test:live
 node render.cjs --both
 node render.cjs --sheet
-node faces.cjs
+node openraster.cjs
 ```
 
-本地依赖使用陪伴桌面版的 Python 环境、Piper 日语模型和参考音色。可通过 QG_LIP_TOOLS 与 QG_VOICE_ROOT 指定对齐包和语音资源目录。如需复现对照，先把 Motions/v6.5 的 japanese.wav 和 japanese.json 复制到 Motions/v6.6，跳过生成台词的步骤。重新执行 japanese_demo.py 会生成新的一对文件，之后需重建网页、视频及 Blender。
+本地依赖使用陪伴桌面版的 Python 环境、Piper 日语模型和参考音色。可通过 QG_LIP_TOOLS 与 QG_VOICE_ROOT 指定对齐包和语音资源目录。如需复现对照，先把 Motions/v6.6 的 japanese.wav 和 japanese.json 复制到 Motions/v7.0，跳过生成台词的步骤。重新执行 japanese_demo.py 会生成新的一对文件，之后需重建网页和视频。
 
-已有 `Originals/Program5-v1` 时跳过 snapshot。prepare 校验原始归档和共同待机帧，输出 Models/Daily-v4.5。build 生成自包含 HTML 和 Motions/v6.6。环境变量 QG_STAGE 为 1 时仅生成分版预览。
+已有 `Originals/Program5-v1` 时跳过 snapshot。prepare 校验原始归档和共同待机帧，输出 Models/Daily-v4.5。b-assets 再编译 B 款图层。build 生成自包含 HTML 和 Motions/v7.0。环境变量 QG_STAGE 为 1 时仅生成分版预览。
 
 | 测试 | 检查范围 |
 |---|---|
@@ -240,16 +247,19 @@ node faces.cjs
 | check.cjs | 轮廓与接缝、裁切、动作打断和快速切换 |
 | browser-test.cjs | 离线页面、手型、骨骼、接触、特写、打断、视口和 WebGL2 与软件绘制的差异 |
 
-报告位于 `Reports/0.6.6`。浏览器可通过 CHROME_PATH 指定，打开网页时加 `?cpu` 强制软件绘制。FFMPEG 环境变量用于指定支持 libx264 的可执行文件。执行 `node render.cjs --sheet` 可导出三种姿势的并排画面。执行 `node render.cjs --portrait` 可生成全身和腿脚并排的带字幕视频。执行 `node compare.cjs <V0.6.5 源码目录>` 可生成同一音轨的新旧版对照。对照要求两个版本的 WAV 和音素表完全相同。运行 `node faces.cjs <V0.6.5 源码目录>` 可生成对齐的面部对照和手肘局部图。
+报告位于 `Reports/0.7.0`。浏览器可通过 CHROME_PATH 指定，打开网页时加 `?cpu` 强制软件绘制。FFMPEG 环境变量用于指定支持 libx264 的可执行文件。执行 `node render.cjs --sheet` 可导出四种姿势的并排画面。执行 `node render.cjs --portrait` 可生成全身和表情特写并排的带字幕视频。执行 `node compare.cjs <V0.6.6 源码目录>` 可生成同一音轨的新旧版对照。对照要求两个版本的 WAV 和音素表完全相同。
 
 ## 编辑工程和版本
 
+B 款的分层稿为 `Art/Daily-B-v1/七宫_B轻扶围巾_分层源稿.ora`。用 Krita 打开，图层中的手是待机参考。编辑后需手动同步到图层编译脚本。B 款试用版以网页和视频为准。
+
+以下 Blender 命令仅供原版 V0.6.6 使用，请在相应标签的源码中执行。
+
 ```powershell
-node openraster.cjs
 node performance.cjs
 & 'D:\tool\Blender-4.5.18\blender.exe' --background --factory-startup --disable-autoexec --python-exit-code 1 --python .\blender_scene.py -- $env:QG_STUDIO
 ```
 
 Krita 可打开 Art/Daily-v4.5 下的分层 ORA。Blender 工程在 Animation/Daily-v6.6，含 660 帧、日语音轨、两只手的形态键和内嵌纹理。Blender 使用已求解的姿势，编辑器中没有实时接触约束，轮廓采样会有差异。编辑后的图层需手动同步再构建网页。
 
-源码位于 `feature/character-system` 分支，标签为 `character-v0.6.6`。原画归档、模型、工程和视频保留在本机资源库。
+源码位于 `feature/character-system` 分支，标签为 `character-v0.7.0`。原画归档、模型、工程和视频保留在本机资源库。

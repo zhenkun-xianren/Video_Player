@@ -88,14 +88,21 @@ async function run(){
      player.play('listen')
      trace(rig.solve(meta,player.sample())).forEach((b,k)=>stats.maxCutDisplacement=Math.max(stats.maxCutDisplacement,distance(a[k],b)))
      player.advance(1)
-     assert.deepEqual(player.sample(),ctl.pose('listen',1))
+     // The arm settles in one second. An opposite step may finish
+     // landing up to 150 ms later on the independent footwork clock.
+     const {stride,...upperBody}=player.sample()
+     const {stride:target,...expected}=ctl.pose('listen',1)
+     assert.deepEqual(upperBody,expected)
+     assert(Math.abs(stride-target)<.17)
+     player.advance(.25)
+     assert.deepEqual(player.sample(),ctl.pose('listen',1.25))
    }
  }
  console.log(stats)
  assert(stats.maxTipStep<14)
  assert(stats.maxLengthError<1e-6&&stats.maxWristError<1e-6&&stats.minRenderMargin>3)
  assert(stats.maxCutDisplacement<1e-7)
- const dest=path.join(root,'Reports/0.6.6')
+ const dest=path.join(root,'Reports/0.7.0')
  fs.mkdirSync(dest,{recursive:true})
  fs.writeFileSync(path.join(dest,'hand-check.json'),JSON.stringify(stats,null,2)+'\n')
  console.log('PASS')

@@ -104,7 +104,7 @@ function frame(images,p,canvas){
    const lip=height*Math.sqrt(1-Math.min(1,s**power))-Math.abs(v-seam)
    const rounded=lip-Math.max(0,s-1)*half
    const distance=lerp(standard,rounded,strength?hush:0)
-   const cover=ease((distance+1.54)/2.85)
+   const cover=p.scarfB?ease((distance+.82)/1.54):ease((distance+1.54)/2.85)
    const tongue=ease((signed+.025+.05*u/width)*2.95)
    const rim=1-ease((distance+.4)/2.43)
    const fade=ease((v+4)/10),side=ease((u+7)/14)
@@ -118,7 +118,7 @@ function frame(images,p,canvas){
      const tone=lerp(shade[j],light[j],tongue)
      const warmth=deep*[3,1,-4][j]
      const pigment=lerp(lerp(tone,skin[j],tint),edge[j],clamp(rim*.15+shadow))+warmth
-     const lipTint=lerp(pigment,[151,67,71][j],expression*(.3*listen+.79*think+.58*greet))
+     const lipTint=lerp(pigment,(p.scarfB?[117,46,55]:[151,67,71])[j],expression*(.3*listen+.79*think+.58*greet))
      const highlight=Math.exp(-((s-.18)**2)*2-((v-3.64)**2)*1.5)*expression*.32
      pixels[offset+j]=lerp(lerp(skin[j],[255,247,224][j],highlight),lipTint,cover)
    }
@@ -126,7 +126,7 @@ function frame(images,p,canvas){
  }
  // Match the soft painted outline, including at the two lip corners.
  // Filter only the fully covered interior so no black leaks across alpha.
- for(const step of [4,4*w]){
+ for(const step of (p.scarfB?[]:[4,4*w])){
    const src=pixels.slice()
    for(let i=0;i<pixels.length;i+=4){
      if(src[i+3]===0||src[i+3]!==src[i+3-4*step]||src[i+3]!==src[i+3+4*step])continue

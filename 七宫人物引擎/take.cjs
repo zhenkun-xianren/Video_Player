@@ -1,6 +1,6 @@
 const {root}=require('./local.cjs')
 const path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypto')
-const dir=path.join(root,'Motions/v6.6')
+const dir=path.join(root,'Motions/v7.0')
 function take(){
  const file=path.join(dir,'japanese.wav'),meta=path.join(dir,'japanese.json')
  if(!fs.existsSync(file)||!fs.existsSync(meta))throw Error('请先在本地播报环境运行 japanese_demo.py')

@@ -30,7 +30,8 @@ from detector import Detectors
 import wardrobe
 import backdrop
 
-LIVE_PLAYER = Path(os.environ.get("QG_STUDIO", "D:/QigongStudio")) / "Previews/0.6.6/daily-live.js"
+LIVE_PLAYER = Path(os.environ.get("QG_STUDIO", "D:/QigongStudio")) / "Previews/0.7.0/daily-live.js"
+PREVIOUS_PLAYER = LIVE_PLAYER.parents[1] / "0.6.6/daily-live.js"
 MOTION_ASSETS = ROOT / "motion"
 MOTION_ATLAS = re.compile(r"/motion/(?:action|transition)-[a-z-]+\.png")
 MEDIA = {"/": ("index.html","text/html; charset=utf-8"), "/app.css": ("app.css","text/css; charset=utf-8")}
@@ -442,8 +443,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
         path = urlsplit(self.path).path
-        if path == "/daily-live.js" and LIVE_PLAYER.is_file():
-            data = LIVE_PLAYER.read_bytes()
+        player = {"/daily-live.js": LIVE_PLAYER, "/daily-live-066.js": PREVIOUS_PLAYER}.get(path)
+        if player and player.is_file():
+            data = player.read_bytes()
             self.header(200, "text/javascript; charset=utf-8", len(data))
             self.wfile.write(data)
             return
