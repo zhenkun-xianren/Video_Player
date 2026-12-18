@@ -44,7 +44,8 @@ function weights(k,x,y,joints){
  }
  if(k==='legs'){
    const hip=1-smooth(y,458,522),shoe=smooth(y,507,586)
-   return {pelvis:hip,knees:1-hip-shoe,root:shoe}
+   const left=smooth(x,230,262),knee=1-hip-shoe
+   return {pelvis:hip,kneeR:knee*(1-left),kneeL:knee*left,root:shoe}
  }
  if(facial(k))return portrait.weights(k,x,y)
  // Below the hem the long tail curves back towards the knees. Follow its
@@ -67,7 +68,8 @@ function weights(k,x,y,joints){
  // transforms equal their parent when the sleeve isn't touching the edge.
  const tuck=(1-smooth(x,175,222))*smooth(x,120,156)*smooth(y,284,318)*(1-smooth(y,347,394))
  const chest=cloth*(1-lower)*(1-r-l),hip=cloth*lower*(1-skirt)
- return {torso:chest*(1-tuck),tuckTorso:chest*tuck,collarR:cloth*(1-lower)*r,
+ const waist=chest*(1-tuck)*smooth(y,225,289)
+ return {torso:chest*(1-tuck)-waist,waist,tuckTorso:chest*tuck,collarR:cloth*(1-lower)*r,
    collarL:cloth*(1-lower)*l,pelvis:hip*(1-tuck),tuckPelvis:hip*tuck,skirt:hem-pleat,
    pleatR:x<246?pleat:0,pleatL:x<246?0:pleat,
    frontRibbon:front-shortFold,shortFold:shortFold-shortTip,shortTip,

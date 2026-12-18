@@ -43,7 +43,7 @@ function expression(action,t,lib){
    const profile=profiles[key],u=t-start
    if(!profile||u<=0)continue
    const d=lib.curves[key].keys.at(-1)[0]
-   if(u>=d)continue
+   if(t>=start+d)continue
    const [name,,attack,release]=profile
    const amount=ease(u,0,attack)*ease(d-u,0,release)
    return mix(neutral,moods[name]||neutral,amount)

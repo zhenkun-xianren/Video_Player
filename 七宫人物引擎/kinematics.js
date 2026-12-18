@@ -29,6 +29,15 @@ function arms(model){
    function projection(angle){
      // When the near hand reaches the chin the forearm turns into
      // the picture plane. Preserve the length and the IK derivative.
+     // The free hand crosses the body in front of the skirt. Its
+     // foreshortening peaks midway and vanishes at both endpoints.
+     if(side==='R'&&angle<0){
+       const span=-135*rad,t=clamp(angle/span,0,1)
+       const depth=(a+12*Math.sin(Math.PI*t)**2)*rad
+       const length=model.arms.length*Math.cos(depth)
+       const slope=-model.arms.length*Math.sin(depth)*12*rad*Math.PI*Math.sin(2*Math.PI*t)/span
+       return {length,slope,delta:axis.map(x=>x*(length-size))}
+     }
      const inward=side==='L'&&angle< -12*rad
      const span=inward?-56*rad:limit,delta=inward?10-a:b-a
      const t=clamp((angle+(inward?12*rad:0))/span,0,1),depth=(a+delta*smooth(t))*rad

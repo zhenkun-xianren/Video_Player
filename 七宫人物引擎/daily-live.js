@@ -46,7 +46,7 @@ async function create(original){
       const {base,age,phase,voice,at,timed,speaking,delivery,gain,raw}=state
       return {renderer:'daily-live',base,age,phase,camera:zoom,voice,at,timed,speaking,
         brow:(delivery?.brow||0)*gain,bow:(delivery?.bow||0)*gain,
-        lean:raw.lean,tilt:raw.tilt,focus:raw.focus.slice(),upperL:raw.upperL,pinL:raw.pinL,
+        weight:raw.weight,upper:raw.upper,fore:raw.fore,lean:raw.lean,tilt:raw.tilt,focus:raw.focus.slice(),upperL:raw.upperL,pinL:raw.pinL,
         face:raw.face.slice(),reachDepthL:raw.reachDepthL}
     }}
 }

@@ -3,6 +3,7 @@
 // its upper sleeve touches the scarf, its cuff can touch the skirt.
 ;(function(global){
 'use strict'
+const posture=typeof module==='object'?require('./posture.js'):global.QigongPosture
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 // C1 positive part, an upper bound on max(x,0) in the contact band.
@@ -63,7 +64,7 @@ function measure(model,q){
    const pt=probe.pin(q)
    const other=edge?edge.pin(q):group===0?nearest(pt,shoulder,elbow):nearest(pt,elbow,cuff)
    const dx=pt[0]-other[0],dy=pt[1]-other[1]
-   const gap=edge?dx:Math.hypot(dx,dy)
+   const gap=edge?dx:Math.hypot(dx,dy,posture.clearance(q.pose))
    const [u,v]=groups[group].dir
    // Project along the outward normal of the capsule. The distance to a
    // convex capsule can only increase faster than this supporting plane.

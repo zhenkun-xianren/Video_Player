@@ -2,6 +2,10 @@
 ;(function(global){
 'use strict'
 function studio(rig,model,images){
+ // Draw the actual skinned landmarks of the crossed stance in debug mode.
+ const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
+ const kneeR=skin.pin(model,'legs',[226,504]),kneeL=skin.pin(model,'legs',[263,504])
+ const waist=skin.pin(model,'coat',[246,288])
  function scene(g,p,options={}){
    const backdrop=options.backdrop||'dawn'
    g.save()
@@ -31,9 +35,10 @@ function studio(rig,model,images){
          g.strokeStyle='#442b47';g.lineWidth=1.6;g.stroke()
        }
      }
-     const hip=rig.xy(q.pelvis,model.joints.hip),knee=rig.xy(q.knees,model.joints.knee)
-     line([model.joints.footR,knee,model.joints.footL],'#c1ceff')
-     line([knee,hip,q.points[1],q.points[0]],'#ffec9f')
+     const hip=rig.xy(q.pelvis,model.joints.hip)
+     line([model.joints.footR,kneeR(q),rig.xy(q.pelvis,[264,388]),hip],'#c1ceff')
+     line([model.joints.footL,kneeL(q),rig.xy(q.pelvis,[226,388]),hip],'#c1ceff')
+     line([hip,waist(q),q.points[1],q.points[0]],'#ffec9f')
      line(q.points.slice(1),'#87ffe1')
      line([q.points[1],...q.left],'#fea7c7')
      for(const {point} of q.clothContact.contacts){

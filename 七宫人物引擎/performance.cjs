@@ -25,7 +25,7 @@ const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v6.4')
+const folder=path.join(root,'Animation','Daily-v6.5')
 fs.mkdirSync(folder,{recursive:true})
 const hair={layers:{},order:bound.layersOrder}
 // Reserve tile zero for the unchanged open eye. The other tiles include

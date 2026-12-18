@@ -4,6 +4,7 @@
 const faceRig=typeof module==='object'?require('./facial.js'):global.QigongFacial
 const prosody=typeof module==='object'?require('./prosody.js'):global.QigongProsody
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
+const posture=typeof module==='object'?require('./posture.js'):global.QigongPosture
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
 const motion=typeof module==='object'?require('./kinematics.js'):global.QigongKinematics
@@ -106,7 +107,7 @@ function create(model,lib){
    }
    for(const [start,key] of a.parts){
      const c=lib.curves[key],age=t-start
-     if(age<0||age>c.keys.at(-1)[0])continue
+     if(age<0||t>=start+c.keys.at(-1)[0])continue
      const d=c.keys.at(-1)[0]
      c.tracks.forEach((k,n)=>{
        // Keep the endpoints exact. Elbows, wrists and fingers settle in sequence.
@@ -217,7 +218,7 @@ function create(model,lib){
    let id=initial,age=0,elapsed=0,held=0,blend=null
    function body(t){
      const p=pose(id,t)
-     if(held>0)p.face=faceRig.at(lib.actions[id],t,held)
+     if(held>0){p.face=faceRig.at(lib.actions[id],t,held);posture.sustain(p,id,held)}
      if(blend&&t<.52)faceRig.transition(p,blend,t)
      if(blend&&t<blend.end){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
@@ -230,7 +231,12 @@ function create(model,lib){
          // Bring in an already moving destination without adding two
          // full arm swings. Carry the outgoing tangent through the cut.
          const enter=1-(1-u)**3
-         p[k]=clamp(start+(p[k]-start)*enter+left*((1+2*u)*blend.offset[k]+u*d*blend.speed[k]),...model.limits[k])
+         const across=blend.crossing&&posture.isReach(k)?blend.crossing:0
+         // For an opposite reach, aim first towards the hand's landing
+         // pose. Ease back onto the live curve as it nears that pose.
+         const towards=across?(blend.landing[k]-start)*(1-s)+(p[k]-start)*s:0
+         const approach=(p[k]-start)*enter*(1-across)+across*towards*s
+         p[k]=clamp(start+approach+left*((1+2*u)*blend.offset[k]+u*d*blend.speed[k]),...model.limits[k])
        }
        // Passing the hand between the ear and chin brings the elbow
        // forward. Shorten its projection only, with zero end velocities.
@@ -298,7 +304,15 @@ function create(model,lib){
        const goal=pose(id,0),offset=zero(),speed=zero()
        for(const k of channels){offset[k]=origin[k]-goal[k];speed[k]=(origin[k]-prior[k])/h}
        const travel=Math.max(Math.abs(offset.upperL)/80,Math.abs(offset.fore)/96,Math.abs(offset.foreL)/106,Math.abs(offset.palmL)/49)
-       const duration=.30+.44*Math.min(1,travel)
+       const fold=clamp(-offset.fore/135,0,1)
+       // A short reply may interrupt the reach while it is accelerating.
+       // Allow room to brake even though the arm has not travelled far.
+       const braking=clamp(-speed.fore/150,0,1)*clamp(-offset.fore/12,0,1)
+       // A folded elbow and a raised waving arm travel in opposite
+       // directions. Budget the full arc rather than adding both speeds.
+       const destination=keyed(id,.96).fore
+       const crossing=clamp((-offset.fore*destination-1250)/5800,0,1)
+       const duration=.30+.44*Math.min(1,travel)+.28*fold*fold*(3-2*fold)+.19*braking*(1-fold)+.42*crossing
        // Constrain incoming tangent at rapid interruptions to avoid overshooting a joint stop.
        for(const k of channels){
          const [lo,hi]=model.limits[k]
@@ -308,8 +322,8 @@ function create(model,lib){
        const free=Math.max(1-pin,clamp((Math.abs(origin.foreL)-7)/15,0,1))
        const across=id==='think'?-origin.upperL:id==='listen'?origin.upperL:0
        const bridge=clamp((across-44)/32,0,1)
-       const settle=Math.min(duration+.5,.985)
-       blend=instant?null:{origin,offset,speed,duration,bridge,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
+       const settle=Math.min(duration+.5,Math.max(.985,duration+.24))
+       blend=instant?null:{origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
          settle,prior:prev,dt,history:[{locks:origin.locks,fabric:origin.fabric,pressure:origin.pressure,hairLoad:origin.hairLoad}],
          step:secondary({origin,prev,dt})}
        held=0;age=0
@@ -428,7 +442,8 @@ function skeleton(model,raw,predict=false){
    return mul(mat,[size,0,0,size,x*(1-size),y*(1-size)])
  }
  const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
- const grip=predict?null:motion.contact(model,p,{torso,pelvis,collarR,collarL,skirt:about(pelvis,j.hip,p.hem)})
+ const stance=posture.stance(model,p,torso,translate,mul,about)
+ const grip=predict?null:motion.contact(model,p,{...stance,torso,pelvis,collarR,collarL,skirt:about(pelvis,j.hip,p.hem)})
  if(grip)p=grip.pose
  function project(matrix){
    const d=p.reachDepthL
@@ -465,7 +480,7 @@ function skeleton(model,raw,predict=false){
  const elbowOuterR=fold(-2.6,6.4),elbowInnerR=fold(-2.8,-2.7)
  const elbowTipR=fold(-6,0),shoulderCapR=fold(-1.2,1.3)
  const q={pose:p,grip,rimR,elbowOuterR,elbowInnerR,elbowTipR,shoulderCapR,root:translate(0,0),torso,pelvis,head,collarR,collarL,upper,fore,cuff,hand,upperL,foreL,cuffL,handL,delta,deltaL,
-  knees:translate(p.weight*model.balance.kneeFollow-.28*p.drop,p.drop*model.balance.kneeBend),
+  ...stance,
   strandR:about(head,j.strandR,p.hair),strandL:about(head,j.strandL,p.hair*.87),
   backRibbon:about(torso,j.backRibbon,p.scarf*.94),frontRibbon:about(torso,j.frontRibbon,p.scarf*.76),
   skirt:about(pelvis,j.hip,p.hem),
