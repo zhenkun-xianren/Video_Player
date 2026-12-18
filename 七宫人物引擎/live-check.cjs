@@ -30,7 +30,7 @@ const test=async()=>{
      const trace=window.trace=[]
      function observe(){
        const {clip,playing}=companion.inspect()
-       if(playing)trace.push([clip.at,clip.timed,clip.voice?.[0],clip.voice?.[1]])
+       if(playing)trace.push([clip.at,clip.timed,clip.voice?.[0],clip.voice?.[1],clip.brow,clip.bow])
        requestAnimationFrame(observe)
      }
      observe()
@@ -47,12 +47,15 @@ const test=async()=>{
    const trace=await tab.evaluate(()=>window.trace.splice(0))
    const aligned=trace.filter(r=>r[1]),peak=Math.max(...aligned.map(r=>r[2]))
    const packets=aligned.filter((r,i)=>!i||r[0]<aligned[i-1][0]-.01).length
-   const status={frames:trace.length,aligned:aligned.length,peak,packets}
+   const brow=Math.max(...aligned.map(r=>Math.abs(r[4]))),bow=Math.max(...aligned.map(r=>Math.abs(r[5])))
+   const status={frames:trace.length,aligned:aligned.length,peak,packets,brow,bow}
+   assert(brow>.06&&bow>.35,'speech gestures missing')
    console.log(status)
    assert(peak>.40&&aligned.some(r=>r[2]<.1)&&packets>=2)
    await ask()
    await tab.click('#interrupt')
    await tab.waitForFunction(()=>!companion.inspect().busy&&!companion.inspect().playing&&companion.inspect().clip.voice.every(x=>x===0))
+   await tab.waitForFunction(()=>{const c=companion.inspect().clip;return c.brow===0&&c.bow===0})
    await tab.waitForTimeout(350)
    assert.deepEqual((await inspect()).clip.voice,[0,0,0])
    await tab.goto(origin+'/#outfit=normal')

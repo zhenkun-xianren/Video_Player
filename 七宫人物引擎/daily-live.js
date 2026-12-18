@@ -12,6 +12,7 @@ async function create(original){
    speakBoth:'both',speakChest:'nod',comfort:'listen',bye:'wave',doubleWave:'wave',nodTwice:'nod'}
  let last=0,zoom=1,usingOriginal=false,read=null,speaking=false,reduced=false
  let voice=[0,0,0],releasing=null,elapsed=0,at=0,timed=false
+ let delivery=null,tail=null,gain=0
  const close=()=>{
    if(!releasing&&voice.some(x=>x>0))releasing={from:voice,at:elapsed}
  }
@@ -49,8 +50,18 @@ async function create(original){
        if(u===1)releasing=null
      }else voice=[0,0,0]
    }
+   if(reduced){
+     delivery=tail=null;gain=0
+   }else if(sound?.motion){
+     delivery=sound.motion(at,model.joints)
+     gain=delivery?1:0;tail=null
+   }else if(delivery){
+     tail??=elapsed
+     gain=QigongProsody.release(elapsed-tail)
+     if(!gain)delivery=tail=null
+   }
    const p=engine.decorate(player.sample(),reduced?0:player.elapsed,
-      {articulation:voice,breath:!reduced,wind:reduced?0:1,blink:!reduced})
+      {articulation:voice,delivery,deliveryGain:gain,breath:!reduced,wind:reduced?0:1,blink:!reduced})
    c.save()
    // Reserve the caption area below the shoes in full-body view.
    if(zoom>1){c.translate(240,35);c.scale(zoom,zoom);c.translate(-240,-35)}
@@ -58,12 +69,12 @@ async function create(original){
    Qigong.draw(c,model,images,p)
    c.restore()
  }
- return {change,draw,reset(){original.reset();usingOriginal=false;voice=[0,0,0];releasing=null;change('idle',false,true)},
+ return {change,draw,reset(){original.reset();usingOriginal=false;delivery=tail=null;gain=0;voice=[0,0,0];releasing=null;change('idle',false,true)},
     resting:original.resting,waking:original.waking,speechAtlas:original.speechAtlas,
     camera(mode){zoom=mode==='half'?1.85:1;original.camera(mode)},
     bindVoice(fn){read=fn},
     endSpeech(){speaking=false;close();original.endSpeech()},
-    inspect:()=>usingOriginal?original.inspect():{renderer:'daily-live',base:player.id,camera:zoom,voice,at,timed,speaking}}
+    inspect:()=>usingOriginal?original.inspect():{renderer:'daily-live',base:player.id,camera:zoom,voice,at,timed,speaking,brow:(delivery?.brow||0)*gain,bow:(delivery?.bow||0)*gain}}
 }
 global.QigongLive={create}
 })(globalThis)

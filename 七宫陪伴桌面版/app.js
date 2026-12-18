@@ -1,4 +1,4 @@
-import {stage, sample, previews, asleep} from './stage.js?v=live-060';
+import {stage, sample, previews, asleep} from './stage.js?v=live-061';
 import {Microphone} from './mic.js';
 
 const $=id=>document.getElementById(id);
@@ -218,7 +218,7 @@ class SpeechPlayback {
     const output=this.context.getOutputTimestamp?.();
     const clock=output?.contextTime>0?output.contextTime:this.context.currentTime;
     const time=Math.max(0,clock-this.started);
-    return {voice:this.driver.sample(time),time,timed:this.driver.timed};
+    return {voice:this.driver.sample(time),motion:this.driver.motion,time,timed:this.driver.timed};
   }
 
   add(encoded, text, motion, timing) {

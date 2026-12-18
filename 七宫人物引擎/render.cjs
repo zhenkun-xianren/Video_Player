@@ -3,7 +3,7 @@ const {createCanvas,GlobalFonts}=require('@napi-rs/canvas')
 const {read,root}=require('./local.cjs')
 const sceneFactory=require('./scene.js')
 const {spawn}=require('node:child_process'),{once}=require('node:events')
-const out=path.join(root,'Previews/0.6.0')
+const out=path.join(root,'Previews/0.6.1')
 async function main(){
  const {meta,lib,ctl,imgs,rig}=await read()
  const scene=sceneFactory(rig,meta,imgs),take=require('./take.cjs').take()
@@ -17,7 +17,7 @@ async function main(){
    }
  }
  const render=portrait?createCanvas(1440,2160):c,ctx=render.getContext('2d')
- const movie=portrait?'日语同步_全身和口型特写.mp4':'七宫V0.6.0_日语口型同步.mp4'
+ const movie=portrait?'日语同步_全身和口型特写.mp4':'七宫V0.6.1_日语语气联动.mp4'
  const marks=[25,46,135,249,350,432],sheet=createCanvas(3*360,2*540),sh=sheet.getContext('2d')
  const f=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s',c.width+'x'+c.height,'-r','30','-i','-','-i',take.file,'-map','0:v:0','-map','1:a:0','-c:a','aac','-b:a','128k','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',path.join(out,movie)],{windowsHide:true,stdio:['pipe','ignore','inherit']})
  const done=once(f,'close')
@@ -26,7 +26,7 @@ async function main(){
    const scale=portrait?3:1.5
    ctx.setTransform(scale,0,0,scale,0,0)
    ctx.imageSmoothingQuality='high'
-   scene(ctx,ctl.decorate(ctl.pose('demo',t),t,{articulation:take.sample(t)}),{backdrop:'dawn'})
+   scene(ctx,ctl.decorate(ctl.pose('demo',t),t,{articulation:take.sample(t),delivery:take.motion(t,meta.joints)}),{backdrop:'dawn'})
    if(portrait){
      g.imageSmoothingQuality='high'
      g.drawImage(render,0,0,600,900)

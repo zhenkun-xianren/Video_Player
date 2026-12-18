@@ -1,6 +1,7 @@
 // Lip poses in sample time, shared by local conversation, the player and exports.
 ;(function(global){
 'use strict'
+const prosody=typeof module==='object'?require('./prosody.js'):global.QigongProsody
 const clamp=x=>Math.max(0,Math.min(1,x))
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)}
 const neutral=()=>[0,0,0]
@@ -76,7 +77,7 @@ function create(pcm,rate,track){
    const x=seconds*hz,i=Math.floor(x),u=x-i
    return frames[i].map((v,j)=>clamp(v+((frames[i+1]?.[j]||0)-v)*u))
  }
- return {sample,timed,duration}
+ return {sample,timed,duration,...prosody.plan(pcm,rate,timed?track:null,energy,ref)}
 }
 // Read the mono PCM16 WAV emitted by japanese_demo.py without changing the rate.
 function demo(bytes,track){

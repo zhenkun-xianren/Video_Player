@@ -15,14 +15,14 @@ for(const [name,info] of Object.entries(metadata.layers)){
 const inline='window.ASSETS='+JSON.stringify({lib,model:metadata,data}).replace(/</g,'\\u003c')+';\n'
 const take=require('./take.cjs').take()
 const baked='window.QG_TAKE='+JSON.stringify({track:take.track,wav:take.bytes.toString('base64')}).replace(/</g,'\\u003c')+';\n'
-const core=['bunches.js','portrait.js','locks.js','speech.js','japanese.js','skin.js','hand.js','kinematics.js','cloth.js','collision.js','hair-contact.js','gaze.js','engine.js'].map(get).join(';\n')
+const core=['bunches.js','portrait.js','locks.js','speech.js','skin.js','hand.js','kinematics.js','cloth.js','prosody.js','japanese.js','collision.js','hair-contact.js','gaze.js','engine.js'].map(get).join(';\n')
 const scripts=[core,baked,get('scene.js'),get('studio.js')].join(';\n')
 const html=get('index.template.html').replace('/*STYLE*/',()=>get('studio.css')).replace('/*BUNDLE*/',()=>inline+scripts)
 fs.mkdirSync(out,{recursive:true})
 // This bundle goes to the desktop chat page. It contains no demo recording.
 fs.writeFileSync(path.join(out,'daily-live.js'),[inline.replace('window.ASSETS','window.QG_DAILY'),core,get('daily-live.js')].join(';\n'))
-fs.mkdirSync(path.join(root,'Motions/v6.0'),{recursive:true})
-fs.copyFileSync(path.join(__dirname,'motions.json'),path.join(root,'Motions/v6.0/motions.json'))
+fs.mkdirSync(path.join(root,'Motions/v6.1'),{recursive:true})
+fs.copyFileSync(path.join(__dirname,'motions.json'),path.join(root,'Motions/v6.1/motions.json'))
 fs.copyFileSync(path.join(__dirname,'daily-rig.json'),path.join(model,'daily-rig.json'))
 fs.writeFileSync(path.join(out,'七宫动作工坊.html'),html)
 if(!process.env.QG_STAGE)fs.writeFileSync(path.join(root,'七宫动作工坊.html'),html)

@@ -1,6 +1,7 @@
 // Pure local-pose solver shared by the desktop player and offline renderer.
 ;(function(global){
 'use strict'
+const prosody=typeof module==='object'?require('./prosody.js'):global.QigongProsody
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
@@ -303,6 +304,7 @@ function create(model,lib){
      const [a,r]=p.voice
      p.mouth=a<.05?0:r>.5?3:a>.65?2:1
    }
+   prosody.apply(p,settings.delivery,model.limits,settings.deliveryGain)
    p.speechMix=settings.articulation?0:mix
    portrait.decorate(p,t,settings)
    return p

@@ -20,13 +20,13 @@ const meshes=Object.fromEntries(bound.layersOrder.map(([name])=>name).filter(ski
 const bones=[...new Set(Object.values(meshes).flatMap(item=>item.verts.flatMap(v=>v[2].map(w=>w[0]))))]
 const ctl=rig.create(meta,lib),a=lib.actions.demo,fps=30
 const take=require('./take.cjs').take()
-const raw=Array.from({length:a.duration*fps+1},(_,i)=>ctl.decorate(ctl.pose('demo',i/fps),i/fps,{articulation:take.sample(i/fps)}))
+const raw=Array.from({length:a.duration*fps+1},(_,i)=>ctl.decorate(ctl.pose('demo',i/fps),i/fps,{articulation:take.sample(i/fps),delivery:take.motion(i/fps,meta.joints)}))
 const solved=raw.map(p=>rig.solve(meta,p))
 const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v6.0')
+const folder=path.join(root,'Animation','Daily-v6.1')
 fs.mkdirSync(folder,{recursive:true})
 const hair={layers:{},order:bound.layersOrder}
 const lids={tiles,indices:frames.map(skin.lidIndex)}
