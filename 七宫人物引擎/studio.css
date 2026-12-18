@@ -163,6 +163,10 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
 }
 #stage[data-look="pointer"]{cursor:crosshair}
 #dub{font-size:14px;font-weight:600;background:#fffafc;border:1px solid #d7b8c7;color:#8b2b52;border-radius:20px;padding:8px 15px}
+#conversation{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border:1px solid #e2bccd;border-radius:16px;padding:0 10px;height:22px;color:#922e55;background:#fff5f7}
+#conversation svg{height:14px;width:14px}
+#conversation:hover{border-color:#922e55}
+#conversation[aria-pressed=true]{color:#fff;background:#922e55;border-color:#922e55}
 #dub:hover{border-color:#9b3159}
 #dub[aria-pressed=true]{background:#922e55;color:white;border-color:#922e55}
 #subtitle{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;background:#291729d9;backdrop-filter:blur(10px);border:1px solid #ffffff45;color:white;padding:8px 19px 9px;border-radius:15px;text-align:center;pointer-events:none}

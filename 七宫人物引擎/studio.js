@@ -71,8 +71,20 @@ let speechRamp=0,voice=[0,0,0],release=null
 // Multimedia time is authoritative. The same PCM and phone boundaries
 // are baked into the MP4 and the Blender take. No network or autoplay.
 const take=window.QG_TAKE
-const driver=QigongJapanese.demo(Uint8Array.from(atob(take.wav),ch=>ch.charCodeAt(0)),take.track)
-const audio=new Audio('data:audio/wav;base64,'+take.wav)
+const bytes=Uint8Array.from(atob(take.wav),ch=>ch.charCodeAt(0))
+const driver=QigongJapanese.demo(bytes,take.track)
+const dialogue=QigongConversation,script=dialogue.rehearsal(engine,model,lib,driver)
+const wavURL=data=>URL.createObjectURL(new Blob([data],{type:'audio/wav'}))
+const regularURL=wavURL(bytes),dialogueURL=wavURL(dialogue.pad(bytes))
+const audio=new Audio(regularURL)
+let rehearsing=false,clock=0
+const current=()=>rehearsing?clock:player.age
+const duration=()=>rehearsing?script.duration:player.duration
+const sceneState=()=>rehearsing?script.sample(clock):null
+function seek(t){
+ if(rehearsing)clock=Math.max(0,Math.min(t,script.duration))
+ else player.seek(t)
+}
 audio.preload='auto'
 let dubbed=false,lastLine=null,attempt=0,resumeAfterHide=false
 let delivery=null,deliveryMix=1,tailAge=0,tailStart=0,deliveryGain=0
@@ -85,7 +97,13 @@ function setDub(on){
  if(on){tailStart=0;deliveryMix=Number($('delivery').checked)}
  $('cycleControl').hidden=on;$('deliveryControl').hidden=!on
  dubbed=on;attempt++;resumeAfterHide=false
- if(!on)audio.pause()
+ if(!on){
+   audio.pause()
+   if(rehearsing){
+     rehearsing=false;audio.src=regularURL
+     $('conversation').setAttribute('aria-pressed','false')
+   }
+ }
  $('speaking').disabled=on
  $('dub').setAttribute('aria-pressed',String(on))
  $('dub').querySelector('span').textContent=on?'关闭播报':'日语播报'
@@ -112,13 +130,23 @@ function playDub(){
 }
 audio.onended=()=>{
  if(!dubbed||repeat||!audio.ended)return
- player.seek(driver.duration);playback(true);redraw()
+ seek(duration());playback(true);redraw()
 }
-$('dub').onclick=()=>{
- if(dubbed){setDub(false);redraw();return}
+function startDub(conversation){
  $('speaking').checked=false;speechRamp=0;release=null
- choose('demo',true);player.seek(0);audio.currentTime=0
- setDub(true);playback(false);redraw()
+ choose('demo',true);player.seek(0)
+ if(conversation){
+   rehearsing=true;clock=0;audio.src=dialogueURL
+   $('conversation').setAttribute('aria-pressed','true')
+   $('demo').setAttribute('aria-pressed','false')
+ }
+ audio.currentTime=0;setDub(true);playback(false);redraw()
+}
+$('conversation').onclick=()=>rehearsing?choose('idle'):startDub(true)
+$('dub').onclick=()=>{
+ if(rehearsing){choose('idle');return}
+ if(dubbed){setDub(false);redraw();return}
+ startDub(false)
 }
 // Freeze the outgoing vowel on release. Advancing the loop could start
 // another syllable in the middle of an interrupt, especially from a rest.
@@ -127,13 +155,13 @@ function stopCycle(){
 }
 function redraw(){
  const width=720*canvas.width/canvas.height
- const state=config(),raw=hands.sample(player.sample())
+ const cue=sceneState(),state=config(),raw=hands.sample(cue?.raw??player.sample())
  const weight=speechRamp*speechRamp*(3-2*speechRamp)
- if(dubbed)delivery=driver.motion(player.age,model.joints)
- deliveryGain=dubbed?deliveryMix*deliveryMix*(3-2*deliveryMix):tailStart*QigongProsody.release(tailAge)
- const p=engine.decorate(raw,player.elapsed,{...state,wind,breeze,look:tracking.value,
-    speechMix:weight,release,delivery,deliveryGain,articulation:dubbed?driver.sample(player.age):null})
- caption(player.age)
+ if(dubbed)delivery=cue?cue.delivery:driver.motion(player.age,model.joints)
+ deliveryGain=dubbed?deliveryMix*deliveryMix*(3-2*deliveryMix)*(cue?cue.gain:1):tailStart*QigongProsody.release(tailAge)
+ const p=engine.decorate(raw,cue?.elapsed??player.elapsed,{...state,wind,breeze,look:tracking.value,
+    speechMix:weight,release,delivery,deliveryGain,articulation:cue?cue.voice:dubbed?driver.sample(player.age):null})
+ caption(cue?clock-dialogue.lead:player.age)
  voice=p.voice
  p.flyaways=state.flyaways
  g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
@@ -172,13 +200,13 @@ function redraw(){
  $('hairCollision').disabled=wind===0
  $('contactHint').hidden=!state.bones
  $('overlayTitle').hidden=state.bones
- const d=player.duration,t=player.age
+ const d=duration(),t=current()
  $('time').max=d;$('time').value=t;$('time').style.setProperty('--pos',100*t/d+'%')
  $('clock').textContent=t.toFixed(2)+' / '+d.toFixed(2)+' s'
- const expression=engine.expressionLabel(player.id,player.age)
+ const expression=dialogue.names[cue?.phase]||engine.expressionLabel(cue?.base??player.id,cue?.age??player.age)
  if($('expression').value!==expression)$('expression').value=expression
  const a=lib.actions[player.id],last=a.markers?.findLast(m=>t>=m[0])
- $('active').textContent=state.bones?(grip>.99?'扶领接触':grip>.01?'松手 / 回位':'自由活动'):(last?last[1]:a.title)
+ $('active').textContent=state.bones?(grip>.99?'扶领接触':grip>.01?'松手 / 回位':'自由活动'):cue?dialogue.labels[cue.phase]:(last?last[1]:a.title)
  dirty=false
 }
 function focusFace(active){
@@ -228,18 +256,20 @@ for(const id of order){
  $('buttons').append(b);buttons[id]=b
 }
 function choose(id,instant=false,releaseVoice=false){
+ const cue=sceneState()
+ const snapshot=cue&&!instant?{raw:cue.raw,prior:script.sample(clock-1/120).raw,elapsed:cue.elapsed}:null
  if(dubbed){
    setDub(false)
    if(!instant){speechRamp=1;stopCycle();releaseVoice=true}
  }
- player.play(id,instant,releaseVoice)
+ player.play(id,instant,releaseVoice,snapshot)
  for(const [key,b] of Object.entries(buttons))b.setAttribute('aria-pressed',String(id===key))
  playback(false);redraw()
 }
 for(const [k,b] of Object.entries(buttons))b.onclick=()=>choose(k)
 const handButtons={}
 function setHand(id,instant=false){
- hands.set(id,player.sample(),instant)
+ hands.set(id,sceneState()?.raw??player.sample(),instant)
  for(const [name,b] of Object.entries(handButtons))b.setAttribute('aria-pressed',String(name===id))
  dirty=true
 }
@@ -256,13 +286,13 @@ function cut(){
 }
 $('cut').onclick=cut
 $('repeat').onclick=()=>{repeat=!repeat;audio.loop=repeat;$('repeat').setAttribute('aria-pressed',String(repeat))}
-$('restart').onclick=()=>{if(dubbed)audio.currentTime=0;player.seek(0);playback(false);redraw()}
+$('restart').onclick=()=>{if(dubbed)audio.currentTime=0;seek(0);playback(false);redraw()}
 $('play').onclick=()=>{
- if(paused&&player.age>=player.duration){player.seek(0);if(dubbed)audio.currentTime=0}
+ if(paused&&current()>=duration()){seek(0);if(dubbed)audio.currentTime=0}
  playback(!paused);redraw()
 }
 $('speed').onchange=()=>{speed=Number($('speed').value);audio.playbackRate=speed}
-$('time').oninput=e=>{playback(true);player.seek(+e.target.value);if(dubbed)audio.currentTime=player.age;redraw()}
+$('time').oninput=e=>{playback(true);seek(+e.target.value);if(dubbed)audio.currentTime=current();redraw()}
 for(const k of keys)$(k).onchange=redraw
 $('speaking').onchange=()=>{
  if($('speaking').checked)release=null
@@ -339,15 +369,15 @@ function frame(now){
  if(tracking.moving&&!document.hidden){tracking.advance(dt);dirty=true}
  if(hands.moving&&!document.hidden){hands.advance(dt);dirty=true}
  if(!paused&&!document.hidden){
-    if(dubbed)player.seek(audio.currentTime)
+    if(dubbed)seek(audio.currentTime)
     else player.advance(dt*speed,repeat)
-    if(!repeat&&player.age>=player.duration)playback(true)
+    if(!repeat&&current()>=duration())playback(true)
     dirty=true
  }
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:rehearsing?'conversation':player.id,phase:sceneState()?.phase,age:current(),duration:duration(),paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(sceneState()?.raw??player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

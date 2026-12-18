@@ -18,15 +18,20 @@ for(let i=0;i<=skin.lidSteps;i++){
 images.blink=atlas
 const meshes=Object.fromEntries(bound.layersOrder.map(([name])=>name).filter(skin.has).map(name=>[name,skin.mesh(bound,name)]))
 const bones=[...new Set(Object.values(meshes).flatMap(item=>item.verts.flatMap(v=>v[2].map(w=>w[0]))))]
-const ctl=rig.create(meta,lib),a=lib.actions.demo,fps=30
+const ctl=rig.create(meta,lib),fps=30
 const take=require('./take.cjs').take()
-const raw=Array.from({length:a.duration*fps+1},(_,i)=>ctl.decorate(ctl.pose('demo',i/fps),i/fps,{articulation:take.sample(i/fps),delivery:take.motion(i/fps,meta.joints)}))
+const dialogue=require('./conversation.js'),replay=dialogue.rehearsal(ctl,meta,lib,take)
+const markers=dialogue.events.map(([at,id])=>[at,dialogue.labels[id]])
+const raw=Array.from({length:replay.duration*fps+1},(_,i)=>{
+ const state=replay.sample(i/fps)
+ return ctl.decorate(state.raw,state.elapsed,{articulation:state.voice,delivery:state.delivery,deliveryGain:state.gain})
+})
 const solved=raw.map(p=>rig.solve(meta,p))
 const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v6.1')
+const folder=path.join(root,'Animation','Daily-v6.2')
 fs.mkdirSync(folder,{recursive:true})
 const hair={layers:{},order:bound.layersOrder}
 const lids={tiles,indices:frames.map(skin.lidIndex)}
@@ -92,7 +97,7 @@ function exportLocks(){
 }
 const locks=exportLocks()
 const hands={R:exportHand('R'),L:exportHand('L')}
-fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers:a.markers,meshes,bones,bindFrames,frames,hands,locks,hair,lids,lips,wristOffsets}))
+fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers,meshes,bones,bindFrames,frames,hands,locks,hair,lids,lips,wristOffsets}))
 console.log(frames.length,'samples including loop boundary')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

@@ -254,10 +254,15 @@ function create(model,lib){
          else age=this.duration
        }
      },
-     play(next,instant=false,releaseVoice=false){
-       const origin=sample(),h=.001,prior=sample(Math.max(0,age-h))
-       const prev=age>0?sample(Math.max(0,age-1/hz)):blend?.prior||origin
-       const dt=age>0?Math.min(age,1/hz):blend?.dt||1/hz
+     play(next,instant=false,releaseVoice=false,snapshot=null){
+       // A scrubbed performance can hand off at any frame, including mid-gesture.
+       // Copy both samples so releasing a vowel never edits playback history.
+       const h=snapshot?1/hz:.001
+       const origin=snapshot?{...snapshot.raw}:sample()
+       const prior=snapshot?{...snapshot.prior}:sample(Math.max(0,age-h))
+       const prev=snapshot?prior:age>0?sample(Math.max(0,age-1/hz)):blend?.prior||origin
+       const dt=snapshot?h:age>0?Math.min(age,1/hz):blend?.dt||1/hz
+       if(snapshot)elapsed=snapshot.elapsed
        // When the preview overlay is already releasing the visible vowel,
        // the hidden scripted syllable must not emerge underneath it.
        if(releaseVoice){origin.voice=[0,0,0];prev.voice=[0,0,0]}

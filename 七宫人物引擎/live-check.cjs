@@ -18,7 +18,7 @@ const test=async()=>{
    })
    const origin='http://127.0.0.1:'+port
    browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',
-      headless:true,args:['--enable-unsafe-swiftshader','--no-first-run','--mute-audio']})
+      headless:true,args:['--enable-unsafe-swiftshader','--no-first-run','--mute-audio','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
    const tab=await browser.newPage({viewport:{width:1410,height:920}}),errors=[]
    tab.on('pageerror',e=>{console.warn(e);errors.push(e.message)})
    tab.on('console',s=>{if(['error','warning'].includes(s.type()))console.log(s.text().slice(0,180))})
@@ -26,11 +26,31 @@ const test=async()=>{
    const inspect=()=>tab.evaluate(()=>window.companion?.inspect())
    await tab.waitForFunction(()=>window.companion,null,{timeout:30000})
    assert.equal((await inspect()).clip.renderer,'daily-live')
+   // Exercise the actual worklet and UI with Chromium's fake microphone.
+   // Hold the VAD decision until the previous 2.5 s gesture would have ended.
+   let hearing=false
+   await tab.route('**/api/vad',route=>route.fulfill({json:{heard:hearing,end:false}}))
+   const toggle=()=>tab.evaluate(()=>document.getElementById('auto').click())
+   const phase=phase=>tab.waitForFunction(s=>companion.inspect().clip.phase===s,phase,{timeout:10000})
+   await toggle()
+   await phase('waiting')
+   await tab.waitForTimeout(2800)
+   assert.equal((await inspect()).micState,'waiting')
+   hearing=true
+   await phase('hearing')
+   await tab.waitForTimeout(3200)
+   const listening=await inspect()
+   assert(listening.micState==='recording'&&listening.clip.phase==='hearing'&&listening.clip.lean>3)
+   assert.deepEqual(listening.clip.voice,[0,0,0])
+   await tab.click('#interrupt')
+   await toggle()
+   assert.equal((await inspect()).micState,'')
+   await tab.unroute('**/api/vad')
    await tab.evaluate(()=>{
      const trace=window.trace=[]
      function observe(){
        const {clip,playing}=companion.inspect()
-       if(playing)trace.push([clip.at,clip.timed,clip.voice?.[0],clip.voice?.[1],clip.brow,clip.bow])
+       if(playing)trace.push([clip.at,clip.timed,clip.voice?.[0],clip.voice?.[1],clip.brow,clip.bow,clip.phase])
        requestAnimationFrame(observe)
      }
      observe()
@@ -48,12 +68,14 @@ const test=async()=>{
    const aligned=trace.filter(r=>r[1]),peak=Math.max(...aligned.map(r=>r[2]))
    const packets=aligned.filter((r,i)=>!i||r[0]<aligned[i-1][0]-.01).length
    const brow=Math.max(...aligned.map(r=>Math.abs(r[4]))),bow=Math.max(...aligned.map(r=>Math.abs(r[5])))
-   const status={frames:trace.length,aligned:aligned.length,peak,packets,brow,bow}
+   assert(aligned.some(r=>r[6]==='reply'))
+   const status={simulatedInput:true,heldLean:listening.clip.lean,frames:trace.length,aligned:aligned.length,peak,packets,brow,bow}
    assert(brow>.06&&bow>.35,'speech gestures missing')
    console.log(status)
    assert(peak>.40&&aligned.some(r=>r[2]<.1)&&packets>=2)
    await ask()
    await tab.click('#interrupt')
+   await phase('interrupt')
    await tab.waitForFunction(()=>!companion.inspect().busy&&!companion.inspect().playing&&companion.inspect().clip.voice.every(x=>x===0))
    await tab.waitForFunction(()=>{const c=companion.inspect().clip;return c.brow===0&&c.bow===0})
    await tab.waitForTimeout(350)

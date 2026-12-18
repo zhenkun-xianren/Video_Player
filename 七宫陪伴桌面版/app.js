@@ -1,4 +1,4 @@
-import {stage, sample, previews, asleep} from './stage.js?v=live-061';
+import {stage, sample, previews, asleep} from './stage.js?v=live-062';
 import {Microphone} from './mic.js';
 
 const $=id=>document.getElementById(id);
@@ -124,10 +124,18 @@ function dailyLineAction(cue){
   }
 }
 
-function standby(){
+function turnPose(action,phase){
+  const view=dressed(action);
+  if(syncMode&&view.outfit==='normal')view.conversation=phase;
+  return view;
+}
+function standby(phase=''){
   modeLabel();
   const view=sleeping?withPins(asleep):dressed();
   if(!sleeping&&view.outfit==='normal'&&micState==='waiting')view.action='listen';
+  if(syncMode&&!sleeping&&view.outfit==='normal'){
+    view.conversation=phase||(micState==='waiting'?'waiting':'idle');
+  }
   showActor(view);
   status(sleeping?'睡着了':micState==='waiting'?'等待说话':'等待对话');
 }
@@ -328,9 +336,9 @@ const mic=new Microphone(pcm=>{
   micUi(state);
   if(state==='recording'){
     recordedFromSleep=sleeping;
-    wake();status('正在录音',true);caption('我在听…');showActor(dressed('listen'));
+    wake();status('正在录音',true);caption('我在听…');showActor(turnPose('listen','hearing'));
   }else if(state==='waiting'){
-    if(!turn&&!preview&&!sleeping&&dressed().outfit==='normal')showActor(dressed('listen'));
+    if(!turn&&!preview&&!sleeping&&dressed().outfit==='normal')showActor(turnPose('listen','waiting'));
     status(sleeping?'睡着了 · 等待说话':'等待说话');
   }
   else status('连接麦克风');
@@ -409,7 +417,7 @@ function process(ctx,m){
   switch(m.event){
     case 'transcript':
       wake();ctx.user=m.text;add('user',m.text);
-      status('正在思考',true);showActor(dressed('think'));break;
+      status('正在思考',true);showActor(turnPose('think','thinking'));break;
     case 'text':
       ctx.line ||= add('assistant','');
       ctx.line.textContent+=m.text;log.scrollTop=log.scrollHeight;
@@ -439,7 +447,10 @@ function process(ctx,m){
         rememberPins();modeLabel();showLine(m.text,m.motion);ctx.first=true;
         status(ctx.voice?'准备播报':m.motion.backgroundChange?'背景已更新':'换装完成',true);
       }else if(!ctx.voice){showLine(m.text,m.motion);status('正在回复',true)}
-      else if(!ctx.hadAudio&&!ctx.first){caption(m.text);ctx.first=true;status('准备播报',true)}
+      else if(!ctx.hadAudio&&!ctx.first){
+        caption(m.text);ctx.first=true;status('准备播报',true);
+        if(syncMode&&dressed().outfit==='normal')showActor(turnPose('think','ready'));
+      }
       break;
     case 'audio':
       ctx.hadAudio=true;playback.add(m.data,m.text,m.motion,m.timing);break;
@@ -471,7 +482,7 @@ async function send(value){
   status(ctx.user?'正在思考':'正在识别',true);
   if(!ctx.waitInPlace){
     caption(ctx.user?'让我想想…':'我听到了…');
-    showActor(dressed('think'));
+    showActor(turnPose('think','thinking'));
   }
   try{
     const res=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -498,7 +509,7 @@ $('unpin').onclick=()=>typed(restoreCommand());
 $('chat-form').onsubmit=e=>{e.preventDefault();typed(input.value);input.value='';input.focus()};
 document.querySelectorAll('.prompts button').forEach(b=>b.onclick=()=>typed(b.textContent));
 $('interrupt').onclick=()=>{
-  stopMic();cancel();wake();standby();caption('我在这里。');note('已打断，可以接着说。');resumeMic();
+  stopMic();cancel();wake();standby('interrupt');caption('我在这里。');note('已打断，可以接着说。');resumeMic();
 };
 $('mic').onclick=()=>{
   if(micState==='recording'){mic.finish();return}

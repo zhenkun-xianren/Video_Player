@@ -105,7 +105,7 @@ export async function stage(canvas){
   let dailyPlayer=legacy;
   if(new URLSearchParams(location.search).get('sync')==='1'){
     try{
-      await import('/daily-live.js?v=0.6.1');
+      await import('/daily-live.js?v=0.6.2');
       dailyPlayer=await window.QigongLive.create(legacy);
     }catch(error){
       console.warn('日常装同步组件未加载',error);
@@ -145,11 +145,12 @@ export async function stage(canvas){
       if(reduced.matches)next.action='sleep';
     }
     const changed=next.action!==state.action||next.outfit!==state.outfit||next.restart||
+      (dailyPlayer.bindVoice&&next.conversation!==state.conversation)||
       Boolean(next.speaking)!==Boolean(state.speaking);
     if(changed){
       began=clock;
       repeat=Boolean(next.restart);
-      if(next.outfit==='normal')dailyPlayer.change(next.action,Boolean(next.speaking),reduced.matches);
+      if(next.outfit==='normal')dailyPlayer.change(next.action,Boolean(next.speaking),reduced.matches,next.conversation);
       else if(state.outfit==='normal')dailyPlayer.reset();
     }
     state=next;
