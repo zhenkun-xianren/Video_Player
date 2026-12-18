@@ -297,7 +297,13 @@ function create(model,lib){
      const weight=clamp(mix/(origin*origin*(3-2*origin)),0,1)
      p.voice=cycle.map((v,i)=>p.voice[i]+(v-p.voice[i])*weight)
    }
-   p.speechMix=mix
+   // An explicit audio clock owns the lips, including silent intervals.
+   if(settings.articulation){
+     p.voice=settings.articulation
+     const [a,r]=p.voice
+     p.mouth=a<.05?0:r>.5?3:a>.65?2:1
+   }
+   p.speechMix=settings.articulation?0:mix
    portrait.decorate(p,t,settings)
    return p
  }

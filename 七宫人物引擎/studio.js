@@ -68,6 +68,50 @@ canvas.addEventListener('pointermove',e=>{
 for(const event of ['pointerleave','pointercancel'])canvas.addEventListener(event,releasePointer)
 window.addEventListener('blur',releasePointer)
 let speechRamp=0,voice=[0,0,0],release=null
+// Multimedia time is authoritative. The same PCM and phone boundaries
+// are baked into the MP4 and the Blender take. No network or autoplay.
+const take=window.QG_TAKE
+const driver=QigongJapanese.demo(Uint8Array.from(atob(take.wav),ch=>ch.charCodeAt(0)),take.track)
+const audio=new Audio('data:audio/wav;base64,'+take.wav)
+audio.preload='auto'
+let dubbed=false,lastLine=null,attempt=0,resumeAfterHide=false
+function setDub(on){
+ dubbed=on;attempt++;resumeAfterHide=false
+ if(!on)audio.pause()
+ $('speaking').disabled=on
+ $('dub').setAttribute('aria-pressed',String(on))
+ $('dub').querySelector('span').textContent=on?'关闭播报':'日语播报'
+ $('dub').title=on?'返回静音预览':'从头播放带日语配音的组合演示'
+ $('audioMode').textContent=on?'日语口型同步':'静音预览'
+}
+function caption(t){
+ const line=dubbed?driver.line(t):null
+ if(line===lastLine)return
+ lastLine=line
+ const box=$('subtitle')
+ box.hidden=!line
+ box.querySelector('span').textContent=line?.[2]||''
+ box.querySelector('strong').textContent=line?.[3]||''
+}
+function playDub(){
+ const id=++attempt
+ audio.playbackRate=speed;audio.loop=repeat
+ audio.play().catch(()=>{
+   if(!dubbed||id!==attempt)return
+   setDub(false);playback(true);redraw()
+   $('audioMode').textContent='播放失败，请重试'
+ })
+}
+audio.onended=()=>{
+ if(!dubbed||repeat||!audio.ended)return
+ player.seek(driver.duration);playback(true);redraw()
+}
+$('dub').onclick=()=>{
+ if(dubbed){setDub(false);redraw();return}
+ $('speaking').checked=false;speechRamp=0;release=null
+ choose('demo',true);player.seek(0);audio.currentTime=0
+ setDub(true);playback(false);redraw()
+}
 // Freeze the outgoing vowel on release. Advancing the loop could start
 // another syllable in the middle of an interrupt, especially from a rest.
 function stopCycle(){
@@ -78,12 +122,14 @@ function redraw(){
  const state=config(),raw=hands.sample(player.sample())
  const weight=speechRamp*speechRamp*(3-2*speechRamp)
  const p=engine.decorate(raw,player.elapsed,{...state,wind,breeze,look:tracking.value,
-    speechMix:weight,release})
+    speechMix:weight,release,articulation:dubbed?driver.sample(player.age):null})
+ caption(player.age)
  voice=p.voice
  p.flyaways=state.flyaways
  g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
  const split=Math.min(492,Math.max(393,width*.677+85))
+ if(dubbed)$('subtitle').style.setProperty('--portrait-gap',(100-split/7.2)+'%')
  if(portrait){
     const zoom=Math.min(width/448,(split-70)/283)
     g.translate(240,(split+62)*.5);g.scale(zoom,zoom);g.translate(-241,-137)
@@ -158,6 +204,10 @@ function layout(){
 new ResizeObserver(layout).observe(canvas.parentElement)
 function playback(stop){
  paused=stop;prev=performance.now()
+ if(dubbed){
+   if(stop){attempt++;audio.pause()}
+   else playDub()
+ }
  const str=paused?'播放':'暂停'
  $('play').innerHTML=icon(stop?'play':'pause');$('play').title=str;$('play').setAttribute('aria-label',str)
 }
@@ -168,6 +218,10 @@ for(const id of order){
  $('buttons').append(b);buttons[id]=b
 }
 function choose(id,instant=false,releaseVoice=false){
+ if(dubbed){
+   setDub(false)
+   if(!instant){speechRamp=1;stopCycle();releaseVoice=true}
+ }
  player.play(id,instant,releaseVoice)
  for(const [key,b] of Object.entries(buttons))b.setAttribute('aria-pressed',String(id===key))
  playback(false);redraw()
@@ -191,14 +245,14 @@ function cut(){
  choose('listen',false,!!release)
 }
 $('cut').onclick=cut
-$('repeat').onclick=()=>{repeat=!repeat;$('repeat').setAttribute('aria-pressed',String(repeat))}
-$('restart').onclick=()=>{player.seek(0);playback(false);redraw()}
+$('repeat').onclick=()=>{repeat=!repeat;audio.loop=repeat;$('repeat').setAttribute('aria-pressed',String(repeat))}
+$('restart').onclick=()=>{if(dubbed)audio.currentTime=0;player.seek(0);playback(false);redraw()}
 $('play').onclick=()=>{
- if(paused&&player.age>=player.duration)player.seek(0)
+ if(paused&&player.age>=player.duration){player.seek(0);if(dubbed)audio.currentTime=0}
  playback(!paused);redraw()
 }
-$('speed').onchange=()=>{speed=Number($('speed').value)}
-$('time').oninput=e=>{playback(true);player.seek(+e.target.value);redraw()}
+$('speed').onchange=()=>{speed=Number($('speed').value);audio.playbackRate=speed}
+$('time').oninput=e=>{playback(true);player.seek(+e.target.value);if(dubbed)audio.currentTime=player.age;redraw()}
 for(const k of keys)$(k).onchange=redraw
 $('speaking').onchange=()=>{
  if($('speaking').checked)release=null
@@ -219,6 +273,7 @@ for(const [id,label] of [['dawn','晨光'],['night','星夜'],['room','卧室'],
  b.onclick=()=>changeView(id);$('views').appendChild(b);views[id]=b
 }
 $('reset').onclick=()=>{
+ setDub(false)
  for(const k of keys)$(k).checked=$(k).defaultChecked
  speechRamp=0;release=null
  $('gaze').value='action';canvas.dataset.look='action';pointer=null;tracking.reset()
@@ -237,7 +292,12 @@ document.onkeydown=e=>{
  if(e.code==='Space'&&!['BUTTON','SELECT','INPUT'].includes(e.target.tagName)){e.preventDefault();$('play').click()}
  if(e.key==='Escape'&&!document.fullscreenElement)cut()
 }
-document.onvisibilitychange=()=>{prev=performance.now()}
+document.onvisibilitychange=()=>{
+ prev=performance.now()
+ if(!dubbed)return
+ if(document.hidden){resumeAfterHide=!paused;attempt++;audio.pause()}
+ else if(resumeAfterHide&&!paused){resumeAfterHide=false;playDub()}
+}
 function frame(now){
  const dt=Math.max(0,(now-prev)*.001);prev=now
  if((wind!==windTarget||breeze!==breezeTarget)&&!document.hidden){
@@ -257,14 +317,15 @@ function frame(now){
  if(tracking.moving&&!document.hidden){tracking.advance(dt);dirty=true}
  if(hands.moving&&!document.hidden){hands.advance(dt);dirty=true}
  if(!paused&&!document.hidden){
-    player.advance(dt*speed,repeat)
+    if(dubbed)player.seek(audio.currentTime)
+    else player.advance(dt*speed,repeat)
     if(!repeat&&player.age>=player.duration)playback(true)
     dirty=true
  }
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,dubbed,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

@@ -1,9 +1,15 @@
-import {stage, sample, previews, asleep} from './stage.js?v=night-native-6';
+import {stage, sample, previews, asleep} from './stage.js?v=live-060';
 import {Microphone} from './mic.js';
 
 const $=id=>document.getElementById(id);
 const log=$('log'), input=$('input'), auto=$('auto'), voice=$('voice');
 const history=[];
+const syncMode=new URLSearchParams(location.search).get('sync')==='1';
+if(syncMode){
+  $('syncMode').textContent='日常装同步';
+  $('syncMode').href='/';
+  $('syncMode').title='返回原版动作';
+}
 const hero=stage($('canvas'));
 let actor, playback, sound, turn, retry, actionTimer, subtitleTimer, preview, sleeping=false, micState='';
 let nightOutfit='normal';
@@ -102,7 +108,7 @@ function showActor(view){
   if(isDaily!==(view.outfit==='normal')){
     isDaily=view.outfit==='normal';
     selectLens(isDaily?dailyLens:seasonalLens);
-    if(actionHeader)actionHeader.textContent=isDaily?'日常装 · 程序 5 动作':'动作与表情';
+    if(actionHeader)actionHeader.textContent=isDaily?(syncMode?'日常装 · 日语同步':'日常装 · 程序 5 动作'):'动作与表情';
     for(const b of seasonalButtons)b.hidden=isDaily;
   }
 }
@@ -207,8 +213,16 @@ class SpeechPlayback {
     return Math.min(.99, Math.sqrt(energy / this.samples.length) * 6.5);
   }
 
-  add(encoded, text, motion) {
-    this.queue.push({ encoded, text, motion });
+  articulation() {
+    if(!this.source||!this.driver)return null;
+    const output=this.context.getOutputTimestamp?.();
+    const clock=output?.contextTime>0?output.contextTime:this.context.currentTime;
+    const time=Math.max(0,clock-this.started);
+    return {voice:this.driver.sample(time),time,timed:this.driver.timed};
+  }
+
+  add(encoded, text, motion, timing) {
+    this.queue.push({ encoded, text, motion, timing });
     if (!this.running) void this.pump();
   }
 
@@ -217,6 +231,7 @@ class SpeechPlayback {
     this.queue = [];
     const current = this.source;
     this.source = null;
+    this.driver = null;
     if (current) current.stop();
     this.running = false;
   }
@@ -226,10 +241,11 @@ class SpeechPlayback {
     this.running = true;
     try {
       while (this.queue.length && generation === this.generation) {
-        const { encoded, text, motion } = this.queue.shift();
+        const { encoded, text, motion, timing } = this.queue.shift();
         const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
         const buffer = await this.context.decodeAudioData(bytes.buffer);
         if (generation !== this.generation) return;
+        const driver = window.QigongJapanese?.create(buffer.getChannelData(0),buffer.sampleRate,timing);
         const source = this.context.createBufferSource();
         source.buffer = buffer;
         source.connect(this.analyser);
@@ -241,10 +257,12 @@ class SpeechPlayback {
         this.source = source;
         await new Promise(resolve => {
           source.onended = resolve;
-          source.start();
+          this.driver=driver;
+          this.started=this.context.currentTime;
+          source.start(this.started);
         });
         source.disconnect();
-        if (this.source === source) this.source = null;
+        if (this.source === source) {this.source = null;this.driver=null}
       }
     } catch {
       if (generation === this.generation) {
@@ -301,7 +319,7 @@ function prepare(){
     }
     if(text)showLine(text,motion);
   },()=>{if(turn?.done)complete(turn)});
-  actor?.audio(()=>playback.level());
+  actor?.audio(()=>playback.level(),()=>playback.articulation());
 }
 
 const mic=new Microphone(pcm=>{
@@ -424,7 +442,7 @@ function process(ctx,m){
       else if(!ctx.hadAudio&&!ctx.first){caption(m.text);ctx.first=true;status('准备播报',true)}
       break;
     case 'audio':
-      ctx.hadAudio=true;playback.add(m.data,m.text,m.motion);break;
+      ctx.hadAudio=true;playback.add(m.data,m.text,m.motion,m.timing);break;
     case 'voiceUnavailable':
       note(m.text);
       if(ctx.pending&&!ctx.hadAudio){ctx.voice=false;showLine(ctx.pending.text,ctx.pending.motion)}
@@ -562,7 +580,7 @@ for(const [i,[title,items]] of previews.entries()){
 add('assistant','嗨，混世魔王！我在呀。\n今天想和我聊点什么呢？');
 try{
   actor=await hero;
-  if(playback)actor.audio(()=>playback.level());
+  if(playback)actor.audio(()=>playback.level(),()=>playback.articulation());
   if(new URLSearchParams(location.search).get('preview')==='goodnight'&&!turn&&!micState&&!preview){
     tab(true);
     document.querySelector('#choices [data-pose="bed"]').click();

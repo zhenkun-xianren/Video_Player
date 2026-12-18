@@ -99,9 +99,19 @@ const atlas={
 };
 export async function stage(canvas){
   const c=canvas.getContext('2d',{alpha:false});
-  const [dailyPlayer,sheets]=await Promise.all([
+  const [legacy,sheets]=await Promise.all([
     createSpriteAvatar(),Promise.all(['views','original','wardrobe','arms','extra','light'].map(read))
   ]);
+  let dailyPlayer=legacy;
+  if(new URLSearchParams(location.search).get('sync')==='1'){
+    try{
+      await import('/daily-live.js?v=0.6.0');
+      dailyPlayer=await window.QigongLive.create(legacy);
+    }catch(error){
+      console.warn('日常装同步组件未加载',error);
+      document.getElementById('syncMode').textContent='同步不可用 · 原版';
+    }
+  }
   const images=Object.fromEntries(sheets);
   const portrait=createPortrait(images.original,dailyPlayer.speechAtlas);
   const joints=createJoints(images,portrait);
@@ -337,7 +347,7 @@ export async function stage(canvas){
     const daily=state.outfit==='normal';
     let a=state.action;
     if(daily){
-      active='program5-v22';current='motion';actualOutfit='normal';
+      active=dailyPlayer.bindVoice?'daily-live':'program5-v22';current='motion';actualOutfit='normal';
       transition=null;repeat=false;
     }else{
       zoom+=(goal-zoom)*(reduced.matches?1:1-Math.exp(-dt/138));
@@ -422,7 +432,7 @@ export async function stage(canvas){
       if(state.outfit==='normal')dailyPlayer.camera(mode);
       else goal=mode==='half'?1.83:1;
     },
-    audio:f=>level=f,
+    audio:(f,voice)=>{level=f;dailyPlayer.bindVoice?.(voice)},
     inspect:()=>({...state,pose:current,camera:state.outfit==='normal'?dailyPlayer.inspect().camera:goal,
       frames,fps:Math.round(rate),rendering:active,resolution,blending:Boolean(transition),
       clip:dailyPlayer.inspect(),joints:joints.inspect()})};

@@ -161,4 +161,13 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
  .faceState{grid-column:1/-1;min-height:26px}
 }
 #stage[data-look="pointer"]{cursor:crosshair}
+#dub{font-size:14px;font-weight:600;background:#fffafc;border:1px solid #d7b8c7;color:#8b2b52;border-radius:20px;padding:8px 15px}
+#dub:hover{border-color:#9b3159}
+#dub[aria-pressed=true]{background:#922e55;color:white;border-color:#922e55}
+#subtitle{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;background:#291729d9;backdrop-filter:blur(10px);border:1px solid #ffffff45;color:white;padding:8px 19px 9px;border-radius:15px;text-align:center;pointer-events:none}
+#subtitle strong,#subtitle span{display:block;font-size:14px;line-height:1.5}
+#subtitle span{font-size:12px;color:#f7dbe4}
+#side:not([hidden])~#subtitle{bottom:60px}
+#portrait[aria-pressed=true]~#subtitle{bottom:calc(var(--portrait-gap,40%) + 10px)}
+@media(max-width:475px){#dub{font-size:12px;padding:7px 10px;gap:4px}.headinfo{gap:3px}#subtitle strong{font-size:13px}#subtitle span{font-size:11px}}
 .faceState output::before{content:"";height:6px;width:6px;border-radius:50%;background:#ae5974;margin-right:8px}

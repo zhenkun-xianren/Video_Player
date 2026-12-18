@@ -1,0 +1,68 @@
+// Exercise a real local Japanese reply through the companion, including
+// translation-free date/time prompts, multiple packets and interruption.
+const {chromium}=require('playwright'),path=require('node:path'),fs=require('node:fs')
+const {spawn}=require('node:child_process'),{createInterface}=require('node:readline')
+const assert=require('node:assert/strict')
+const {root}=require('./local.cjs'),version=require('./package.json').version
+const base=process.env.QG_VOICE_ROOT||'D:/desktop/Qwen 3B Q4/voice-local'
+const test=async()=>{
+ const child=spawn(path.join(base,'.venv/Scripts/python.exe'),['-X','utf8','-u','-c',
+   'from server import PreviewServer;import sys, pathlib;server=PreviewServer(0,pathlib.Path(sys.argv[1]));print(server.server_port);server.serve_forever()',base],
+   {cwd:path.resolve(__dirname,'../七宫陪伴桌面版'),windowsHide:true,stdio:['ignore','pipe','inherit']})
+ let browser
+ try{
+   const port=await new Promise((ok,no)=>{
+     const timer=setTimeout(()=>no(Error('server timeout')),30000)
+     child.on('error',no);child.on('exit',()=>{clearTimeout(timer);no(Error('server exited'))})
+     createInterface({input:child.stdout}).on('line',s=>{if(/^\d+$/.test(s)){clearTimeout(timer);ok(s)}})
+   })
+   const origin='http://127.0.0.1:'+port
+   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      headless:true,args:['--enable-unsafe-swiftshader','--no-first-run','--mute-audio']})
+   const tab=await browser.newPage({viewport:{width:1410,height:920}}),errors=[]
+   tab.on('pageerror',e=>{console.warn(e);errors.push(e.message)})
+   tab.on('console',s=>{if(['error','warning'].includes(s.type()))console.log(s.text().slice(0,180))})
+   await tab.goto(origin+'/?sync=1#outfit=normal')
+   const inspect=()=>tab.evaluate(()=>window.companion?.inspect())
+   await tab.waitForFunction(()=>window.companion,null,{timeout:30000})
+   assert.equal((await inspect()).clip.renderer,'daily-live')
+   await tab.evaluate(()=>{
+     const trace=window.trace=[]
+     function observe(){
+       const {clip,playing}=companion.inspect()
+       if(playing)trace.push([clip.at,clip.timed,clip.voice?.[0],clip.voice?.[1]])
+       requestAnimationFrame(observe)
+     }
+     observe()
+   })
+   const ask=async()=>{
+     await tab.fill('#input','今天是星期几？现在几点了？')
+     await tab.click('#chat-form button')
+     await tab.waitForFunction(()=>window.trace.some(row=>row[1]&&row[2]>.3),null,{timeout:120000})
+   }
+   await ask()
+   const dest=path.join(root,'Previews',version)
+   await tab.screenshot({path:path.join(dest,'日语同步对话.png')})
+   await tab.waitForFunction(()=>!companion.inspect().busy,null,{timeout:60000})
+   const trace=await tab.evaluate(()=>window.trace.splice(0))
+   const aligned=trace.filter(r=>r[1]),peak=Math.max(...aligned.map(r=>r[2]))
+   const packets=aligned.filter((r,i)=>!i||r[0]<aligned[i-1][0]-.01).length
+   const status={frames:trace.length,aligned:aligned.length,peak,packets}
+   console.log(status)
+   assert(peak>.40&&aligned.some(r=>r[2]<.1)&&packets>=2)
+   await ask()
+   await tab.click('#interrupt')
+   await tab.waitForFunction(()=>!companion.inspect().busy&&!companion.inspect().playing&&companion.inspect().clip.voice.every(x=>x===0))
+   await tab.waitForTimeout(350)
+   assert.deepEqual((await inspect()).clip.voice,[0,0,0])
+   await tab.goto(origin+'/#outfit=normal')
+   await tab.waitForFunction(()=>window.companion)
+   assert.equal((await inspect()).clip.renderer,'program5-v22')
+   assert.deepEqual(errors,[])
+   const dir=path.join(root,'Reports',version)
+   fs.mkdirSync(dir,{recursive:true})
+   fs.writeFileSync(path.join(dir,'live-check.json'),JSON.stringify({...status,interrupted:true,classic:true},null,2))
+   console.log('PASS: live audio, interrupt, old renderer')
+ }finally{if(browser)await browser.close();child.kill()}
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

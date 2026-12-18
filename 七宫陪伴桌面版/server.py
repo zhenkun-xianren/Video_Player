@@ -5,6 +5,7 @@ import base64
 import binascii
 import io
 import json
+import os
 import re
 import sys
 import threading
@@ -29,6 +30,7 @@ from detector import Detectors
 import wardrobe
 import backdrop
 
+LIVE_PLAYER = Path(os.environ.get("QG_STUDIO", "D:/QigongStudio")) / "Previews/0.6.0/daily-live.js"
 MOTION_ASSETS = ROOT / "motion"
 MOTION_ATLAS = re.compile(r"/motion/(?:action|transition)-[a-z-]+\.png")
 MEDIA = {"/": ("index.html","text/html; charset=utf-8"), "/app.css": ("app.css","text/css; charset=utf-8")}
@@ -188,6 +190,11 @@ class LocalVoice:
         return translation
 
     def wave_chunks(self, text, cancelled=None):
+        for encoded, _ in self.wave_packets(text, cancelled):
+            yield encoded
+
+    def wave_packets(self, text, cancelled=None):
+        # Keep metadata attached to the exact PCM it describes, including cache hits.
         with self.speech_lock:
             if cancelled is not None and cancelled.is_set():
                 return
@@ -198,8 +205,8 @@ class LocalVoice:
                     return
                 if self.reference is None:
                     from voice_reference import JapaneseVoice
-                    self.reference = JapaneseVoice(self.reference_path)
-                chunks = self.reference.generate_chunks(text)
+                    self.reference = JapaneseVoice(self.reference_path, aligned=True)
+                chunks = self.reference.generate_timed_chunks(text)
             else:
                 if self.speaker is None:
                     self.speaker = self.load_voice()
@@ -207,9 +214,9 @@ class LocalVoice:
                 if not len(output.samples):
                     raise RuntimeError("本地播报没有生成音频。")
                 shaped = self.shape_voice(output.samples, output.sample_rate)
-                chunks = ((shaped, output.sample_rate),)
+                chunks = ((shaped, output.sample_rate, None),)
             encoded_clips = []
-            for shaped, rate in chunks:
+            for shaped, rate, timing in chunks:
                 if cancelled is not None and cancelled.is_set():
                     return
                 pcm = self.np.rint(self.np.clip(shaped, -1, 1) * 32767).astype("<i2")
@@ -218,9 +225,9 @@ class LocalVoice:
                     wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))
                     wav.writeframes(pcm.tobytes())
                 encoded = base64.b64encode(stream.getvalue()).decode("ascii")
-                encoded_clips.append(encoded)
-                yield encoded
-            if self.japanese and sum(map(len, encoded_clips)) <= 320_000:
+                encoded_clips.append((encoded, timing))
+                yield encoded, timing
+            if self.japanese and sum(len(clip[0]) for clip in encoded_clips) <= 320_000:
                 self.speech_cache[text] = tuple(encoded_clips)
                 if len(self.speech_cache) > MAX_CACHED_CLIPS:
                     self.speech_cache.popitem(last=False)
@@ -277,10 +284,10 @@ class LocalVoice:
                 if isinstance(item, Exception):
                     raise item
                 spoken, text, motion = item if self.japanese else (item[0], item[0], item[2])
-                for index, audio in enumerate(self.wave_chunks(spoken, cancelled)):
+                for index, (audio, timing) in enumerate(self.wave_packets(spoken, cancelled)):
                     if cancelled.is_set():
                         return
-                    events.put(("audio", (audio, text if index == 0 else "", motion)))
+                    events.put(("audio", (audio, text if index == 0 else "", motion, timing)))
         except Exception as exc:
             if not cancelled.is_set():
                 print(f"播报失败: {exc}", file=sys.stderr, flush=True)
@@ -435,6 +442,11 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
         path = urlsplit(self.path).path
+        if path == "/daily-live.js" and LIVE_PLAYER.is_file():
+            data = LIVE_PLAYER.read_bytes()
+            self.header(200, "text/javascript; charset=utf-8", len(data))
+            self.wfile.write(data)
+            return
         item = MEDIA.get(path)
         if item is None and MOTION_ATLAS.fullmatch(path):
             item = (MOTION_ASSETS / path.rsplit("/", 1)[-1], "image/png")
@@ -615,8 +627,8 @@ class Handler(BaseHTTPRequestHandler):
                     finished = True
                     phrases.put(None)
                 elif kind=="audio":
-                    audio, caption, motion = payload
-                    self.event("audio",data=audio,text=caption,motion=motion)
+                    audio, caption, motion, timing = payload
+                    self.event("audio",data=audio,text=caption,motion=motion,timing=timing)
                 elif kind=="voiceUnavailable":
                     self.event("voiceUnavailable",text="日语播报暂时不可用，已保留文字。")
                 elif kind=="voiceDone":
@@ -644,7 +656,9 @@ def main():
     parser.add_argument("--voice-root", type=Path, default=DEFAULT_VOICE)
     parser.add_argument("--original-voice", action="store_true", help="使用原来的播报音色")
     parser.add_argument("--open", action="store_true")
+    parser.add_argument("--sync", action="store_true", help="选择日常装实时口型页面")
     args = parser.parse_args()
+    page = "?sync=1#outfit=normal" if args.sync else ""
     if not (args.voice_root / "assistant.py").is_file():
         parser.error("本地语音目录中找不到 assistant.py。")
     if args.open:
@@ -653,7 +667,7 @@ def main():
             opener = build_opener(ProxyHandler({}))
             with opener.open(url + "api/health", timeout=1) as reply:
                 if json.load(reply).get("app") == "qigong-companion":
-                    webbrowser.open(url)
+                    webbrowser.open(url + page)
                     return
         except (OSError, ValueError, AttributeError):
             pass
@@ -663,7 +677,7 @@ def main():
         server.environment.background()
         server.prepare_voice()
         if args.open:
-            webbrowser.open(url)
+            webbrowser.open(url + page)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
