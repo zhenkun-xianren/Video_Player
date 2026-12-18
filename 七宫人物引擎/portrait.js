@@ -237,7 +237,10 @@ function solve(q,p,translate,mul,about){
  const put=(name,x,y)=>{q[name]=mul(q.head,translate(x,y))}
  const axis=(name,x,y)=>put(name,x*.956+y*.294,y*.956-x*.294)
  const [smile,squeeze,rise,asym,,,worry]=p.feeling||neutral
- const [,rounded,jaw]=p.voice||[0,0,0]
+ const [opening,rounded,jaw]=p.voice||[0,0,0]
+ // Let the corners relax as the jaw opens. A full smile on an already
+ // open aperture would stretch the upper edge into two pointed tips.
+ const smilePull=smile*(1-.72*ease(opening,.14,.95))
  axis('jaw',0,2.65*jaw)
  const [horizontal,vertical]=q.gaze||(p.feeling||neutral).slice(4,6)
  const blink=p.lid??Number(p.eyes),closed=clamp(blink)
@@ -258,7 +261,7 @@ function solve(q,p,translate,mul,about){
    axis('browIn'+side,0,(-1.88*tension-1.88*worry)/.28)
    axis('browOut'+side,0,(-1.4*tension+1.14*worry)/.28)
    axis('cheek'+side,-.14*sign*smile,-.85*smile/.12)
-   axis('lip'+side,sign*(1.65*smile*(1-.68*rounded)-.27*rounded)/.24,(-1.94*smile*(1-.58*rounded)-.48*sign*asym)/.24)
+   axis('lip'+side,sign*(1.65*smilePull*(1-.68*rounded)-.18*rounded)/.24,(-1.94*smilePull*(1-.58*rounded)-.48*sign*asym)/.24)
    // Air deflects the lighter outside locks first. Phase delay, curl
    // compression and radial spread all vary along a lock and between sides.
    const r=(p.locks||[]).slice(index*stride,index*stride+stride)
@@ -287,7 +290,7 @@ function solve(q,p,translate,mul,about){
    }
  }
  bunches.solve(q,p,about)
- axis('lipCenter',0,(smile*.44+.34*worry)/.18)
+ axis('lipCenter',0,(smilePull*.44+.34*worry)/.18)
  const lead=Math.min(wind,1)*((p.locks?.[0]||0)*.52+(p.locks?.[8]||0)*.48)
  q.crown=about(q.head,[222,57],clamp(lead*1.6+flow*breeze*5.7,-12,12))
  put('fringe',clamp(lead*.47+flow*breeze*.78,-2,2)/.24,(-Math.abs(lead)*.18)/.24)

@@ -108,6 +108,37 @@ async function main(){
  result.maxMouthGreenDelta={original:peak(true),continuous:peak(false)}
  assert(result.maxMouthGreenDelta.continuous<result.maxMouthGreenDelta.original*.55,JSON.stringify(result))
  assert.deepEqual(render(ctl.pose('idle',0),false),render(ctl.pose('idle',0),true))
+ // Check the rendered lips in face space, including lateral smile pull.
+ // Compare widths at the widest row and in the bottom quarter. A pointed
+ // triangular opening loses most of its width before reaching this row.
+ function contour(t){
+   const p=ctl.decorate(ctl.pose('demo',t),t),q=rig.solve(meta,p)
+   const scale=6,w=144,h=108,c=createCanvas(w,h),g=c.getContext('2d')
+   const [a,b,d,e,x,y]=q.head
+   g.translate(w/2,h/2);g.scale(scale,scale)
+   g.transform(.956,.294,-.294,.956,0,0);g.translate(-246,-137)
+   g.transform(a,-b,-d,e,-a*x-b*y,b*x-a*y)
+   skin.draw(g,meta,imgs.head,'head',q)
+   skin.draw(g,meta,skin.mouthFrame(imgs,p),'mouth1',q)
+   const px=g.getImageData(0,0,w,h).data,rows=[]
+   for(let j=0;j<h;j++){
+     let n=0
+     for(let i=0;i<w;i++){
+       const at=(j*w+i)*4
+       if(px[at+3]>245&&px[at+1]<180&&px[at]-px[at+1]>55)n++
+     }
+     if(n>4)rows.push(n)
+   }
+   const span=Math.max(...rows)
+   const ratio=rows[Math.floor(rows.length*.76)]/span
+   return {time:t,width:span/scale,height:rows.length/scale,ratio}
+ }
+ result.smiles=[1.14,4.9,8.34,11.4,12.3].map(contour)
+ for(const mouth of result.smiles){
+   assert(mouth.width>14&&mouth.width<19,JSON.stringify(mouth))
+   assert(mouth.height>10&&mouth.height<14,JSON.stringify(mouth))
+   assert(mouth.ratio>.71,JSON.stringify(mouth))
+ }
  const folder=path.join(root,'Reports',require('./package.json').version)
  fs.mkdirSync(folder,{recursive:true})
  fs.writeFileSync(path.join(folder,'speech-check.json'),JSON.stringify(result,null,2))

@@ -5,21 +5,21 @@ const output=path.join(root,'Previews',require('./package.json').version)
 const font='C:/Windows/Fonts/msyh.ttc'
 if(fs.existsSync(font))GlobalFonts.registerFromPath(font,'StudioText')
 async function main(){
- if(!process.argv[2])throw Error('Provide V0.5.8 source directory')
+ if(!process.argv[2])throw Error('Provide V0.5.9 source directory')
  const sessions=await Promise.all([require(path.resolve(process.argv[2],'local.cjs')).read(),read()])
  const stages=sessions.map(({rig,meta,imgs})=>require('./scene.js')(rig,meta,imgs))
  fs.mkdirSync(output,{recursive:true})
- const dest=path.join(output,'连续口型_新旧对照.mp4')
+ const dest=path.join(output,'圆润笑口_新旧对照.mp4')
  const canvas=createCanvas(1280,740),g=canvas.getContext('2d')
  const background=g.createLinearGradient(0,72,0,730)
  background.addColorStop(0,'#e8e2ee');background.addColorStop(1,'#ffede5')
  const scenes=[
-   ['摊手说话',.63,1.8,1,1.85,242,124,'上方看整体表情，下方固定头部观察嘴角和下巴。两边使用同一段动作和说话节奏'],
-   ['起音与张口',.915,.48,.25,2.35,243,120,'右栏从原画微笑逐渐张开，留意上下唇分开的过程'],
+   ['摊手说话',.63,1.8,1,1.85,242,124,'左侧是上一版，右侧是圆润笑口。两边的说话节奏相同，下方特写已固定头部位置'],
+   ['起音与张口',.915,.48,.25,2.35,243,120,'嘴角随着张口逐渐放松，下缘展开成圆弧，保留上唇中间的小弯度'],
    ['收圆与放松',1.35,.56,.25,2.35,245,120,'小口转为圆口时嘴角向中间靠拢，随后回到微笑'],
-   ['句尾收口',1.89,.46,.25,2.35,245,120,'留意嘴唇闭合时的下巴，以及恢复原画微笑的时机'],
-   ['挥手说话',4.45,1.97,.5,1.76,236,134,'手势、视线和眨眼沿用原来的动作，观察挥手时的说话表情'],
-   ['点头回应',11,1.89,1,1.82,246,130,'最后一段恢复常速，两侧同步播放']
+   ['句尾收口',1.89,.46,.25,2.35,245,120,'收口时两边都回到原画中的微笑'],
+   ['挥手说话',4.45,1.97,.5,1.76,236,134,'挥手时笑意更明显，观察上唇两侧与下缘的弧度'],
+   ['双手确认',11,1.89,1,1.82,246,130,'最后一段恢复常速，两侧同步播放']
  ]
  function draw(scene,age){
    const [title,start,duration,rate,scale,cx,cy,note]=scene
@@ -28,7 +28,7 @@ async function main(){
      const x=640*i,t=start+age
      const {ctl}=sessions[i]
      const p=ctl.decorate(ctl.pose('demo',t),t)
-     g.fillStyle=i?'#94294f':'#685268';g.font='bold 24px StudioText';g.fillText(i?'V0.5.9':'V0.5.8',x+24,45)
+     g.fillStyle=i?'#94294f':'#685268';g.font='bold 24px StudioText';g.fillText(i?'V0.5.10':'V0.5.9',x+24,45)
      g.font='23px StudioText';g.fillText(title,x+170,44)
      g.font='21px Consolas';g.fillText(t.toFixed(2)+' s',x+500,45)
      g.save()
@@ -56,7 +56,7 @@ async function main(){
    g.fillStyle='#922952';g.font='bold 22px Arial';g.fillText(rate+'×',1165,717)
    g.fillRect(0,734,1280*age/duration,6)
  }
- for(const [index,age,name]of [[1,.112,'张口过程'],[2,.207,'圆口对照'],[3,.225,'句尾收口']]){
+ for(const [index,age,name]of [[1,.225,'圆润笑口'],[1,.112,'张口过程'],[4,.45,'挥手笑口'],[2,.207,'圆口对照'],[3,.225,'句尾收口']]){
    draw(scenes[index],age)
    fs.writeFileSync(path.join(output,name+'.png'),canvas.toBuffer('image/png'))
  }

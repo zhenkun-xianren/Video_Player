@@ -3,14 +3,14 @@ const {createCanvas}=require('@napi-rs/canvas')
 const {read,root}=require('./local.cjs')
 const sceneFactory=require('./scene.js')
 const {spawn}=require('node:child_process'),{once}=require('node:events')
-const out=path.join(root,'Previews/0.5.9')
+const out=path.join(root,'Previews/0.5.10')
 async function main(){
  const {meta,lib,ctl,imgs,rig}=await read()
  const scene=sceneFactory(rig,meta,imgs)
  const fps=30,n=fps*lib.actions.demo.duration
  const c=createCanvas(720,1080),g=c.getContext('2d')
- const marks=[25,154,233,250,283,432],sheet=createCanvas(3*360,2*540),sh=sheet.getContext('2d')
- const f=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','720x1080','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',path.join(out,'七宫V0.5.9_连续口型.mp4')],{windowsHide:true,stdio:['pipe','ignore','inherit']})
+ const marks=[34,47,147,250,342,432],sheet=createCanvas(3*360,2*540),sh=sheet.getContext('2d')
+ const f=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s','720x1080','-r','30','-i','-','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',path.join(out,'七宫V0.5.10_圆润笑口.mp4')],{windowsHide:true,stdio:['pipe','ignore','inherit']})
  const done=once(f,'close')
  for(let i=0;i<n;i++){
    const t=i/fps

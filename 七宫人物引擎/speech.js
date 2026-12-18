@@ -65,7 +65,8 @@ function frame(images,p,canvas){
  const a=Math.floor(id/stride)/levels,r=(id%stride)/(stride-1)
  const scale=3,w=36*scale,h=30*scale,el=canvas(w,h),g=el.getContext('2d')
  const pic=g.createImageData(w,h),pixels=pic.data
- const width=6.75-.23*a-2.58*r,deep=ease((a-.49)/.48)
+ const deep=ease((a-.45)/.52)
+ const width=6.63+1.41*deep-2.59*r
  const lerp=(x,y,u)=>x+(y-x)*u
  const [shade,light,edge]=inks[0].map((row,j)=>row.map((c,k)=>lerp(lerp(c,inks[1][j][k],deep),inks[2][j][k],r)))
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -74,20 +75,31 @@ function frame(images,p,canvas){
    // Feather only the narrow region containing the painted resting smile.
    const alpha=ease(a/.18)*ease((12.3-Math.abs(u))/3.1)*ease((8.2-Math.abs(v))/3.2)
    if(!alpha)continue
-   const s=Math.min(1,Math.abs(u)/width),arch=Math.sqrt(1-s*s)
-   const seam=lerp(.93-1.03*s*s,-1.05-.66*s*s,a)+1.08*r
-   const top=seam-arch*a*(2.5+1.5*r)+.2*a*Math.cos(.62*u),base=seam+arch**1.33*a*5.83
-   const outside=Math.max(0,Math.abs(u)-width)
-   const distance=outside?-Math.hypot(outside,v-seam):Math.min(v-top,base-v,width-Math.abs(u))
-   const cover=ease((distance+1.72)/2.85)
-   const tongue=ease((v-top)/(base-top+.12)*1.74-.29)
-   const rim=1-ease((distance+.52)/2.63)
+   // A shallow upper arc and a deeper elliptical lower arc share a
+   // vertical tangent at each corner. Measure the edge in radial space
+   // so the feather also wraps around the sides of the mouth.
+   const s=Math.abs(u)/width,arch=Math.min(1,s*s)
+   const dip=.57*deep*(1-r)*Math.exp(-arch*7)
+   const seam=lerp(.93-1.03*arch,-1.61,a)+.88*r
+   const upper=v<seam
+   const height=a*(upper?3.72+1.42*r-dip:6.93-1.23*r)
+   const power=upper?5.2-2.5*r:2.12
+   const signed=(v-seam)/height,radial=Math.sqrt(s**power+signed*signed)
+   const distance=(1-radial)*lerp(height,width*2/power,clamp(arch))
+   const cover=ease((distance+1.54)/2.85)
+   const tongue=ease((signed+.025+.05*u/width)*2.95)
+   const rim=1-ease((distance+.4)/2.43)
    const fade=ease((v+4)/10),side=ease((u+7)/14)
    const skin=[248+3*side,211+10*side-7*fade,192+11*side-10*fade]
    const offset=(y*w+x)*4
+   // Keep the warmer lower surface and the shadow under the left
+   // corner in the same local coordinates while the opening changes.
+   const shadow=ease((s-.18)/.68)*(u<0?.86:.57)*ease((.58-signed)/.72)
+   const tint=deep*(.10+.10*tongue)
    for(let j=0;j<3;j++){
-     const shadow=.22*ease((-u-1.3)/2.2)*ease((1-v)/2.6)
-     const pigment=lerp(lerp(shade[j],light[j],tongue),edge[j],clamp(rim*(.42+.46*s)*(.96-.57*tongue)+shadow))
+     const tone=lerp(shade[j],light[j],tongue)
+     const warmth=deep*[3,1,-4][j]
+     const pigment=lerp(lerp(tone,skin[j],tint),edge[j],clamp(rim*.15+shadow))+warmth
      pixels[offset+j]=lerp(skin[j],pigment,cover)
    }
    pixels[offset+3]=255*alpha
