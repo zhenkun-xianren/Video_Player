@@ -15,7 +15,7 @@ function weights(k,x,y,joints){
  if(k==='upperL'){
    const into=smooth(y,224,265)
    const fold=smooth(y,226,251)*(1-smooth(y,253,273))
-   return {shoulderCapL:(1-into)*(1-fold),upperL:into*(1-fold),sleeveBendL:fold}
+   return {shoulderCapL:(1-into)*(1-fold),sleeveEdgeL:into*(1-fold),sleeveBendL:fold}
  }
  if(k==='capeL'){
    const free=smooth(y,192,251)*smooth(x,289,332)

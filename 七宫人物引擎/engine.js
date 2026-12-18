@@ -192,6 +192,19 @@ function create(model,lib){
      const gap=mid-phase
      return [gap-duration*Math.round(gap/duration),.64+(end-start)*.5]
    })
+   // Defer spontaneous blinks until the salutation has passed. Test the
+   // centre of the blink so a composite clip never truncates a closing lid.
+   if(id==='wave'||id==='greet'){
+     p.blinkGaps.push([0,1])
+     p.openGreeting=true
+   }
+   else for(const [start,key]of lib.actions[id].parts){
+     if(key!=='waveBody')continue
+     const half=lib.curves[key].keys.at(-1)[0]/2
+     p.blinkGaps.push([start+half-phase,half+.21])
+     if(phase>=start&&phase<=start+2*half)p.openGreeting=true
+   }
+   if(id==='demo'&&phase<2.1)p.openGreeting=true
    p.feeling=portrait.expression(lib.actions[id],t,lib)
    p.focus=gaze.at(lib.actions[id],t)
    for(const key of ['locks','fabric','pressure','hairLoad'])p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
@@ -214,6 +227,12 @@ function create(model,lib){
          // full arm swings. Carry the outgoing tangent through the cut.
          const enter=1-(1-u)**3
          p[k]=clamp(start+(p[k]-start)*enter+left*((1+2*u)*blend.offset[k]+u*d*blend.speed[k]),...model.limits[k])
+       }
+       // Passing the hand between the ear and chin brings the elbow
+       // forward. Shorten its projection only, with zero end velocities.
+       if(blend.bridge){
+         const x=clamp((t-.115)/.74,0,1)
+         p.reachDepthL=clamp(p.reachDepthL+.39*blend.bridge*(4*x*(1-x))**3,0,.44)
        }
        // On return the hand must first decelerate at the collar. Ramping
        // the constraint while it is still flying causes a last-frame snap.
@@ -246,9 +265,10 @@ function create(model,lib){
      get id(){return id},get age(){return age},get elapsed(){return elapsed},
      get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&age<blend.end)},
      seek(t){age=clamp(t,0,this.duration);elapsed=age;blend=null},
-     advance(dt,repeat=false){
+     advance(dt,repeat=false,hold=false){
        if(!Number.isFinite(dt)||dt<0)return
        elapsed+=dt;age+=dt
+       if(hold&&lib.actions[id].hold)age=Math.min(age,lib.actions[id].hold)
        if(age>=this.duration){
          if(repeat){age%=this.duration;blend=null}
          else age=this.duration
@@ -269,7 +289,7 @@ function create(model,lib){
        id=Object.hasOwn(lib.actions,next)?next:'idle'
        const goal=pose(id,0),offset=zero(),speed=zero()
        for(const k of channels){offset[k]=origin[k]-goal[k];speed[k]=(origin[k]-prior[k])/h}
-       const travel=Math.max(Math.abs(offset.fore)/96,Math.abs(offset.foreL)/106,Math.abs(offset.palmL)/49)
+       const travel=Math.max(Math.abs(offset.upperL)/80,Math.abs(offset.fore)/96,Math.abs(offset.foreL)/106,Math.abs(offset.palmL)/49)
        const duration=.30+.44*Math.min(1,travel)
        // Constrain incoming tangent at rapid interruptions to avoid overshooting a joint stop.
        for(const k of channels){
@@ -278,8 +298,10 @@ function create(model,lib){
        }
        const pin=origin[model.contact.channel]
        const free=Math.max(1-pin,clamp((Math.abs(origin.foreL)-7)/15,0,1))
+       const across=id==='think'?-origin.upperL:id==='listen'?origin.upperL:0
+       const bridge=clamp((across-44)/32,0,1)
        const settle=Math.min(duration+.5,.985)
-       blend=instant?null:{origin,offset,speed,duration,end:duration+.12*free,free,pin,
+       blend=instant?null:{origin,offset,speed,duration,bridge,end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
          settle,prior:prev,dt,history:[{locks:origin.locks,fabric:origin.fabric,pressure:origin.pressure,hairLoad:origin.hairLoad}],
          step:secondary({origin,prev,dt})}
        age=0
@@ -400,10 +422,20 @@ function skeleton(model,raw,predict=false){
  const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
  const grip=predict?null:motion.contact(model,p,{torso,pelvis,collarR,collarL,skirt:about(pelvis,j.hip,p.hem)})
  if(grip)p=grip.pose
+ function project(matrix){
+   const d=p.reachDepthL
+   if(!d)return matrix
+   const [x,y]=j.shoulderL
+   return mul(matrix,[1-d,0,0,1-d,x*d,y*d])
+ }
  function arm(side,collar,suffix){
    const elbow=j['elbow'+side],wrist=j['wrist'+side]
-   const upper=about(collar,j['shoulder'+side],p['upper'+suffix])
-   const turn=p['fore'+suffix],fore=about(upper,elbow,turn)
+   const shoulder=j['shoulder'+side],flat=about(collar,shoulder,p['upper'+suffix])
+   const upper=side==='L'?project(flat):flat
+   const turn=p['fore'+suffix]
+   // Keep the forearm and wrist at their own projected lengths.
+   const offset=side==='L'&&p.reachDepthL?xy(upper,elbow).map((x,i)=>x-xy(flat,elbow)[i]):null
+   const fore=about(offset?mul(translate(...offset),flat):flat,elbow,turn)
    const {delta}=motion.arms(model)[side].projection(turn*rad)
    const cuff=mul(fore,translate(...delta))
    const hand=about(cuff,wrist,p['palm'+suffix])
@@ -433,8 +465,43 @@ function skeleton(model,raw,predict=false){
   left:[xy(collarL,j.shoulderL),xy(upperL,j.elbowL),xy(cuffL,j.wristL),xy(handL,j.palmL)]}
  // The shoulder stays tucked beneath the cape as the elbow opens.
  const open=clamp(-p.upperL/29,0,1),lift=open*open*(3-2*open)
- q.shoulderCapL=mul(about(collarL,j.shoulderL,p.upperL*.53),translate(-6*lift,2*lift))
- q.sleeveBendL=mul(upperL,translate(-9*lift,4*lift))
+ // At large reaches the sleeve has to turn with the humerus. Limit
+ // shear across the short strip under the cape, preserving ordinary poses.
+ const extension=Math.max(0,Math.abs(p.upperL)-36)
+ const tuck=lift*(1-(p.reachDepthL||0))
+ const drag=(1-(p.reachDepthL||0))*Math.sign(p.upperL)*.47*(Math.min(36,Math.abs(p.upperL))+9*Math.tanh(extension/9))
+ q.shoulderCapL=mul(project(about(collarL,j.shoulderL,p.upperL-drag)),translate(-6*tuck,2*tuck))
+ q.sleeveBendL=mul(upperL,translate(-9*tuck,4*tuck))
+ q.sleeveEdgeL=upperL
+ // The painted sleeve starts under the cape, partway down the arm. For
+ // high reaches span that hidden seam to the actual elbow with a separate
+ // fabric bone. The joint and the cuff stay on the arm's original chain.
+ const reach=clamp(p.upperL>0?(p.upperL-9)/34:(-p.upperL-32)/33,0,1)
+ if(reach){
+   const a=reach*reach*(3-2*reach),[ex,ey]=xy(project(about(translate(0,0),j.shoulderL,p.upperL)),j.elbowL)
+   const [ax,ay]=p.upperL>0?[314,238]:[317,223]
+   const dx=(ex-ax)/29,dy=(ey-ay)/29,scale=.98/Math.hypot(dx,dy)
+   const acrossX=dy*scale,acrossY=-dx*scale
+   const alongX=dx-2*acrossX/29,alongY=dy-2*acrossY/29
+   const seam=mul(collarL,[acrossX,acrossY,alongX,alongY,
+     ax-318*acrossX-236*alongX,ay-318*acrossY-236*alongY])
+   for(const bone of ['sleeveEdgeL','shoulderCapL','sleeveBendL'])
+     q[bone]=q[bone].map((v,i)=>v+(seam[i]-v)*a)
+ }
+ // In the abbreviated projection the seam slides behind the cape.
+ // Taper the compensation to zero at the elbow to keep the cuff aligned.
+ if(p.reachDepthL){
+   const spread=clamp((p.upperL+38)/36,0,1)
+   const skew=p.reachDepthL*12/29*spread*spread*(3-2*spread)
+   for(const name of ['sleeveEdgeL','shoulderCapL','sleeveBendL']){
+     const m=q[name].slice()
+     for(let i=0;i<2;i++){
+       m[2+i]-=collarL[i]*skew
+       m[4+i]+=collarL[i]*skew*j.elbowL[1]
+     }
+     q[name]=m
+   }
+ }
  q.capeLiftL=about(mul(collarL,translate(-4.2*lift,-4.8*lift)),[298,220],-5*lift)
  cloth.solve(q,p,about)
  q.tuckTorso=torso;q.tuckPelvis=pelvis

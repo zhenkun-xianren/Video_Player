@@ -15,7 +15,8 @@ const moods={
  curious:[.1,-.18,.82,.64,.48,-.37,.16,0],
  intent:[-.65,.13,-.64,-.16,-.22,.14,-.58,0],
  sleepy:[.14,.64,-.21,.06,.12,.38,.46,0],
- bright:[.91,.15,.52,.03,0,-.04,0,0],
+ bright:[.84,-.114,.46,.03,0,-.04,0,0],
+ ponder:[-.31,-.08,.17,.42,0,0,.22,0],
  gentle:[.3,.37,.08,-.15,-.56,.4,.62,0],
  glance:[.3,-.08,.37,-.4,.91,-.12,.1,0],
  invite:[.55,.09,.3,.26,-.83,.23,0,0]
@@ -25,6 +26,8 @@ const moods={
 const profiles={
  presentBody:['invite','亲切',.44,.56],
  waveBody:['bright','微笑',.48,.58],
+ helloNod:['bright','微笑',.2,.36],
+ ponder:['ponder','思考',.35,.52],
  showBody:['glance','侧望',.52,.49],
  guideBody:['glance','侧望',.46,.54],
  raiseBody:['soft','浅笑',.39,.53],
@@ -153,7 +156,7 @@ function decorate(p,t,settings){
    return p.blinkGaps?.some(([gap,radius])=>Math.abs(gap-offset)<radius)?0:amount
  }
  let blinkAmount=0
- if(settings.blink!==false){
+ if(settings.blink!==false&&!p.openGreeting){
    for(const time of blinkTimes){
      if(Math.abs(auto-time)<.21){blinkAmount=automatic(time-.024,time+.024);break}
    }

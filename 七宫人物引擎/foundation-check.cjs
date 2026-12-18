@@ -32,7 +32,7 @@ function sample(id,n,pose,cut=false){
    const hip=rig.xy(q.pelvis,meta.joints.hip)
    const margin=Math.min(hip[0]-meta.joints.footR[0],meta.joints.footL[0]-hip[0])
    stats.minSupportMargin=Math.min(margin,stats.minSupportMargin)
-   if(!cut&&['idle','wave','lift','greet','confirm','nod','tilt','listen','talk'].includes(id)){
+   if(!cut&&['idle','wave','lift','greet','confirm','nod','tilt','talk'].includes(id)){
      assert.equal(q.grip.weight,1,'unexpected release '+id+' '+i)
      hold=Math.max(hold,slip(q))
    }
@@ -142,7 +142,7 @@ console.log(stats)
 assert(stats.maxHoldError<.5&&stats.minSupportMargin>10)
 assert(stats.cutJump<1e-6&&stats.cutStep<10&&stats.peakStep<9)
 assert(stats.peakAccel<1.1&&stats.cutAccel<2&&stats.contactWeightStep<.3)
-const dir=path.join(root,'Reports','0.6.2')
+const dir=path.join(root,'Reports','0.6.3')
 fs.mkdirSync(dir,{recursive:true})
 fs.writeFileSync(path.join(dir,'foundation-check.json'),JSON.stringify(stats,null,2)+'\n')
 console.log('PASS')

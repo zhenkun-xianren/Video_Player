@@ -12,7 +12,7 @@ const hz=120
 const labels={idle:'自然待机',waiting:'等待说话',hearing:'正在倾听',thinking:'思考中',
  ready:'准备回应',reply:'日语播报',finish:'说完收势',interrupt:'打断后倾听'}
 const names={waiting:'自然',hearing:'专注',thinking:'思考',ready:'亲切',interrupt:'专注',finish:'浅笑'}
-const actions={think:'tilt',laugh:'both',shy:'tilt',explain:'both',speak:'talk',speakPoint:'guide',
+const actions={laugh:'both',shy:'tilt',explain:'both',speak:'talk',speakPoint:'guide',
  speakBoth:'both',speakChest:'nod',comfort:'listen',bye:'wave',doubleWave:'wave',nodTwice:'nod'}
 // Neck translation, upper-body depth, roll, shoulder rise, smile, eyelid
 // tension, brow elevation, asymmetry and the two local gaze coordinates.
@@ -24,15 +24,17 @@ function target(mode,t){
    const nod=caught?0:pulse(t,1.31,.24,.46)
    const lift=pulse(t,.21,.19,.44)
    const weight=caught?1-smooth((t-1.42)/1.05):1
+   if(!caught)return [.75*shift,1.86*nod-.36*lift,.6*shift-.62*nod,-.14*nod,
+      .05+.07*nod,-.02,.08+.14*lift,.04,0,.018]
    return [(5.35+.83*shift)*reach,(4.45+2.75*nod-.68*lift)*reach,
      (5.6+.76*shift-.86*nod)*reach,.29-.34*nod,.18+.09*nod,-.052+.08*nod,
      .31+(caught ? .29 : .14)*lift,.09,0,.026].map(x=>x*weight)
  }
  if(mode==='thinking'){
-   const drift=.72+.28*pulse(t,.7,.62,1.3)
-   const glance=1-.47*smooth((t-1.24)/1.12)
-   return [(-6.4+.73*shift)*drift,2.2,-6.35*drift+.54*shift,-.09,
-     .09,-.125,.50,.36,.68*glance,-.44*glance]
+   const glance=smooth((t-1.24)/1.12)
+   const first=pulse(t,.18,.18,.22)
+   return [.64*shift,.27*shift,.49*shift,-.05,
+     -.05,-.03,.13,.07,.45*first-.29*glance,-.35*first-.09+.24*glance]
  }
  if(mode==='ready'){
    const intake=pulse(t,.24,.24,.58)
@@ -100,8 +102,12 @@ function create(engine,model,lib){
    if(!speaking)release()
    if(reduced!==reduce){layer=attention(model);carry=0}
    reduced=reduce
+   // Look up immediately. If recognition completes in a fraction of a
+   // second, avoid starting and reversing an unnecessary arm gesture.
+   if(next==='thinking'&&!reduce)return
    const target=actions[action]||action
-   const id=next!=='idle'&&!speaking?'idle':Object.hasOwn(lib.actions,target)?target:inSpeech?'talk':'idle'
+   const id=next==='hearing'?'listen':next==='thinking'?'think':
+      next!=='idle'&&!speaking?'idle':Object.hasOwn(lib.actions,target)?target:inSpeech?'talk':'idle'
    if(player.id!==id||player.age>=player.duration)player.play(id,reduce)
  }
  function advance(dt,sound=null){
@@ -109,7 +115,8 @@ function create(engine,model,lib){
    if(!reduced){
      carry+=dt*hz
      while(carry>=1-1e-8){since+=1/hz;layer.step(mode,since);carry-=1}
-     player.advance(dt)
+     if(mode==='thinking'&&since>=.16&&player.id!=='think')player.play('think')
+     player.advance(dt,false,mode==='hearing'||mode==='thinking')
      // A gesture is a single intention. A long answer continues with the
      // sound-driven prosody rather than restarting a 3.4 s talk cycle.
      if(player.age>=player.duration&&player.id!=='idle')player.play('idle')
@@ -139,6 +146,8 @@ function create(engine,model,lib){
  function sample(){
    const raw=player.sample()
    if(!reduced)layer.apply(raw)
+   if(speaking&&since<.9)raw.blinkGaps.push([.32-since,.32])
+   if(mode==='hearing'&&since<1.1)raw.blinkGaps.push([.43-since,.43])
    return {raw,voice,delivery,gain,at,timed,phase:mode,base:player.id,age:player.age,
       speaking,reduced,elapsed:reduced?0:player.elapsed}
  }
@@ -182,7 +191,11 @@ function rehearsal(engine,model,lib,driver){
        const [,phase,action]=events[next++]
        turn.change(action,phase==='reply',false,phase)
      }
-     history.push(turn.sample())
+     const pose=turn.sample()
+     // The opening line of the Japanese take is a spoken welcome before
+     // the wave. Apply the same eye treatment to both greetings.
+     if(pose.speaking&&driver.line(time-lead)===driver.track.lines[0])pose.raw.openGreeting=true
+     history.push(pose)
    }
    return history[index]
  }

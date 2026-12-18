@@ -173,7 +173,9 @@ function apply(p,cue,limits,gain=1){
    if(room>0&&size)p[k]+=room<2*size?Math.sign(v)*room*(1-room/(4*size)):v
  }
  p.feeling=p.feeling.slice()
- p.feeling[1]=clamp(p.feeling[1]+gain*cue.squeeze,-.32,.8)
+ // An accent may lift the brow, but never squeeze a greeting smile.
+ const squeeze=p.openGreeting?Math.min(0,cue.squeeze):cue.squeeze
+ p.feeling[1]=clamp(p.feeling[1]+gain*squeeze,-.32,.8)
  p.feeling[2]=clamp(p.feeling[2]+gain*cue.brow,-1,1)
  for(const k of ['locks','fabric'])p[k]=p[k].map((v,i)=>v+amount*cue[k][i])
 }

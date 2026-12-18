@@ -53,7 +53,7 @@ async function main(){
    if(mark)stats.marks.push({label,elbow,cuff,overlap})
    stats.frames++
  }
- for(const id of ['demo','both','guide','left','confirm','basic']){
+ for(const id of ['demo','both','guide','left','confirm','basic','listen','think']){
    for(let i=0;i<=Math.round(lib.actions[id].duration*30);i++){
      const t=i/30
      inspect(ctl.decorate(ctl.pose(id,t),t),id+' '+t,id==='demo'&&[0,42,78,253,273,293,346,366].includes(i))
@@ -73,7 +73,12 @@ async function main(){
      inspect(pose(),'cut '+t+' '+i);pl.advance(1/30)
    }
  }
- for(let upperL=-36;upperL<=10;upperL++){
+ const turn=require('./conversation.js').rehearsal(ctl,meta,lib,require('./take.cjs').take())
+ for(let i=0;i<=turn.duration*60;i++){
+   const t=i/60,s=turn.sample(t)
+   inspect(ctl.decorate(s.raw,s.elapsed,{articulation:s.voice,delivery:s.delivery,deliveryGain:s.gain}),'turn '+t)
+ }
+ for(let upperL=meta.limits.upperL[0];upperL<=meta.limits.upperL[1];upperL++){
    inspect({...ctl.pose('idle',0),upperL,foreL:100,pinL:0},'limit '+upperL)
  }
  console.log(stats)

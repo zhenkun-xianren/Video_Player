@@ -52,7 +52,7 @@ async function check(){
    result.speech[id]={changesPerSecond:+(changes/duration).toFixed(2),minOpenFramesAt60:minFrames}
    assert(changes/duration<11&&minFrames>=4)
  }
- const folder=path.join(root,'Reports/0.6.2')
+ const folder=path.join(root,'Reports/0.6.3')
  fs.mkdirSync(folder,{recursive:true})
  fs.writeFileSync(path.join(folder,'body-check.json'),JSON.stringify(result,null,2)+'\n')
  console.log(JSON.stringify(result))

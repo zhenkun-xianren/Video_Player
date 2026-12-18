@@ -102,7 +102,7 @@ for(const id of ['nod','greet','confirm','demo']){
  }
  runs[id]=n
 }
-assert.deepEqual(runs,{nod:1,greet:2,confirm:1,demo:6})
+assert.deepEqual(runs,{nod:1,greet:0,confirm:1,demo:3})
 stats.eyeClosures=runs
 const dir=path.join(root,'Reports',require('./package.json').version)
 fs.mkdirSync(dir,{recursive:true})

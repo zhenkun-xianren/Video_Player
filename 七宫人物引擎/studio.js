@@ -267,6 +267,8 @@ function choose(id,instant=false,releaseVoice=false){
  playback(false);redraw()
 }
 for(const [k,b] of Object.entries(buttons))b.onclick=()=>choose(k)
+buttons.think=$('act-think')
+buttons.think.onclick=()=>choose('think')
 const handButtons={}
 function setHand(id,instant=false){
  hands.set(id,sceneState()?.raw??player.sample(),instant)

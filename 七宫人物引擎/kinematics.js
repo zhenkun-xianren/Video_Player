@@ -32,8 +32,8 @@ function arms(model){
      const slope=-model.arms.length*Math.sin(depth)*(b-a)*rad*6*t*(1-t)/limit
      return {length,slope,delta:axis.map(x=>x*(length-size))}
    }
-   function forward([u,f,w]){
-     const e=add(shoulder,rot(upper,u))
+   function forward([u,f,w],depth=0){
+     const e=add(shoulder,rot(side==='L'&&depth?upper.map(x=>x*(1-depth)):upper,u))
      const {length,slope}=projection(f),dir=rot(axis,u+f)
      return {e,b:add(e,dir.map(x=>x*length)),stretch:dir.map(x=>x*slope),angle:u+f+w}
    }
@@ -49,7 +49,7 @@ function fit(chain,pose,targets,weight=1){
  const {keys,bounds,shoulder,forward}=chain
  const base=keys.map(k=>pose[k]*rad),angles=base.slice()
  for(let iter=0;iter<6;iter++){
-   const {e,b,stretch,angle}=forward(angles)
+   const {e,b,stretch,angle}=forward(angles,pose.reachDepthL)
    const A=[[0,0,0],[0,0,0],[0,0,0]],rhs=[0,0,0]
    for(const {offset,target} of targets){
      const point=add(b,rot(offset,angle))
@@ -102,7 +102,7 @@ function anchors(model,chain){
 // The activation envelope and distance guard let a free hand pass the collar.
 function contact(model,raw,body){
  const cfg=model.contact,chain=arms(model)[cfg.side],collar=body['collar'+cfg.side]
- const {b,angle}=chain.forward(chain.keys.map(k=>raw[k]*rad))
+ const {b,angle}=chain.forward(chain.keys.map(k=>raw[k]*rad),raw.reachDepthL)
  const free=hand.solve(model.hand,raw,cfg.side)
  const targets=anchors(model,chain).map(pin=>pin(body))
  const local=targets.map(v=>inverse(collar,v))
@@ -124,7 +124,7 @@ function balance(model,p){
  let horizontal=0,lift=0
  for(const chain of Object.values(arms(model))){
    const {neutral,keys,forward}=chain
-   const {e,b}=forward(keys.map(k=>p[k]*rad))
+   const {e,b}=forward(keys.map(k=>p[k]*rad),p.reachDepthL)
    horizontal+=.38*(e[0]-neutral.e[0])+.62*(b[0]-neutral.b[0])
    lift+=neutral.b[1]-b[1]
  }

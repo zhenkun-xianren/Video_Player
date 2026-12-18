@@ -88,7 +88,7 @@ function demo(bytes,track){
  const pcm=Float32Array.from({length:count},(_,i)=>view.getInt16(44+i*2,true)/32768)
  const driver=create(pcm,rate,track)
  if(!driver.timed)throw Error('日语音素时间无效')
- return {...driver,line:t=>track.lines.find(([begin,end])=>begin<=t*rate&&end>t*rate)}
+ return {...driver,track,line:t=>track.lines.find(([begin,end])=>begin<=t*rate&&end>t*rate)}
 }
 const api={create,demo,valid,neutral}
 if(typeof module==='object')module.exports=api

@@ -4,7 +4,7 @@
     480,
     720
   ],
-  "revision": 9,
+  "revision": 10,
   "source": "Program5-v1",
   "units": "portrait pixels, angles in degrees, time in seconds",
   "joints": {
@@ -111,23 +111,23 @@
       30
     ],
     "upperL": [
-      -36,
-      10
+      -98,
+      84
     ],
     "foreL": [
-      -12,
+      -80,
       135
     ],
     "palmL": [
       -26,
-      43
+      87
     ],
     "clavR": [
       -2,
       5
     ],
     "clavL": [
-      -5,
+      -7,
       2
     ],
     "fanR": [
@@ -233,6 +233,10 @@
     "pinL": [
       0,
       1
+    ],
+    "reachDepthL": [
+      0,
+      0.44
     ]
   },
   "masks": {

@@ -26,7 +26,8 @@ async function check(){
    if(q.grip.weight===1)fingers(q).forEach(([x,y],j)=>{
      const [a,b]=pins[j](q);peak('pinSlip',Math.hypot(x-a,y-b),t)
    })
-   if(t<13.49||t>16.55)assert.equal(q.grip.weight,1)
+   if(t<.72||t>20)assert.equal(q.grip.weight,1)
+   if(t>1.8&&t<4.25||t>5.38&&t<6.1)assert.equal(q.grip.weight,0)
    peak('vowelError',Math.abs(d.sample(t-conv.lead)[0]-p.voice[0]),t)
    if(prev){
      const v=points.map(([x,y],j)=>[x-prev[j][0],y-prev[j][1]])

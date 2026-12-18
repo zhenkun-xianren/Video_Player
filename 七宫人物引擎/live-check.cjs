@@ -42,6 +42,7 @@ const test=async()=>{
    const listening=await inspect()
    assert(listening.micState==='recording'&&listening.clip.phase==='hearing'&&listening.clip.lean>3)
    assert.deepEqual(listening.clip.voice,[0,0,0])
+   assert(listening.clip.base==='listen'&&listening.clip.upperL< -80&&listening.clip.pinL===0)
    await tab.click('#interrupt')
    await toggle()
    assert.equal((await inspect()).micState,'')
@@ -80,6 +81,17 @@ const test=async()=>{
    await tab.waitForFunction(()=>{const c=companion.inspect().clip;return c.brow===0&&c.bow===0})
    await tab.waitForTimeout(350)
    assert.deepEqual((await inspect()).clip.voice,[0,0,0])
+   await tab.click('#scene-tab')
+   for(const base of ['listen','think','wave']){
+     await tab.locator('#choices button[data-pose="'+base+'"]').last().click()
+     await tab.waitForFunction(id=>{
+       const c=window.companion.inspect().clip
+       return c.base===id&&c.age>.96&&c.age<1.7
+     },base,{timeout:7000})
+     const frame=(await inspect()).clip
+     if(base==='listen')assert(frame.upperL< -80)
+     if(base==='think')assert(frame.upperL>70)
+   }
    await tab.goto(origin+'/#outfit=normal')
    await tab.waitForFunction(()=>window.companion)
    assert.equal((await inspect()).clip.renderer,'program5-v22')
