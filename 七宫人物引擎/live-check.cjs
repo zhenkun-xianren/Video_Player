@@ -90,7 +90,8 @@ const test=async()=>{
      },base,{timeout:7000})
      const frame=(await inspect()).clip
      if(base==='listen')assert(frame.upperL< -80)
-     if(base==='think')assert(frame.upperL>70)
+     if(base==='think')assert(frame.upperL>47&&frame.upperL<55&&frame.reachDepthL>.32)
+     assert(frame.face[['listen','think','wave'].indexOf(base)]>.68)
    }
    await tab.goto(origin+'/#outfit=normal')
    await tab.waitForFunction(()=>window.companion)

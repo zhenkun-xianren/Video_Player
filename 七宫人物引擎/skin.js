@@ -3,6 +3,7 @@
 // exported for Blender's Armature modifier. No cross-fading between poses.
 ;(function(global){
 'use strict'
+const faceRig=typeof module==='object'?require('./facial.js'):global.QigongFacial
 const smooth=(x,a,b)=>{
  const u=Math.max(0,Math.min(1,(x-a)/(b-a)))
  return u*u*(3-2*u)
@@ -202,6 +203,29 @@ function lidFrame(model,image,index){
  cache.frames[index]=el
  return el
 }
+// The same eye tile is used by Canvas, WebGL and the Blender atlas.
+const eyeFrames=new WeakMap()
+function eyeIndex(p,q){
+ const id=faceRig.eyeKey(p,q.gaze)
+ return id?lidIndex(p)+'/'+id:lidIndex(p)
+}
+function eyeFrame(model,image,q){
+ const p=q.pose,key=eyeIndex(p,q)
+ if(typeof key==='number')return lidFrame(model,image,key)
+ let cache=eyeFrames.get(image)
+ if(!cache){cache=new Map();eyeFrames.set(image,cache)}
+ if(cache.has(key))return cache.get(key)
+ const [x,y,w,h]=model.layers.blink.box
+ const layer=canvas(w*3,h*3),g=layer.getContext('2d')
+ g.save();g.scale(3,3);g.translate(-x,-y)
+ const values=key.slice(key.indexOf('/')+1).split(',').map(n=>Number(n)/64)
+ faceRig.eyes(g,{face:values.slice(0,6),lid:lidIndex(p)/lidSteps},values.slice(6))
+ g.restore()
+ if(lidIndex(p))g.drawImage(lidFrame(model,image,lidIndex(p)),0,0)
+ if(cache.size>=60)cache.delete(cache.keys().next().value)
+ cache.set(key,layer)
+ return layer
+}
 const surfaces=new WeakMap()
 function surface(img,model,k){
  const old=surfaces.get(img)
@@ -267,7 +291,7 @@ function fill(s,a,b,c){
 function draw(g,model,image,k,q){
  if(k==='blink'){
    g.save();g.transform(...q.head)
-   g.drawImage(lidFrame(model,image,lidIndex(q.pose)),...model.layers.blink.box)
+   g.drawImage(eyeFrame(model,image,q),...model.layers.blink.box)
    g.restore();return
  }
  const s=surface(image,model,k)
@@ -361,10 +385,10 @@ function gpuRenderer(model,images){
        gl.bindTexture(gl.TEXTURE_2D,tex)
        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mouthFrame(images,p))
      }
-     if(key==='blink'&&lastLid!==lidIndex(p)){
-       lastLid=lidIndex(p)
+     if(key==='blink'&&lastLid!==eyeIndex(p,q)){
+       lastLid=eyeIndex(p,q)
        gl.bindTexture(gl.TEXTURE_2D,tex)
-       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,lidFrame(model,images.blink,lastLid))
+       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,eyeFrame(model,images.blink,q))
      }
      gl.bindVertexArray(vao)
      gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions)
@@ -389,11 +413,11 @@ function gpu(g,model,images,p,q){
 const bundle=(model,images)=>portrait.bunches.bundle(model,images,canvas)
 const mouthFrame=(images,p)=>speech.frame(images,p,canvas)
 function visible(key,p){
- if(key==='blink')return lidIndex(p)>0
+ if(key==='blink')return lidIndex(p)>0||!!p.face?.some(x=>x>.001)
  if(key.startsWith('mouth'))return key==='mouth1'&&speech.index(p)>0
  return true
 }
-const api={mouthFrame,mouthIndex:speech.index,visible,lidIndex,lidSteps,lidFrame,mesh,bind,pin,draw,has,gpu,bundle}
+const api={eyeFrame,eyeIndex,mouthFrame,mouthIndex:speech.index,visible,lidIndex,lidSteps,lidFrame,mesh,bind,pin,draw,has,gpu,bundle}
 if(typeof module==='object')module.exports=api
 else global.QigongSkin=api
 })(globalThis)

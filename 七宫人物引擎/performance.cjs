@@ -9,13 +9,7 @@ const painted=Object.fromEntries(await Promise.all(['head','mouth1','mouth2','mo
  [id,await loadImage(path.join(model,id+'.png'))])))
 const {model:bound,images}=skin.bundle(meta,painted)
 const blink=await loadImage(path.join(model,'blink.png'))
-const tiles=Math.ceil(Math.sqrt(skin.lidSteps+1))
-const tile=skin.lidFrame(meta,blink,0)
-const atlas=createCanvas(tile.width*tiles,tile.height*tiles),atlasCtx=atlas.getContext('2d')
-for(let i=0;i<=skin.lidSteps;i++){
- atlasCtx.drawImage(skin.lidFrame(meta,blink,i),i%tiles*tile.width,Math.floor(i/tiles)*tile.height)
-}
-images.blink=atlas
+
 const meshes=Object.fromEntries(bound.layersOrder.map(([name])=>name).filter(skin.has).map(name=>[name,skin.mesh(bound,name)]))
 const bones=[...new Set(Object.values(meshes).flatMap(item=>item.verts.flatMap(v=>v[2].map(w=>w[0]))))]
 const ctl=rig.create(meta,lib),fps=30
@@ -31,10 +25,25 @@ const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v6.3')
+const folder=path.join(root,'Animation','Daily-v6.4')
 fs.mkdirSync(folder,{recursive:true})
 const hair={layers:{},order:bound.layersOrder}
-const lids={tiles,indices:frames.map(skin.lidIndex)}
+// Reserve tile zero for the unchanged open eye. The other tiles include
+// the same iris highlights, brows, blush and moving lashes as WebGL.
+const eyes=new Map([[0,0]]),eyeTiles=[skin.lidFrame(meta,blink,0)]
+const lids={indices:solved.map(q=>{
+ const key=skin.eyeIndex(q.pose,q)
+ if(!eyes.has(key)){
+   eyes.set(key,eyeTiles.length)
+   eyeTiles.push(skin.eyeFrame(meta,blink,q))
+ }
+ return eyes.get(key)
+}),tiles:Math.ceil(Math.sqrt(eyes.size))}
+const side=lids.tiles,eye=eyeTiles[0],atlas=createCanvas(eye.width*side,eye.height*side)
+const atlasCtx=atlas.getContext('2d')
+eyeTiles.forEach((im,i)=>atlasCtx.drawImage(im,i%side*eye.width,Math.floor(i/side)*eye.height))
+images.blink=atlas
+console.log('Eye tiles',eyes.size)
 // Deduplicate the actual aperture samples in this performance, including
 // an empty tile. Only one mouth is ever visible, even under frame scrubbing.
 const slots=new Map(),mouthTiles=[]

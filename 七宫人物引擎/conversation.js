@@ -2,6 +2,7 @@
 // audio is captured here. Only the existing application can start recording.
 ;(function(global){
 'use strict'
+const faceRig=typeof module==='object'?require('./facial.js'):global.QigongFacial
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const cloth=typeof module==='object'?require('./cloth.js'):global.QigongCloth
 const prosody=typeof module==='object'?require('./prosody.js'):global.QigongProsody
@@ -194,7 +195,11 @@ function rehearsal(engine,model,lib,driver){
      const pose=turn.sample()
      // The opening line of the Japanese take is a spoken welcome before
      // the wave. Apply the same eye treatment to both greetings.
-     if(pose.speaking&&driver.line(time-lead)===driver.track.lines[0])pose.raw.openGreeting=true
+     if(pose.speaking&&driver.line(time-lead)===driver.track.lines[0]){
+       pose.raw.openGreeting=true
+       const [start,end]=driver.track.lines[0],rate=driver.track.rate
+       pose.raw.face=faceRig.welcome(time-lead-start/rate,(end-start)/rate)
+     }
      history.push(pose)
    }
    return history[index]

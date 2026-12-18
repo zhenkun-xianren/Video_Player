@@ -1,6 +1,7 @@
 // Pure local-pose solver shared by the desktop player and offline renderer.
 ;(function(global){
 'use strict'
+const faceRig=typeof module==='object'?require('./facial.js'):global.QigongFacial
 const prosody=typeof module==='object'?require('./prosody.js'):global.QigongProsody
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
@@ -205,6 +206,7 @@ function create(model,lib){
      if(phase>=start&&phase<=start+2*half)p.openGreeting=true
    }
    if(id==='demo'&&phase<2.1)p.openGreeting=true
+   p.face=id==='demo'&&phase<2.1?faceRig.welcome(phase,2.1):faceRig.at(lib.actions[id],t)
    p.feeling=portrait.expression(lib.actions[id],t,lib)
    p.focus=gaze.at(lib.actions[id],t)
    for(const key of ['locks','fabric','pressure','hairLoad'])p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
@@ -212,9 +214,11 @@ function create(model,lib){
  }
  // Transitions carry joint displacement and velocity forward, never two pictures.
  function player(initial='idle'){
-   let id=initial,age=0,elapsed=0,blend=null
+   let id=initial,age=0,elapsed=0,held=0,blend=null
    function body(t){
      const p=pose(id,t)
+     if(held>0)p.face=faceRig.at(lib.actions[id],t,held)
+     if(blend&&t<.52)faceRig.transition(p,blend,t)
      if(blend&&t<blend.end){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
        portrait.transition(p,blend.origin,u)
@@ -232,7 +236,7 @@ function create(model,lib){
        // forward. Shorten its projection only, with zero end velocities.
        if(blend.bridge){
          const x=clamp((t-.115)/.74,0,1)
-         p.reachDepthL=clamp(p.reachDepthL+.39*blend.bridge*(4*x*(1-x))**3,0,.44)
+         p.reachDepthL=clamp(p.reachDepthL+(.39-p.reachDepthL)*blend.bridge*(4*x*(1-x))**3,0,.44)
        }
        // On return the hand must first decelerate at the collar. Ramping
        // the constraint while it is still flying causes a last-frame snap.
@@ -264,11 +268,15 @@ function create(model,lib){
    return {
      get id(){return id},get age(){return age},get elapsed(){return elapsed},
      get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&age<blend.end)},
-     seek(t){age=clamp(t,0,this.duration);elapsed=age;blend=null},
+     seek(t){age=clamp(t,0,this.duration);elapsed=age;held=0;blend=null},
      advance(dt,repeat=false,hold=false){
        if(!Number.isFinite(dt)||dt<0)return
        elapsed+=dt;age+=dt
-       if(hold&&lib.actions[id].hold)age=Math.min(age,lib.actions[id].hold)
+       if(hold&&lib.actions[id].hold){
+         const stop=lib.actions[id].hold
+         held+=Math.max(0,age-stop)
+         age=Math.min(age,stop)
+       }
        if(age>=this.duration){
          if(repeat){age%=this.duration;blend=null}
          else age=this.duration
@@ -301,10 +309,10 @@ function create(model,lib){
        const across=id==='think'?-origin.upperL:id==='listen'?origin.upperL:0
        const bridge=clamp((across-44)/32,0,1)
        const settle=Math.min(duration+.5,.985)
-       blend=instant?null:{origin,offset,speed,duration,bridge,end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
+       blend=instant?null:{origin,offset,speed,duration,bridge,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
          settle,prior:prev,dt,history:[{locks:origin.locks,fabric:origin.fabric,pressure:origin.pressure,hairLoad:origin.hairLoad}],
          step:secondary({origin,prev,dt})}
-       age=0
+       held=0;age=0
      },
      sample
    }
@@ -479,7 +487,7 @@ function skeleton(model,raw,predict=false){
  const reach=clamp(p.upperL>0?(p.upperL-9)/34:(-p.upperL-32)/33,0,1)
  if(reach){
    const a=reach*reach*(3-2*reach),[ex,ey]=xy(project(about(translate(0,0),j.shoulderL,p.upperL)),j.elbowL)
-   const [ax,ay]=p.upperL>0?[314,238]:[317,223]
+   const [ax,ay]=p.upperL>0?[314,238-17*(p.reachDepthL||0)]:[317,223]
    const dx=(ex-ax)/29,dy=(ey-ay)/29,scale=.98/Math.hypot(dx,dy)
    const acrossX=dy*scale,acrossY=-dx*scale
    const alongX=dx-2*acrossX/29,alongY=dy-2*acrossY/29

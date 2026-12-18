@@ -1,6 +1,7 @@
 // The time track is independent of playback rate, rendering and seeking.
 ;(function(global){
 'use strict'
+const faceRig=typeof module==='object'?require('./facial.js'):global.QigongFacial
 const clamp=x=>Math.min(1,Math.max(0,x))
 function ease(x){x=clamp(x);return x*x*(3-2*x)}
 const targets=[[0,0],[.52,0],[1,0],[.75,1]]
@@ -42,7 +43,7 @@ function transition(p,blend,t){
 const cache=new WeakMap(),levels=72,stride=33
 function index(p){
  const [open,round]=p.voice||targets[p.mouth||0],n=Math.round(clamp(open)*levels)
- return n?n*stride+Math.round(clamp(round)*(stride-1)):0
+ return 4096*faceRig.mouth(p)+(n?n*stride+Math.round(clamp(round)*(stride-1)):0)
 }
 function palette(images,canvas){
  // Read pigment from inside the artist's original three mouth shapes.
@@ -62,7 +63,13 @@ function frame(images,p,canvas){
  if(!store){store={inks:palette(images,canvas),tiles:new Map()};cache.set(images,store)}
  const {tiles,inks}=store,id=index(p)
  if(tiles.has(id))return tiles.get(id)
- const a=Math.floor(id/stride)/levels,r=(id%stride)/(stride-1)
+ const sound=id%4096
+ const a=Math.floor(sound/stride)/levels,r=(sound%stride)/(stride-1)
+ const [listen,think,greet]=faceRig.shapes(Math.floor(id/4096))
+ const strength=clamp(listen+think+greet)
+ const inksOn=ease(strength/.54)
+ const hush=1-ease((a-.01)/.56)
+ const expression=hush*inksOn
  const scale=3,w=36*scale,h=30*scale,el=canvas(w,h),g=el.getContext('2d')
  const pic=g.createImageData(w,h),pixels=pic.data
  const deep=ease((a-.45)/.52)
@@ -73,19 +80,30 @@ function frame(images,p,canvas){
    const dx=(x+.5)/scale-18,dy=(y+.5)/scale-17
    const u=dx*.956-dy*.294,v=dy*.956+dx*.294
    // Feather only the narrow region containing the painted resting smile.
-   const alpha=ease(a/.18)*ease((12.3-Math.abs(u))/3.1)*ease((8.2-Math.abs(v))/3.2)
+   const alpha=(1-(1-ease(a/.18))*(1-inksOn))*ease((12.3-Math.abs(u))/(3.1-.4*inksOn))*ease((8.2-Math.abs(v))/3.2)
    if(!alpha)continue
    // A shallow upper arc and a deeper elliptical lower arc share a
    // vertical tangent at each corner. Measure the edge in radial space
    // so the feather also wraps around the sides of the mouth.
-   const s=Math.abs(u)/width,arch=Math.min(1,s*s)
+   // The original vowels take priority as the mouth opens. In a pause
+   // the same curve forms an attentive aperture, pursed lip or smile.
+   const half=width+hush*(-3.12*listen-1.72*think+2.82*greet)
+   const U=u+2.35*think*hush
+   const s=Math.abs(U)/half,arch=Math.min(1,s*s)
    const dip=.57*deep*(1-r)*Math.exp(-arch*7)
-   const seam=lerp(.93-1.03*arch,-1.61,a)+.88*r
+   const slope=U/half
+   const curl=listen*(.85*arch-.25)+think*(-1.03+1.68*arch+.89*slope-.25*Math.sin(slope*5))
+     +greet*(1.21-3.17*arch)
+   const seam=lerp(.93-1.03*arch,-1.61,a)+.88*r+hush*curl
    const upper=v<seam
-   const height=a*(upper?3.72+1.42*r-dip:6.93-1.23*r)
-   const power=upper?5.2-2.5*r:2.12
+   const softness=listen*(upper?2.29:3.07)+.49*think+greet*(upper ? .52:1.12)
+   const height=Math.max(.05,a*(upper?3.72+1.42*r-dip:6.93-1.23*r)+hush*softness)
+   const power=upper?5.2-2.5*r-2.6*hush*listen:2.12
    const signed=(v-seam)/height,radial=Math.sqrt(s**power+signed*signed)
-   const distance=(1-radial)*lerp(height,width*2/power,clamp(arch))
+   const standard=(1-radial)*lerp(height,width*2/power,clamp(arch))
+   const lip=height*Math.sqrt(1-Math.min(1,s**power))-Math.abs(v-seam)
+   const rounded=lip-Math.max(0,s-1)*half
+   const distance=lerp(standard,rounded,strength?hush:0)
    const cover=ease((distance+1.54)/2.85)
    const tongue=ease((signed+.025+.05*u/width)*2.95)
    const rim=1-ease((distance+.4)/2.43)
@@ -100,7 +118,9 @@ function frame(images,p,canvas){
      const tone=lerp(shade[j],light[j],tongue)
      const warmth=deep*[3,1,-4][j]
      const pigment=lerp(lerp(tone,skin[j],tint),edge[j],clamp(rim*.15+shadow))+warmth
-     pixels[offset+j]=lerp(skin[j],pigment,cover)
+     const lipTint=lerp(pigment,[151,67,71][j],expression*(.3*listen+.79*think+.58*greet))
+     const highlight=Math.exp(-((s-.18)**2)*2-((v-3.64)**2)*1.5)*expression*.32
+     pixels[offset+j]=lerp(lerp(skin[j],[255,247,224][j],highlight),lipTint,cover)
    }
    pixels[offset+3]=255*alpha
  }

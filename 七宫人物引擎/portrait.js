@@ -243,17 +243,23 @@ function solve(q,p,translate,mul,about){
  const [opening,rounded,jaw]=p.voice||[0,0,0]
  // Let the corners relax as the jaw opens. A full smile on an already
  // open aperture would stretch the upper edge into two pointed tips.
- const smilePull=smile*(1-.72*ease(opening,.14,.95))
+ const [attend,ponder,welcome,lift,press]=p.face||neutral
+ const animated=clamp(attend+ponder+welcome)
+ // The lip surface already draws the expression. Mesh motion only adds
+ // a small lateral pull and jaw follow, never a second smile.
+ const smilePull=smile*(1-.72*ease(opening,.14,.95))*(1-.79*animated)
  axis('jaw',0,2.65*jaw)
  const [horizontal,vertical]=q.gaze||(p.feeling||neutral).slice(4,6)
  const blink=p.lid??Number(p.eyes),closed=clamp(blink)
- const narrow=squeeze*(1-closed)+.14*closed
+ const detail=1-ease(closed,0,.6)
+ const narrow=squeeze*(1-closed)+.14*closed+
+   detail*(-attend*(.135+.13*lift)+ponder*(.11+.13*press)-.058*welcome)
  const wind=p.wind??0,t=p.air||0
  const breeze=p.breeze??wind
  const flow=breeze===0?0:Math.sin(t*2.15)*.58+Math.sin(t*3.86)*.29+Math.sin(t*1.14)*.28
  for(const [index,side] of ['R','L'].entries()){
    const sign=index?1:-1
-   const tension=rise+sign*asym
+   const tension=rise+sign*asym+detail*(.42*lift+sign*.27*ponder*press)
    // Keep the iris on target as the eyelid passes over it. Let the
    // upper lash follow vertical gaze a little without stretching the brow.
    const visible=1-ease(closed,.65,1)
@@ -293,7 +299,7 @@ function solve(q,p,translate,mul,about){
    }
  }
  bunches.solve(q,p,about)
- axis('lipCenter',0,(smilePull*.44+.34*worry)/.18)
+ axis('lipCenter',0,(smilePull*.44+.34*worry*(1-animated))/.18)
  const lead=Math.min(wind,1)*((p.locks?.[0]||0)*.52+(p.locks?.[8]||0)*.48)
  q.crown=about(q.head,[222,57],clamp(lead*1.6+flow*breeze*5.7,-12,12))
  put('fringe',clamp(lead*.47+flow*breeze*.78,-2,2)/.24,(-Math.abs(lead)*.18)/.24)

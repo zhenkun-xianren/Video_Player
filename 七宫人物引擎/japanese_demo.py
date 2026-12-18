@@ -23,7 +23,7 @@ LINES = [
 
 
 def build():
-    directory = STUDIO / "Motions/v6.3"
+    directory = STUDIO / "Motions/v6.4"
     directory.mkdir(parents=True, exist_ok=True)
     voice = JapaneseVoice(VOICE / "qigong-reference-voice", aligned=True)
     duration = json.loads((HERE / "motions.json").read_text("utf-8"))["actions"]["demo"]["duration"]

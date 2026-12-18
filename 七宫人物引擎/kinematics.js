@@ -27,9 +27,13 @@ function arms(model){
    const bounds=keys.map(k=>model.limits[k].map(x=>x*rad))
    const [a,b]=model.arms['depth'+side],limit=(side==='R'?65:82)*rad
    function projection(angle){
-     const t=clamp(angle/limit,0,1),depth=(a+(b-a)*smooth(t))*rad
+     // When the near hand reaches the chin the forearm turns into
+     // the picture plane. Preserve the length and the IK derivative.
+     const inward=side==='L'&&angle< -12*rad
+     const span=inward?-56*rad:limit,delta=inward?10-a:b-a
+     const t=clamp((angle+(inward?12*rad:0))/span,0,1),depth=(a+delta*smooth(t))*rad
      const length=model.arms.length*Math.cos(depth)
-     const slope=-model.arms.length*Math.sin(depth)*(b-a)*rad*6*t*(1-t)/limit
+     const slope=-model.arms.length*Math.sin(depth)*delta*rad*6*t*(1-t)/span
      return {length,slope,delta:axis.map(x=>x*(length-size))}
    }
    function forward([u,f,w],depth=0){
