@@ -18,11 +18,16 @@ const stats={frames:0,minSignedRatio:1,maxSignedRatio:1,maxSegmentError:0,skullD
   looseLockChordSpan:[],paintedCurlSpan:[],maxLockStep:0}
 const chords=reference.map(()=>[]),loops=[[],[]]
 const pins=[[[94,133],[135,204]],[[371,139],[383,224]]].map(pair=>pair.map(v=>skin.pin(meta,'head',v)))
-const anchors=[[190,72],[303,62],[243,126],[248,152],[242,61]].map(v=>[v,skin.pin(meta,'head',v)])
+const anchors=[[190,72],[303,62],[243,126],[240,124],[242,61]].map(v=>[v,skin.pin(meta,'head',v)])
+// The chin was previously locked to the skull. It now follows only the
+// local jaw axis and must still coincide with the resting anchor in silence.
+const chin=skin.pin(meta,'head',[248,152])
 const forelock=skin.pin(meta,'head',[242,76])
 stats.fringeTravel=0
 function check(q,track=false){
  stats.frames++
+ const drop=1.113*(q.pose.voice?.[2]||0)
+ assert(distance(chin(q),rig.xy(q.head,[248+.294*drop,152+.956*drop]))<1e-6,'chin anchor')
  for(const {k,verts,tri,base}of meshes){
    const pts=verts.map(v=>skin.bind(v,q))
    for(let t=0;t<tri.length;t++){

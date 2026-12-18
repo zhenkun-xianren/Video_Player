@@ -7,6 +7,7 @@ const smooth=(x,a,b)=>{
  const u=Math.max(0,Math.min(1,(x-a)/(b-a)))
  return u*u*(3-2*u)
 }
+const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
 const has=k=>facial(k)||['legs','coat','upperR','foreR','foreL','upperL','capeL'].includes(k)
@@ -320,7 +321,7 @@ function gpuRenderer(model,images){
  gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
  gl.useProgram(program)
- let lastLid=-1
+ let lastLid=-1,lastMouth=-1
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
  const layers=model.layersOrder.map(([key,link])=>{
@@ -350,10 +351,15 @@ function gpuRenderer(model,images){
    if(gl.isContextLost())return false
    gl.clear(gl.COLOR_BUFFER_BIT)
    for(const {key,vao,tex,verts,positions,vb,count} of layers){
-     if(key==='blink'&&!lidIndex(p)||key.startsWith('mouth')&&key!=='mouth'+p.mouth)continue
+     if(!visible(key,p))continue
      for(let i=0;i<verts.length;i++){
        const [x,y]=bind(verts[i],q)
        positions[2*i]=x;positions[2*i+1]=y
+     }
+     if(key==='mouth1'&&lastMouth!==speech.index(p)){
+       lastMouth=speech.index(p)
+       gl.bindTexture(gl.TEXTURE_2D,tex)
+       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mouthFrame(images,p))
      }
      if(key==='blink'&&lastLid!==lidIndex(p)){
        lastLid=lidIndex(p)
@@ -381,7 +387,13 @@ function gpu(g,model,images,p,q){
  return caches.get(images)?.(g,p,q)??false
 }
 const bundle=(model,images)=>portrait.bunches.bundle(model,images,canvas)
-const api={lidIndex,lidSteps,lidFrame,mesh,bind,pin,draw,has,gpu,bundle}
+const mouthFrame=(images,p)=>speech.frame(images,p,canvas)
+function visible(key,p){
+ if(key==='blink')return lidIndex(p)>0
+ if(key.startsWith('mouth'))return key==='mouth1'&&speech.index(p)>0
+ return true
+}
+const api={mouthFrame,mouthIndex:speech.index,visible,lidIndex,lidSteps,lidFrame,mesh,bind,pin,draw,has,gpu,bundle}
 if(typeof module==='object')module.exports=api
 else global.QigongSkin=api
 })(globalThis)

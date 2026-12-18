@@ -5,7 +5,8 @@ const meta=JSON.parse(fs.readFileSync(path.join(model,'model.json')))
 const skin=require('./skin.js')
 const {loadImage,createCanvas}=require('@napi-rs/canvas')
 async function main(){
-const painted={head:await loadImage(path.join(model,'head.png'))}
+const painted=Object.fromEntries(await Promise.all(['head','mouth1','mouth2','mouth3'].map(async id=>
+ [id,await loadImage(path.join(model,id+'.png'))])))
 const {model:bound,images}=skin.bundle(meta,painted)
 const blink=await loadImage(path.join(model,'blink.png'))
 const tiles=Math.ceil(Math.sqrt(skin.lidSteps+1))
@@ -24,10 +25,27 @@ const frames=solved.map(q=>q.pose)
 const bindFrames=solved.map(q=>{
  return Object.fromEntries(bones.map(id=>[id,q[id]]))
 })
-const folder=path.join(root,'Animation','Daily-v5.8')
+const folder=path.join(root,'Animation','Daily-v5.9')
 fs.mkdirSync(folder,{recursive:true})
 const hair={layers:{},order:bound.layersOrder}
 const lids={tiles,indices:frames.map(skin.lidIndex)}
+// Deduplicate the actual aperture samples in this performance, including
+// an empty tile. Only one mouth is ever visible, even under frame scrubbing.
+const slots=new Map(),mouthTiles=[]
+const lips={indices:frames.map(p=>{
+ const id=skin.mouthIndex(p)
+ if(!slots.has(id)){
+   slots.set(id,mouthTiles.length)
+   mouthTiles.push(skin.mouthFrame(painted,p))
+ }
+ return slots.get(id)
+}),active:frames.map(p=>skin.visible('mouth1',p)),tiles:Math.ceil(Math.sqrt(slots.size))}
+const {width,height}=mouthTiles[0],n=lips.tiles
+images.mouth1=createCanvas(width*n,height*n)
+const mouthCtx=images.mouth1.getContext('2d')
+for(const [i,image] of mouthTiles.entries())mouthCtx.drawImage(image,(i%n)*width,Math.floor(i/n)*height)
+delete images.mouth2;delete images.mouth3
+console.log('Mouth tiles',slots.size)
 for(const [id,texture] of Object.entries(images)){
  hair.layers[id]={box:bound.layers[id].box}
  fs.writeFileSync(path.join(folder,id+'.png'),texture.toBuffer('image/png'))
@@ -73,7 +91,7 @@ function exportLocks(){
 }
 const locks=exportLocks()
 const hands={R:exportHand('R'),L:exportHand('L')}
-fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers:a.markers,meshes,bones,bindFrames,frames,hands,locks,hair,lids,wristOffsets}))
+fs.writeFileSync(path.join(folder,'performance.json'),JSON.stringify({fps,markers:a.markers,meshes,bones,bindFrames,frames,hands,locks,hair,lids,lips,wristOffsets}))
 console.log(frames.length,'samples including loop boundary')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

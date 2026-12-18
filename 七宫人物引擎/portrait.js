@@ -159,7 +159,8 @@ function decorate(p,t,settings){
    }
  }
  const f=p.feeling.slice()
- if(settings.speaking&&p.mouth){f[2]+=.08;f[0]+=.09}
+ const emphasis=(p.speechMix||0)*(p.voice?.[2]||0)
+ f[2]+=.08*emphasis;f[0]+=.09*emphasis
  p.feeling=f
  p.lid=clamp(Math.max(p.lid,blinkAmount,f[7]))
  p.eyes=p.lid>.62
@@ -226,6 +227,8 @@ function weights(k,x,y){
  if(k!=='blink'){
    w[mu<0?'lipR':'lipL']=lip*ease(Math.abs(mu),1,7)*.24
    w.lipCenter=lip*(1-ease(Math.abs(mu),1,6))*.18
+   // The hinge fades toward the temples and ends before the scarf.
+   w.jaw=.42*ease(mv,-1,10)*(1-ease(mv,20,29))*(1-ease(Math.abs(mu),8,25))
  }
  w.head=1-Object.values(w).reduce((a,b)=>a+b,0)
  return w
@@ -234,6 +237,8 @@ function solve(q,p,translate,mul,about){
  const put=(name,x,y)=>{q[name]=mul(q.head,translate(x,y))}
  const axis=(name,x,y)=>put(name,x*.956+y*.294,y*.956-x*.294)
  const [smile,squeeze,rise,asym,,,worry]=p.feeling||neutral
+ const [,rounded,jaw]=p.voice||[0,0,0]
+ axis('jaw',0,2.65*jaw)
  const [horizontal,vertical]=q.gaze||(p.feeling||neutral).slice(4,6)
  const blink=p.lid??Number(p.eyes),closed=clamp(blink)
  const narrow=squeeze*(1-closed)+.14*closed
@@ -253,7 +258,7 @@ function solve(q,p,translate,mul,about){
    axis('browIn'+side,0,(-1.88*tension-1.88*worry)/.28)
    axis('browOut'+side,0,(-1.4*tension+1.14*worry)/.28)
    axis('cheek'+side,-.14*sign*smile,-.85*smile/.12)
-   axis('lip'+side,sign*1.65*smile/.24,(-1.94*smile-.48*sign*asym)/.24)
+   axis('lip'+side,sign*(1.65*smile*(1-.68*rounded)-.27*rounded)/.24,(-1.94*smile*(1-.58*rounded)-.48*sign*asym)/.24)
    // Air deflects the lighter outside locks first. Phase delay, curl
    // compression and radial spread all vary along a lock and between sides.
    const r=(p.locks||[]).slice(index*stride,index*stride+stride)

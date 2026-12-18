@@ -67,9 +67,19 @@ canvas.addEventListener('pointermove',e=>{
 })
 for(const event of ['pointerleave','pointercancel'])canvas.addEventListener(event,releasePointer)
 window.addEventListener('blur',releasePointer)
+let speechRamp=0,voice=[0,0,0],release=null
+// Freeze the outgoing vowel on release. Advancing the loop could start
+// another syllable in the middle of an interrupt, especially from a rest.
+function stopCycle(){
+ if(speechRamp>0)release={voice,amount:speechRamp}
+}
 function redraw(){
  const width=720*canvas.width/canvas.height
- const state=config(),raw=hands.sample(player.sample()),p=engine.decorate(raw,player.elapsed,{...state,wind,breeze,look:tracking.value})
+ const state=config(),raw=hands.sample(player.sample())
+ const weight=speechRamp*speechRamp*(3-2*speechRamp)
+ const p=engine.decorate(raw,player.elapsed,{...state,wind,breeze,look:tracking.value,
+    speechMix:weight,release})
+ voice=p.voice
  p.flyaways=state.flyaways
  g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
@@ -157,8 +167,8 @@ for(const id of order){
  const b=document.createElement('button');b.innerHTML=icon(id==='listen'?'ear':id)+lib.actions[id].title;b.id='act-'+id
  $('buttons').append(b);buttons[id]=b
 }
-function choose(id,instant=false){
- player.play(id,instant)
+function choose(id,instant=false,releaseVoice=false){
+ player.play(id,instant,releaseVoice)
  for(const [key,b] of Object.entries(buttons))b.setAttribute('aria-pressed',String(id===key))
  playback(false);redraw()
 }
@@ -175,7 +185,11 @@ for(const [id,item] of Object.entries({auto:{title:'跟随'},...lib.handPoses}))
  $('hands').append(b);handButtons[id]=b
 }
 setHand('auto',true)
-function cut(){$('speaking').checked=false;setHand('auto');choose('listen')}
+function cut(){
+ if($('speaking').checked)stopCycle()
+ $('speaking').checked=false;setHand('auto')
+ choose('listen',false,!!release)
+}
 $('cut').onclick=cut
 $('repeat').onclick=()=>{repeat=!repeat;$('repeat').setAttribute('aria-pressed',String(repeat))}
 $('restart').onclick=()=>{player.seek(0);playback(false);redraw()}
@@ -186,6 +200,11 @@ $('play').onclick=()=>{
 $('speed').onchange=()=>{speed=Number($('speed').value)}
 $('time').oninput=e=>{playback(true);player.seek(+e.target.value);redraw()}
 for(const k of keys)$(k).onchange=redraw
+$('speaking').onchange=()=>{
+ if($('speaking').checked)release=null
+ else stopCycle()
+ redraw()
+}
 const views={}
 function changeView(k){
  backdrop=k
@@ -201,6 +220,7 @@ for(const [id,label] of [['dawn','晨光'],['night','星夜'],['room','卧室'],
 }
 $('reset').onclick=()=>{
  for(const k of keys)$(k).checked=$(k).defaultChecked
+ speechRamp=0;release=null
  $('gaze').value='action';canvas.dataset.look='action';pointer=null;tracking.reset()
  speed=1;$('speed').value='1';repeat=true;$('repeat').setAttribute('aria-pressed','true')
  $('wind').value='1';wind=windTarget=breeze=breezeTarget=1;focusFace(false)
@@ -227,6 +247,13 @@ function frame(now){
    if(Math.abs(wind-windTarget)<.002)wind=windTarget
    dirty=true
  }
+ const target=Number($('speaking').checked)
+ if(speechRamp!==target&&!document.hidden){
+   const step=Math.min(.04,dt)/.145
+   speechRamp=target?Math.min(1,speechRamp+step):Math.max(0,speechRamp-step*(release?.amount??1))
+   if(!speechRamp)release=null
+   dirty=true
+ }
  if(tracking.moving&&!document.hidden){tracking.advance(dt);dirty=true}
  if(hands.moving&&!document.hidden){hands.advance(dt);dirty=true}
  if(!paused&&!document.hidden){
@@ -237,7 +264,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

@@ -1,6 +1,7 @@
 // Pure local-pose solver shared by the desktop player and offline renderer.
 ;(function(global){
 'use strict'
+const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
 const motion=typeof module==='object'?require('./kinematics.js'):global.QigongKinematics
@@ -25,6 +26,7 @@ function interpolate(frames,t,k){
  return l[k]+(r[k]-l[k])*u*u*(3-2*u)+h*u*v*(v*rate(j-1)-u*rate(j))
 }
 function validate(model,lib){
+ speech.validate(lib.speechPattern)
  if(new Set(lib.channels).size!==lib.channels.length||lib.channels.length!==Object.keys(model.limits).length||lib.channels.some(k=>!Object.hasOwn(model.limits,k)))throw Error('关节通道不匹配')
  if(lib.rig!==model.id||lib.schema!==1)throw Error('骨架或动作版本不匹配')
  const c=model.contact
@@ -90,12 +92,15 @@ function create(model,lib){
  }
  function keyed(id,t){
    const a=lib.actions[id]||lib.actions.idle,p={...zero(),...lib.neutral}
-   p.eyes=false;p.mouth=0;p.lid=0
+   p.eyes=false;p.mouth=0;p.lid=0;p.voice=[0,0,0]
    function face(layer,age){
       for(const [x,y]of layer.blinks||[])p.lid=Math.max(p.lid,portrait.blink(age,x,y))
       p.eyes=p.lid>.62
       const line=layer.speech?.find(([x,y])=>age>=x&&age<y)
-      if(line)p.mouth=lip(age-line[0],line[1]-line[0])
+      if(line){
+        const t=age-line[0],end=line[1]-line[0]
+        p.mouth=lip(t,end);p.voice=speech.sample(lib.speechPattern,t,end)
+      }
    }
    for(const [start,key] of a.parts){
      const c=lib.curves[key],age=t-start
@@ -200,6 +205,7 @@ function create(model,lib){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
        portrait.transition(p,blend.origin,u)
        gaze.transition(p,blend,t)
+       speech.transition(p,blend,t)
        const pin=model.contact.channel,incoming=p[pin],s=u*u*(3-2*u)
        if(u<1)for(const k of channels){
          const start=lib.neutral[k]??0
@@ -247,10 +253,13 @@ function create(model,lib){
          else age=this.duration
        }
      },
-     play(next,instant=false){
+     play(next,instant=false,releaseVoice=false){
        const origin=sample(),h=.001,prior=sample(Math.max(0,age-h))
        const prev=age>0?sample(Math.max(0,age-1/hz)):blend?.prior||origin
        const dt=age>0?Math.min(age,1/hz):blend?.dt||1/hz
+       // When the preview overlay is already releasing the visible vowel,
+       // the hidden scripted syllable must not emerge underneath it.
+       if(releaseVoice){origin.voice=[0,0,0];prev.voice=[0,0,0]}
        id=Object.hasOwn(lib.actions,next)?next:'idle'
        const goal=pose(id,0),offset=zero(),speed=zero()
        for(const k of channels){offset[k]=origin[k]-goal[k];speed[k]=(origin[k]-prior[k])/h}
@@ -279,7 +288,16 @@ function create(model,lib){
    p.hairCollision=settings.hairCollision!==false
    if(settings.look)p.look=settings.look
 
+   const mix=settings.speechMix??Number(!!settings.speaking)
    if(settings.speaking)p.mouth=lip(t)
+   if(mix>0){
+     const released=settings.release
+     const cycle=released?.voice||speech.sample(lib.speechPattern,t)
+     const origin=released?.amount||1
+     const weight=clamp(mix/(origin*origin*(3-2*origin)),0,1)
+     p.voice=cycle.map((v,i)=>p.voice[i]+(v-p.voice[i])*weight)
+   }
+   p.speechMix=mix
    portrait.decorate(p,t,settings)
    return p
  }
@@ -432,8 +450,8 @@ function draw(g,model,images,p){
  }
  q.renderer='CPU'
  for(const [name,link] of model.layersOrder){
-   if(name==='blink'&&!skin.lidIndex(p)||name.startsWith('mouth')&&name!=='mouth'+p.mouth)continue
-   if(skin.has(name)){skin.draw(g,model,images[name],name,q);continue}
+   if(!skin.visible(name,p))continue
+   if(skin.has(name)){skin.draw(g,model,name==='mouth1'?skin.mouthFrame(images,p):images[name],name,q);continue}
    g.save();g.transform(...q[link]);g.drawImage(images[name],...model.layers[name].box);g.restore()
  }
  handModel.draw(g,model,p,q,images.handPaint)
