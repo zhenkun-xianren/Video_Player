@@ -79,6 +79,11 @@ for(const id of ['wave','left','both','guide','lift']){
        }
        return ctl.decorate(pl.sample(),pl.elapsed)
      },true)
+     // Opposite steps may need a final toe landing beyond the arm blend.
+     if(pl.changing){
+       assert.equal(next,'listen')
+       pl.advance(.18)
+     }
      assert(!pl.changing)
    }
  }
@@ -142,7 +147,7 @@ console.log(stats)
 assert(stats.maxHoldError<.5&&stats.minSupportMargin>10)
 assert(stats.cutJump<1e-6&&stats.cutStep<10&&stats.peakStep<9)
 assert(stats.peakAccel<1.1&&stats.cutAccel<2&&stats.contactWeightStep<.3)
-const dir=path.join(root,'Reports','0.6.5')
+const dir=path.join(root,'Reports','0.6.6')
 fs.mkdirSync(dir,{recursive:true})
 fs.writeFileSync(path.join(dir,'foundation-check.json'),JSON.stringify(stats,null,2)+'\n')
 console.log('PASS')

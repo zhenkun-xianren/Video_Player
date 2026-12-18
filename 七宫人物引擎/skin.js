@@ -11,7 +11,7 @@ const smooth=(x,a,b)=>{
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
-const has=k=>facial(k)||['legs','coat','upperR','foreR','foreL','upperL','capeL'].includes(k)
+const has=k=>facial(k)||['legR','legL','coat','upperR','foreR','foreL','upperL','capeL'].includes(k)
 function weights(k,x,y,joints){
  if(k==='upperL'){
    const into=smooth(y,224,265)
@@ -42,10 +42,10 @@ function weights(k,x,y,joints){
    const w=smooth(t,-.12,.72)
    return {['fore'+suffix]:1-w,[side==='R'?'rimR':'cuffL']:w}
  }
- if(k==='legs'){
-   const hip=1-smooth(y,458,522),shoe=smooth(y,507,586)
-   const left=smooth(x,230,262),knee=1-hip-shoe
-   return {pelvis:hip,kneeR:knee*(1-left),kneeL:knee*left,root:shoe}
+ if(k==='legR'||k==='legL'){
+   const side=k.at(-1)
+   const hip=1-smooth(y,385,466),shin=smooth(y,451,492),shoe=smooth(y,578,628)
+   return {pelvis:hip,['knee'+side]:(1-hip)*(1-shin),['shin'+side]:(1-hip)*shin-shoe,['shoe'+side]:shoe}
  }
  if(facial(k))return portrait.weights(k,x,y)
  // Below the hem the long tail curves back towards the knees. Follow its
@@ -83,7 +83,7 @@ function mesh(model,k){
  const [x,y,w,h]=model.layers[k].box
  // A dense centre band follows the eyes and mouth without subdividing
  // every curl at eyelash resolution.
- const cell=k==='foreL'||k==='upperL'||k==='capeL'?4:k==='foreR'||k==='upperR'?6:15
+ const cell=k.startsWith('leg')?9:k==='foreL'||k==='upperL'||k==='capeL'?4:k==='foreR'||k==='upperR'?6:15
  function grid(a,d,lo,hi){
    if(portrait.bunches.has(k)){
      const steps=Math.ceil(d/4)
@@ -233,7 +233,7 @@ function surface(img,model,k){
  const old=surfaces.get(img)
  if(old&&old.model===model)return old
  const [x,y,w,h]=model.layers[k].box
- const sw=img.width,sh=img.height,pad=48,scale=sw/w
+ const sw=img.width,sh=img.height,pad=k.startsWith('leg')?78:48,scale=sw/w
  const tw=sw+pad*2,th=sh+pad*2
  const buffer=canvas(tw,th),g=buffer.getContext('2d',{willReadFrequently:true})
  g.drawImage(img,0,0)
@@ -297,7 +297,7 @@ function draw(g,model,image,k,q){
    g.restore();return
  }
  const s=surface(image,model,k)
- const anchor=facial(k)?q.head:k==='legs'?q.root:k==='upperR'?q.upper:k==='upperL'?q.upperL:k==='capeL'?q.collarL:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
+ const anchor=facial(k)?q.head:k.startsWith('leg')?q.root:k==='upperR'?q.upper:k==='upperL'?q.upperL:k==='capeL'?q.collarL:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
  const [a,b,c,d,u,v]=anchor,inv=1/(a*d-b*c)
  let change=0
  for(let i=0;i<s.verts.length;i++){

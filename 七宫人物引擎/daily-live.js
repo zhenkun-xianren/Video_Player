@@ -33,6 +33,7 @@ async function create(original){
    // Reserve the caption area below the shoes in full-body view.
    if(zoom>1){c.translate(240,35);c.scale(zoom,zoom);c.translate(-240,-35)}
    else{c.translate(240,0);c.scale(.915,.915);c.translate(-240,0)}
+   Qigong.shadows(c,model,p)
    Qigong.draw(c,model,images,p)
    c.restore()
  }
@@ -46,7 +47,7 @@ async function create(original){
       const {base,age,phase,voice,at,timed,speaking,delivery,gain,raw}=state
       return {renderer:'daily-live',base,age,phase,camera:zoom,voice,at,timed,speaking,
         brow:(delivery?.brow||0)*gain,bow:(delivery?.bow||0)*gain,
-        weight:raw.weight,upper:raw.upper,fore:raw.fore,lean:raw.lean,tilt:raw.tilt,focus:raw.focus.slice(),upperL:raw.upperL,pinL:raw.pinL,
+        stride:raw.stride,heelR:raw.heelR,heelL:raw.heelL,weight:raw.weight,upper:raw.upper,fore:raw.fore,lean:raw.lean,tilt:raw.tilt,focus:raw.focus.slice(),upperL:raw.upperL,pinL:raw.pinL,
         face:raw.face.slice(),reachDepthL:raw.reachDepthL}
     }}
 }

@@ -7,20 +7,26 @@ const area=([x,y],[a,b],[c,d])=>(a-x)*(d-y)-(b-y)*(c-x)
 const fps=60
 async function check(){
  const {meta,lib,ctl,rig}=await read()
- const {verts,tri}=skin.mesh(meta,'legs')
- const rest=tri.map(([a,b,c])=>area(verts[a],verts[b],verts[c]))
- const shoe=verts.flatMap((v,i)=>v[1]>=586?[i]:[])
- assert(shoe.length>0)
- const knee=[[226,504],[263,504]].map(pt=>skin.pin(meta,'legs',pt))
+ const legs=['R','L'].map(side=>{
+   const {verts,tri}=skin.mesh(meta,'leg'+side)
+   const rest=tri.map(([a,b,c])=>area(verts[a],verts[b],verts[c]))
+   const shoe=verts.flatMap((v,i)=>v[1]>=628?[i]:[])
+   assert(shoe.length>0)
+   return {side,verts,tri,rest,shoe}
+ })
+ const knee=legs.map(({side})=>skin.pin(meta,'leg'+side,meta.joints['knee'+side]))
  const waist=skin.pin(meta,'coat',[246,288])
  const stats={samples:0,cuts:0,soleDrift:0,minArea:Infinity,maxArea:0,supportGap:0,cutJump:0,
    cutStep:0,maxKneeStep:0,maxWaistStep:0,holdShift:{},supportSamples:0}
  function inspect(p){
-   const q=rig.solve(meta,p),points=verts.map(v=>skin.bind(v,q))
-   for(const i of shoe)stats.soleDrift=Math.max(stats.soleDrift,dist(points[i],verts[i]))
-   for(const [i,[a,b,c]]of tri.entries()){
-     const ratio=area(points[a],points[b],points[c])/rest[i]
-     stats.minArea=Math.min(stats.minArea,ratio);stats.maxArea=Math.max(stats.maxArea,ratio)
+   const q=rig.solve(meta,p)
+   for(const {side,verts,tri,rest,shoe}of legs){
+     const points=verts.map(v=>skin.bind(v,q))
+     for(const i of shoe)stats.soleDrift=Math.max(stats.soleDrift,dist(points[i],rig.xy(q['shoe'+side],verts[i])))
+     for(const [i,[a,b,c]]of tri.entries()){
+       const ratio=area(points[a],points[b],points[c])/rest[i]
+       stats.minArea=Math.min(stats.minArea,ratio);stats.maxArea=Math.max(stats.maxArea,ratio)
+     }
    }
    const [x]=rig.xy(q.pelvis,meta.joints.hip)
    assert(x>meta.joints.footR[0]&&x<meta.joints.footL[0])

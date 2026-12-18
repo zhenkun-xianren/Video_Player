@@ -1,7 +1,7 @@
 const {read,root,model}=require('./local.cjs')
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
 const {createCanvas,loadImage}=require('@napi-rs/canvas')
-const out=path.join(root,'Reports/0.6.5')
+const out=path.join(root,'Reports/0.6.6')
 const verify=(v,msg)=>assert(v,msg)
 async function test(){
  const {rig,meta,lib,imgs,ctl}=await read()
@@ -52,6 +52,11 @@ async function test(){
   stats.poses++
   return m
  }
+ const legPins=[]
+ for(const side of ['R','L'])for(let y=362;y<688;y+=2){
+   const x=side==='R'?230-18*Math.max(0,(y-470)/215):266+17*Math.max(0,(y-470)/215)
+   legPins.push(require('./skin.js').pin(meta,y<380?'coat':'leg'+side,[x,Math.max(y,365)]))
+ }
  const names=Object.keys(lib.actions)
  for(const id of names){
    const a=lib.actions[id]
@@ -73,12 +78,10 @@ async function test(){
          const [area,where]=detached(raw)
          if(area>stats.maxDetached){stats.maxDetached=area;stats.worstFragment=[id,t,where];console.log('fragment',area,id,t,where)}
        }
-       // Shared opaque strip across the stocking joint, including the deepest bow.
-       for(let y=437;y<=452;y++)for(let x=232;x<251;x++){
-         // This strip is attached to the upper thigh. Check it in its local space
-         // rather than checking the (now moving) outer edge against the screen.
-         const [u,v]=rig.xy(m.pelvis,[x+.5,y+.5]).map(Math.floor)
-         assert(raw[(v*480+u)*4+3]>245,'stocking gap '+id+' '+t+' '+x+' '+y)
+       // Trace each leg separately, from the skirt through the bow.
+       for(const pin of legPins){
+         const [u,v]=pin(m).map(Math.floor)
+         assert(raw[(v*480+u)*4+3]>245,'stocking gap '+id+' '+t+' '+u+' '+v)
        }
        const border=(x,y)=>raw[(y*480+x)*4+3]
        for(let k=0;k<720;k+=2){
@@ -123,8 +126,8 @@ async function test(){
   const delta=(Math.abs(still[i]-base[i])+Math.abs(still[i+1]-base[i+1])+Math.abs(still[i+2]-base[i+2]))/3
   sum+=delta;if(delta>35)big++
   const x=(i/4)%480,y=Math.floor(i/(4*480))
-  // Compare the unchanged artwork separately from the two arm regions.
-  if((x<57||x>190||y<265||y>389)&&(x<267||x>345||y<163||y>277)){
+  // The two arms and opened stance have new silhouettes. Compare all other regions.
+  if((x<57||x>190||y<265||y>389)&&(x<267||x>345||y<163||y>277)&&(x<178||x>310||y<370)){
     unchangedSum+=delta;if(delta>35)unchangedBig++
   }
  }
@@ -132,7 +135,7 @@ async function test(){
  stats.changedIdlePixelsAbove35=big
  stats.changedOutsideArms=unchangedBig
  assert(unchangedSum/(480*720)<1&&unchangedBig<2000,'idle body differs from the original')
- // The face, hair, mouth shapes and feet must stay identical to our first rig.
+ // The original crossed reference is retained alongside the new leg bindings.
  const v1=path.join(root,'Models/Daily-v1/model.json')
  if(fs.existsSync(v1)){
    const old=JSON.parse(fs.readFileSync(v1))

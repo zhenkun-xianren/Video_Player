@@ -41,7 +41,7 @@ const test=async()=>{
    await tab.waitForTimeout(3200)
    const listening=await inspect()
    assert(listening.micState==='recording'&&listening.clip.phase==='hearing'&&listening.clip.lean>3)
-   assert(listening.clip.weight< -5&&listening.clip.upper>7)
+   assert(listening.clip.weight< -5&&listening.clip.upper>7&&listening.clip.stride===1)
    assert.deepEqual(listening.clip.voice,[0,0,0])
    assert(listening.clip.base==='listen'&&listening.clip.upperL< -80&&listening.clip.pinL===0)
    await tab.click('#interrupt')
@@ -90,10 +90,11 @@ const test=async()=>{
        return c.base===id&&c.age>.96&&c.age<1.7
      },base,{timeout:7000})
      const frame=(await inspect()).clip
-     if(base==='listen')assert(frame.upperL< -80)
+     if(base==='listen')assert(frame.upperL< -80&&frame.stride>.96)
+     if(base==='wave')assert(frame.stride<-.96)
      if(base==='think')assert(frame.upperL>47&&frame.upperL<55&&frame.reachDepthL>.32)
      if(base==='think'){
-       await tab.waitForFunction(()=>{const c=companion.inspect().clip;return c.fore< -130&&c.upper< -56&&c.weight>4},null,{timeout:5000})
+       await tab.waitForFunction(()=>{const c=companion.inspect().clip;return c.fore< -130&&c.upper< -56&&c.weight>4&&c.heelR>.8&&Math.abs(c.stride)<.01},null,{timeout:5000})
      }
      assert(frame.face[['listen','think','wave'].indexOf(base)]>.68)
    }

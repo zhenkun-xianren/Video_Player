@@ -1,0 +1,95 @@
+// One signed travel phase keeps the two shoes from leaving the floor
+// together. Positive = character L (screen right), negative = character R.
+// Heel pitch is a separate toe-planted motion, independent of lateral travel.
+;(function(global){
+'use strict'
+const unit=x=>Math.max(0,Math.min(1,x))
+const ease=x=>(x=unit(x),x*x*(3-2*x))
+// Solve the projected shin between the actual knee and ankle, keeping
+// the transverse scale unchanged. The two endpoints match exactly.
+function segment([x,y],[a,b],dx,dy,m){
+ const ux=a-x,uy=b-y,vx=m[0]*a+m[2]*b+m[4]-x-dx,vy=m[1]*a+m[3]*b+m[5]-y-dy
+ const sy=Math.sqrt(Math.max(1,vx*vx+vy*vy-ux*ux))/uy
+ const angle=Math.atan2(vy,vx)-Math.atan2(uy*sy,ux)
+ const c=Math.cos(angle),s=Math.sin(angle)
+ return [c,s,-s*sy,c*sy,x+dx-c*x+s*sy*y,y+dy-s*x-c*sy*y]
+}
+function placement(p,side){
+   const phase=p.stride||0
+   const sign=side==='R'?-1:1,u=unit(sign*phase)
+   const swing=Math.sin(Math.PI*u)**2,air=swing*(1.04-.08*u)
+   const place=ease((u-.055)/.89)
+   // Bank onto the ball of the foot first. The opposite heel stays
+   // down during the entire swing, including an interrupted return.
+   const other=unit(-sign*phase),both=1-Math.sin(Math.PI*other)**2
+   const heel=unit(p['heel'+side]||0)*both*(1-swing)
+   const dx=sign*place*(side==='R'?22:19)
+   const floor=sign*place*(side==='R'?5:6)
+   const lift=air*(side==='R'?13:14)
+   return {sign,u,air,dx,floor,lift,place,heel}
+}
+// The shadow stays on the floor as the shoe lifts. Its density is
+// strongest at contact and moves towards the toe when the heel rises.
+function shadows(g,model,p){
+ for(const side of ['R','L']){
+   const [x,y]=model.joints['foot'+side],{dx,floor,heel,lift,sign}=placement(p,side)
+   g.save();g.translate(x+dx+sign*5*heel,y+floor-5)
+   g.scale(1+.012*lift,.26+.003*lift)
+   const shadow=g.createRadialGradient(0,0,0,0,0,47)
+   shadow.addColorStop(0,'rgba(44,15,37,'+(.55-.022*lift-.1*heel)+')')
+   shadow.addColorStop(1,'rgba(44,15,37,0)')
+   g.fillStyle=shadow;g.fillRect(-47,-47,94,94);g.restore()
+ }
+}
+function solve(model,p,stance,translate,mul,about){
+ const j=model.joints,out={}
+ const x0=stance.knees[4],y0=stance.knees[5],load=Math.tanh(p.weight/6)
+ for(const side of ['R','L']){
+   const {sign,u,air,dx,floor,lift,place,heel}=placement(p,side)
+   const toe=j['toe'+side],pitch=sign*(-heel*5.8+air*(4.8-6*u))
+   const roll=about(translate(0,0),toe,pitch)
+   const shorten=.13*heel+.035*air
+   const pivot=mul(roll,[1,0,0,1-shorten,0,shorten*toe[1]])
+   const shoe=mul(translate(dx,floor-lift),pivot)
+   const kneeX=x0+.30*dx+sign*(1.5*air-3.6*heel)+.52*load
+   const kneeY=y0+sign*load*1.6+.22*floor-6.1*heel-5.2*air
+   out['shin'+side]=segment(j['knee'+side],j['ankle'+side],kneeX,kneeY,shoe)
+   out['shoe'+side]=shoe
+   out['knee'+side]=translate(kneeX,kneeY)
+   out['ground'+side]={dx,floor,heel,lift,place}
+ }
+ return out
+}
+// Keep the landing clock independent of long or short arm transitions.
+// Clamp the tangent so reversing direction never drags an already planted shoe.
+function release(from,speed,next){
+ const opposite=from*next<0,continuing=from*next>0
+ const v=Math.max(-2.3,Math.min(2.3,speed))
+ // An interruption past mid-swing still needs a touchdown. A new
+ // phrase must not leave the foot hovering or pull it back mid-air.
+ const finish=from*v>0&&Math.abs(from)>.38&&Math.abs(from)<.9999
+ const land=finish?Math.max(.07,Math.min(.36,1.75*(1-Math.abs(from))/Math.abs(v))):0
+ const plant=finish?Math.sign(from):from
+ const span=opposite ? .95+Math.min(.20,land) : continuing ? .91 : land+.57+.12*Math.abs(plant)
+ return {from,span,v,opposite,continuing,land,plant}
+}
+function advance(track,t,goal){
+ if(!track||t>=track.span)return goal
+ const {from,span,v,opposite,continuing,land,plant}=track
+ if(land&&t<land){
+   const h=t/land
+   const tangent=Math.sign(v)*Math.min(Math.abs(v)*land,3*Math.abs(plant-from))
+   return from+(plant-from)*ease(h)+tangent*h*(1-h)**2
+ }
+ if(from===0)return goal
+ const u=unit((t-land)/(span-land))
+ const end=continuing?Math.sign(plant):0
+ let x=plant+(end-plant)*ease(u)+(land?0:v)*u*(1-u)**2*span
+ if(opposite)x+=goal*(land?ease(u):ease((u-.34)/.66))
+ if(continuing)x+=(goal-end)*ease((u-.66)/.34)
+ return Math.max(-1,Math.min(1,x))
+}
+const api={shadows,solve,release,advance}
+if(typeof module==='object')module.exports=api
+else global.QigongFootwork=api
+})(globalThis)

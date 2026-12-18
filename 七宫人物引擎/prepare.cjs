@@ -5,7 +5,7 @@ const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const rig=require('./daily-rig.json')
 const root=process.env.QG_STUDIO||'D:/QigongStudio'
 const source=path.join(root,'Originals',rig.source)
-const target=path.join(root,'Models/Daily-v4.4')
+const target=path.join(root,'Models/Daily-v4.5')
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex')
 const write=(name,data)=>fs.writeFileSync(path.join(target,name),data)
 const read=name=>fs.readFileSync(path.join(source,name))
@@ -53,6 +53,7 @@ async function main(){
    layer('mouth'+k,[228,120,36,30],draw=>draw(id,m.mouth,x,y))
  }
  layer('legs',[160,436,166,280],draw=>draw(90,m.legs))
+ require('./leg-rig.cjs').bindLegs(layer,atlas.get(90),K)
  layer('coat',[42,140,386,430],(draw,p)=>{
    // Apply the outer mask once. Clearing through the same antialiased
    // clip twice leaves a thin copy of the source arm along its edge.

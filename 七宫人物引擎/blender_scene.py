@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 
 base = Path(sys.argv[sys.argv.index('--')+1])
-assets = base / 'Models' / 'Daily-v4.4'
-out = base / 'Animation' / 'Daily-v6.5'
+assets = base / 'Models' / 'Daily-v4.5'
+out = base / 'Animation' / 'Daily-v6.6'
 target = out / '七宫_日常动作.blend'
 if target.exists():
     raise FileExistsError(target)
@@ -25,7 +25,7 @@ scene.name='七宫 · 全身协调'
 scene.frame_start=1
 scene.frame_end=len(clip['frames'])-1
 scene.render.fps=clip['fps']
-track=base/'Motions'/'v6.5'/'conversation.wav'
+track=base/'Motions'/'v6.6'/'conversation.wav'
 editor=scene.sequence_editor_create()
 strips=editor.strips if hasattr(editor,'strips') else editor.sequences
 spoken=strips.new_sound('七宫 · 日语播报',str(track),1,1)

@@ -4,6 +4,7 @@
 const faceRig=typeof module==='object'?require('./facial.js'):global.QigongFacial
 const prosody=typeof module==='object'?require('./prosody.js'):global.QigongProsody
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
+const footwork=typeof module==='object'?require('./footwork.js'):global.QigongFootwork
 const posture=typeof module==='object'?require('./posture.js'):global.QigongPosture
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
@@ -219,6 +220,7 @@ function create(model,lib){
    function body(t){
      const p=pose(id,t)
      if(held>0){p.face=faceRig.at(lib.actions[id],t,held);posture.sustain(p,id,held)}
+     const stride=p.stride
      if(blend&&t<.52)faceRig.transition(p,blend,t)
      if(blend&&t<blend.end){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
@@ -250,6 +252,7 @@ function create(model,lib){
        const arrive=1-blend.free*(1-v*v*(3-2*v))
        p[pin]=(1-s)*blend.pin+s*incoming*arrive
      }
+     if(blend)p.stride=footwork.advance(blend.stepTrack,t,stride)
      return p
    }
    // Re-integrate hair and fabric against the body path actually shown during
@@ -273,7 +276,7 @@ function create(model,lib){
    }
    return {
      get id(){return id},get age(){return age},get elapsed(){return elapsed},
-     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&age<blend.end)},
+     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&age<Math.max(blend.end,blend.stepTrack.from?blend.stepTrack.span:0))},
      seek(t){age=clamp(t,0,this.duration);elapsed=age;held=0;blend=null},
      advance(dt,repeat=false,hold=false){
        if(!Number.isFinite(dt)||dt<0)return
@@ -310,7 +313,8 @@ function create(model,lib){
        const braking=clamp(-speed.fore/150,0,1)*clamp(-offset.fore/12,0,1)
        // A folded elbow and a raised waving arm travel in opposite
        // directions. Budget the full arc rather than adding both speeds.
-       const destination=keyed(id,.96).fore
+       const landingPose=keyed(id,.96),destination=landingPose.fore
+       const stepTrack=footwork.release(origin.stride,speed.stride,landingPose.stride)
        const crossing=clamp((-offset.fore*destination-1250)/5800,0,1)
        const duration=.30+.44*Math.min(1,travel)+.28*fold*fold*(3-2*fold)+.19*braking*(1-fold)+.42*crossing
        // Constrain incoming tangent at rapid interruptions to avoid overshooting a joint stop.
@@ -323,7 +327,7 @@ function create(model,lib){
        const across=id==='think'?-origin.upperL:id==='listen'?origin.upperL:0
        const bridge=clamp((across-44)/32,0,1)
        const settle=Math.min(duration+.5,Math.max(.985,duration+.24))
-       blend=instant?null:{origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
+       blend=instant?null:{stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
          settle,prior:prev,dt,history:[{locks:origin.locks,fabric:origin.fabric,pressure:origin.pressure,hairLoad:origin.hairLoad}],
          step:secondary({origin,prev,dt})}
        held=0;age=0
@@ -443,6 +447,7 @@ function skeleton(model,raw,predict=false){
  }
  const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
  const stance=posture.stance(model,p,torso,translate,mul,about)
+ Object.assign(stance,footwork.solve(model,p,stance,translate,mul,about))
  const grip=predict?null:motion.contact(model,p,{...stance,torso,pelvis,collarR,collarL,skirt:about(pelvis,j.hip,p.hem)})
  if(grip)p=grip.pose
  function project(matrix){
@@ -562,7 +567,7 @@ function draw(g,model,images,p){
 }
 const hairAnchors=lockRig.attach(skin,portrait.bunches.parts)
 function looseHair(q){return lockRig.geometry(q,hairAnchors)}
-const api={looseHair,handModel,motion,create,solve,draw,xy,validate}
+const api={shadows:footwork.shadows,looseHair,handModel,motion,create,solve,draw,xy,validate}
 if(typeof module==='object')module.exports=api
 else global.Qigong=api
 })(globalThis)

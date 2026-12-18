@@ -105,7 +105,7 @@ export async function stage(canvas){
   let dailyPlayer=legacy;
   if(new URLSearchParams(location.search).get('sync')==='1'){
     try{
-      await import('/daily-live.js?v=0.6.5');
+      await import('/daily-live.js?v=0.6.6');
       dailyPlayer=await window.QigongLive.create(legacy);
     }catch(error){
       console.warn('日常装同步组件未加载',error);

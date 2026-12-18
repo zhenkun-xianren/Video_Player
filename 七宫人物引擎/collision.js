@@ -14,7 +14,7 @@ const groups=[
  {bones:{frontRibbon:.38,shortFold:1,shortTip:1},dir:[-1,.15],limit:14,w:24},
  {bones:{tuckTorso:1,tuckPelvis:1,pleatR:.48},dir:[.74,.68],limit:9,w:25},
  {bones:{longFold:1,longTip:.74,pleatL:-.32},dir:[1,0],limit:8,w:19},
- {bones:{longTip:1},dir:[1,0],limit:26,w:18}
+ {bones:{longTip:1},dir:[1,0],limit:35,w:18}
 ]
 const cache=new WeakMap()
 function bind(model){
@@ -47,9 +47,9 @@ function bind(model){
  pair(2,[353,362],[360,362],6.35)
  pair(2,[350,368],[360,368],8.8)
  pair(2,[343,380],[359,380],13.7)
- pair(3,[278,448],[308,448],14,'legs')
- pair(3,[272,464],[303,464],14,'legs')
- pair(3,[271,510],[302,510],14,'legs')
+ pair(3,[283,448],[308,448],14,'legL')
+ pair(3,[281,464],[303,464],14,'legL')
+ pair(3,[282,510],[302,510],14,'legL')
  cache.set(model,rules)
  return rules
 }

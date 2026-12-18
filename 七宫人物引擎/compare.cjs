@@ -8,9 +8,9 @@ const output=path.join(root,'Previews',require('./package.json').version)
 const font='C:/Windows/Fonts/msyh.ttc'
 if(fs.existsSync(font))GlobalFonts.registerFromPath(font,'StudioText')
 async function main(){
- if(!process.argv[2])throw Error('Provide V0.6.4 source directory')
+ if(!process.argv[2])throw Error('Provide V0.6.5 source directory')
  const old=path.resolve(process.argv[2])
- if(require(path.join(old,'package.json')).version!=='0.6.4')throw Error('Expected V0.6.4')
+ if(require(path.join(old,'package.json')).version!=='0.6.5')throw Error('Expected V0.6.5')
  const sessions=await Promise.all([require(path.join(old,'local.cjs')).read(),read()])
  const stages=sessions.map(({rig,meta,imgs},i)=>require(i?'./scene.js':path.join(old,'scene.js'))(rig,meta,imgs))
  const take=require('./take.cjs').take(),prior=require(path.join(old,'take.cjs')).take()
@@ -21,10 +21,10 @@ async function main(){
  const previous=legacy.rehearsal(previousCtl,previousMeta,previousLib,prior)
  const {ctl,meta,lib}=sessions[1],replay=dialogue.rehearsal(ctl,meta,lib,take)
  fs.mkdirSync(output,{recursive:true})
- const file=path.join(output,'全身动作_新旧对照.mp4')
+ const file=path.join(output,'腿脚动作_新旧对照.mp4')
  const sheet=process.argv.includes('--sheet')
  const c=createCanvas(1200,1070),g=c.getContext('2d')
- const cues={waiting:'等待开口',hearing:'前倾，手臂舒展',thinking:'换重心，托肘抵颏',
+ const cues={waiting:'等待开口',hearing:'向前探步，侧耳倾听',thinking:'收步，屈膝提跟',
    ready:'回看正面，准备开口',reply:'按实际日语发音说话',finish:'收口，放松肩膀',interrupt:'中止挥手，重新看向你',idle:'自然待机'}
  const segmentColors={waiting:'#aa89a6',hearing:'#388179',thinking:'#615f9c',ready:'#a47540',reply:'#a72e59',finish:'#936978',interrupt:'#c05c31',idle:'#997b83'}
  function draw(frame){
@@ -37,10 +37,10 @@ async function main(){
    for(const i of [0,1]){
      const left=i*600
      g.fillStyle=i?'#94274f':'#665167';g.textAlign='left'
-     g.font='bold 22px StudioText';g.fillText(i?'V0.6.5':'V0.6.4',left+25,41)
-     g.font='22px StudioText';g.fillText(i?'全身联动':'原版动作',left+152,41)
+     g.font='bold 22px StudioText';g.fillText(i?'V0.6.6':'V0.6.5',left+25,41)
+     g.font='22px StudioText';g.fillText(i?'腿脚联动':'交叉站姿',left+152,41)
      g.textAlign='right';g.font='18px StudioText';g.fillStyle='#745468'
-     g.fillText(i?(s.base==='greet'?'屈膝后起身挥手':cues[s.phase]):t.toFixed(2)+' s',left+575,40)
+     g.fillText(i?(s.base==='greet'?'向侧面迈步挥手':cues[s.phase]):t.toFixed(2)+' s',left+575,40)
      g.save()
      g.beginPath();g.rect(left+(i?3:0),64,597,891);g.clip()
      g.translate(left+300,64);g.scale(1.24,1.24);g.translate(-240,0)
