@@ -9,6 +9,7 @@ const lockRig=typeof module==='object'?require('./locks.js'):global.QigongLocks
 const cloth=typeof module==='object'?require('./cloth.js'):global.QigongCloth
 const collision=typeof module==='object'?require('./collision.js'):global.QigongCollision
 const hairContact=typeof module==='object'?require('./hair-contact.js'):global.QigongHairContact
+const gaze=typeof module==='object'?require('./gaze.js'):global.QigongGaze
 const rad=Math.PI/180
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 function interpolate(frames,t,k){
@@ -186,6 +187,7 @@ function create(model,lib){
      return [gap-duration*Math.round(gap/duration),.64+(end-start)*.5]
    })
    p.feeling=portrait.expression(lib.actions[id],t,lib)
+   p.focus=gaze.at(lib.actions[id],t)
    for(const key of ['locks','fabric','pressure','hairLoad'])p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
    return p
  }
@@ -197,6 +199,7 @@ function create(model,lib){
      if(blend&&t<blend.end){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
        portrait.transition(p,blend.origin,u)
+       gaze.transition(p,blend,t)
        const pin=model.contact.channel,incoming=p[pin],s=u*u*(3-2*u)
        if(u<1)for(const k of channels){
          const start=lib.neutral[k]??0
@@ -274,6 +277,7 @@ function create(model,lib){
    if(settings.breath!==false)cloth.breathe(p,t,model.limits)
    p.collision=settings.collision!==false
    p.hairCollision=settings.hairCollision!==false
+   if(settings.look)p.look=settings.look
 
    if(settings.speaking)p.mouth=lip(t)
    portrait.decorate(p,t,settings)
@@ -408,12 +412,15 @@ function skeleton(model,raw,predict=false){
 function solve(model,raw){
  const q=skeleton(model,raw),{pose:p,grip,hand,handL}=q
  q.clothContact=collision.solve(model,q)
- portrait.solve(q,p,translate,mul,about)
- q.hairContact=hairContact.solve(model,q)
  q.rightHand=handModel.solve(model.hand,p,'R')
  q.leftHand=grip.digits
  q.points[5]=handModel.world(model,hand,q.rightHand.rotate([0,17,0]))
  q.left[3]=handModel.world(model,handL,q.leftHand.rotate([0,17,0]),'L')
+ const index=q.leftHand.joints.find(j=>j.name==='index')
+ const finger=v=>handModel.world(model,handL,v,'L')
+ q.gaze=gaze.solve(q,finger(index.world.at(-1)),finger(index.world[0]))
+ portrait.solve(q,p,translate,mul,about)
+ q.hairContact=hairContact.solve(model,q)
  return q
 }
 function draw(g,model,images,p){

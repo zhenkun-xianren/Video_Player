@@ -133,9 +133,9 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
 @media(max-height:777px) and (min-width:831px){.panel{gap:8px}.options,.backgrounds{padding-top:8px}#buttons button{padding:7px 0}}
 @media(max-width:470px){.handBar h3{display:none}#hands{grid-template-columns:repeat(5,1fr)}#hand-auto{grid-row:auto;grid-column:span 5}#hands button{font-size:11px;min-height:30px}}
 
-.portraitBar{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin-top:10px}
-.portraitBar label{display:flex;align-items:center;gap:12px;color:#533343;font-weight:600;font-size:13px}
-.portraitBar select{flex:1;min-width:0;font-size:12px;color:#772c4a;border:1px solid #ead9e0;background-color:#fcf7f9;padding:5px 9px;border-radius:9px}
+.portraitBar{display:grid;grid-template-columns:.87fr 1.12fr 1.08fr;gap:12px;margin-top:10px}
+.portraitBar label{display:flex;align-items:center;gap:6px;color:#533343;font-weight:600;font-size:13px}
+.portraitBar select{flex:1;min-width:0;font-size:12px;color:#772c4a;border:1px solid #ead9e0;background-color:#fcf7f9;padding:5px 6px;border-radius:9px}
 #portrait{position:absolute;top:16px;right:126px;background:#fffaf6f2;color:#75233f;padding:6px 11px;min-height:32px;border-radius:22px;box-shadow:0 2px 10px #3f1c4621;border:1px solid #fff9;font-size:12px}
 #portrait[aria-pressed=true]{background:#882947ee;color:white}
 @media (max-height:825px) and (min-width:831px){
@@ -154,6 +154,11 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
  #portrait{right:102px}.portraitBar{gap:12px}.portraitBar label{gap:7px}
 }
 
-.faceState{display:flex;align-items:center;gap:12px;color:#533343;font-weight:600;font-size:13px}
+.faceState{display:flex;align-items:center;gap:6px;color:#533343;font-weight:600;font-size:13px}
 .faceState output{display:flex;align-items:center;flex:1;align-self:stretch;padding:0 11px;font-size:12px;color:#772c4a;border-radius:9px;background:#f8eef2}
+@media(max-width:455px){
+ .portraitBar{grid-template-columns:1fr 1fr;gap:8px 12px}
+ .faceState{grid-column:1/-1;min-height:26px}
+}
+#stage[data-look="pointer"]{cursor:crosshair}
 .faceState output::before{content:"";height:6px;width:6px;border-radius:50%;background:#ae5974;margin-right:8px}

@@ -34,9 +34,42 @@ let renderer='',detail=false,side='R',grip=0,contacts=[],hairContacts=[]
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
 const keys=['breath','blink','speaking','bones','flyaways','collision','hairCollision']
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
+// View-relative cursor coordinates keep both parts of the portrait close-up
+// usable. Only pointer mode reads the pointer over this canvas.
+const tracking=QigongGaze.preview()
+let gaze=[0,0],pointer=null,framing=null
+function aim(){
+ const mode=$('gaze').value
+ if(mode!=='pointer'||!pointer||!framing){
+   tracking.aim(0,0,mode==='action'?0:1)
+   return
+ }
+ const {x,y,cut}=framing,[u,v]=pointer
+ const lower=portrait&&v>=cut
+ const centreX=(lower||detail) ? .5 : x,centreY=lower?(1+cut)/2:detail ? .5 : y
+ const range=portrait?(lower?1-cut:cut):1
+ tracking.aim((u-centreX)/.35,(v-centreY)/(.32*range))
+}
+function releasePointer(){pointer=null;aim()}
+$('gaze').onchange=()=>{
+ canvas.dataset.look=$('gaze').value
+ releasePointer()
+ dirty=true
+}
+canvas.addEventListener('pointermove',e=>{
+ if($('gaze').value!=='pointer')return
+ const rect=canvas.getBoundingClientRect()
+ const scale=Math.min(rect.width/canvas.width,rect.height/canvas.height)
+ const u=.5+(e.clientX-rect.left-rect.width/2)/(canvas.width*scale)
+ const v=.5+(e.clientY-rect.top-rect.height/2)/(canvas.height*scale)
+ if(u<0||u>1||v<0||v>1){releasePointer();return}
+ pointer=[u,v];aim()
+})
+for(const event of ['pointerleave','pointercancel'])canvas.addEventListener(event,releasePointer)
+window.addEventListener('blur',releasePointer)
 function redraw(){
  const width=720*canvas.width/canvas.height
- const state=config(),raw=hands.sample(player.sample()),p=engine.decorate(raw,player.elapsed,{...state,wind,breeze})
+ const state=config(),raw=hands.sample(player.sample()),p=engine.decorate(raw,player.elapsed,{...state,wind,breeze,look:tracking.value})
  p.flyaways=state.flyaways
  g.setTransform(canvas.height/720,0,0,canvas.height/720,(canvas.width-canvas.height*2/3)/2,0)
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
@@ -50,11 +83,15 @@ function redraw(){
     g.translate(240,360);g.scale(zoom,zoom);g.translate(-x,-y)
  }
  const frame=scene(g,p,{...state,backdrop,width,detail:detail||portrait})
+ const eye=Qigong.xy(frame.head,[241,114])
+ const centrePx=g.getTransform().transformPoint({x:eye[0],y:eye[1]})
+ gaze=frame.gaze
+ framing={x:centrePx.x/canvas.width,y:centrePx.y/canvas.height,cut:split/720}
+ if(pointer)aim()
  if(portrait){
    // Inspect the entire moving silhouette and the eyes at the exact same
    // timestamp, with a single pose solve and no second animation clock.
-   const centre=Qigong.xy(frame.head,[241,114])
-   const pt=g.getTransform().transformPoint({x:centre[0],y:centre[1]})
+   const pt=centrePx
    const w=canvas.width,h=canvas.height,cut=Math.round(split*h/720)
    const scale=g.getTransform().a
    const sw=Math.min(w,Math.max(164,105*w/(h-cut))*scale),sh=sw*(h-cut)/w
@@ -164,6 +201,7 @@ for(const [id,label] of [['dawn','晨光'],['night','星夜'],['room','卧室'],
 }
 $('reset').onclick=()=>{
  for(const k of keys)$(k).checked=$(k).defaultChecked
+ $('gaze').value='action';canvas.dataset.look='action';pointer=null;tracking.reset()
  speed=1;$('speed').value='1';repeat=true;$('repeat').setAttribute('aria-pressed','true')
  $('wind').value='1';wind=windTarget=breeze=breezeTarget=1;focusFace(false)
  focusHand(false);setHand('auto',true);changeView('dawn');player.seek(0);choose('demo',true)
@@ -189,6 +227,7 @@ function frame(now){
    if(Math.abs(wind-windTarget)<.002)wind=windTarget
    dirty=true
  }
+ if(tracking.moving&&!document.hidden){tracking.advance(dt);dirty=true}
  if(hands.moving&&!document.hidden){hands.advance(dt);dirty=true}
  if(!paused&&!document.hidden){
     player.advance(dt*speed,repeat)
@@ -198,7 +237,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({renderer,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
+window.inspectPose=()=>({renderer,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:player.id,age:player.age,duration:player.duration,paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(player.sample()),...config()})
 layout();changeView('dawn');choose('demo',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

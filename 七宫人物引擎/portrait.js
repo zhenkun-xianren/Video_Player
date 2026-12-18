@@ -68,7 +68,7 @@ function override(){
  let selected='auto',from=neutral,age=1
  function apply(p){
    const target=moods[selected]||p.feeling
-   return {...p,feeling:age>=1?target:mix(from,target,ease(age))}
+   return {...p,focus:selected==='auto'&&age>=1?p.focus:null,feeling:age>=1?target:mix(from,target,ease(age))}
  }
  return {get id(){return selected},get moving(){return age<1},apply,
    set(id,p,instant=false){
@@ -159,8 +159,6 @@ function decorate(p,t,settings){
    }
  }
  const f=p.feeling.slice()
- const drift=Math.sin(t*1.57)*.09
- f[4]+=drift;f[5]+=.055*Math.sin(t*2.7)
  if(settings.speaking&&p.mouth){f[2]+=.08;f[0]+=.09}
  p.feeling=f
  p.lid=clamp(Math.max(p.lid,blinkAmount,f[7]))
@@ -235,7 +233,8 @@ function weights(k,x,y){
 function solve(q,p,translate,mul,about){
  const put=(name,x,y)=>{q[name]=mul(q.head,translate(x,y))}
  const axis=(name,x,y)=>put(name,x*.956+y*.294,y*.956-x*.294)
- const [smile,squeeze,rise,asym,horizontal,vertical,worry]=p.feeling||neutral
+ const [smile,squeeze,rise,asym,,,worry]=p.feeling||neutral
+ const [horizontal,vertical]=q.gaze||(p.feeling||neutral).slice(4,6)
  const blink=p.lid??Number(p.eyes),closed=clamp(blink)
  const narrow=squeeze*(1-closed)+.14*closed
  const wind=p.wind??0,t=p.air||0
@@ -244,9 +243,13 @@ function solve(q,p,translate,mul,about){
  for(const [index,side] of ['R','L'].entries()){
    const sign=index?1:-1
    const tension=rise+sign*asym
-   axis('iris'+side,1.78*clamp(horizontal,-1,1)*(1-closed)/.19,1.18*vertical*(1-closed)/.19)
-   axis('upperLid'+side,0,(5.54*narrow+.27*sign*asym)/.26)
-   axis('lowerLid'+side,0,(-4.15*narrow-1.88*closed*closed-.46*smile*(1-closed))/.26)
+   // Keep the iris on target as the eyelid passes over it. Let the
+   // upper lash follow vertical gaze a little without stretching the brow.
+   const visible=1-ease(closed,.65,1)
+   const follow=vertical*(1-closed)
+   axis('iris'+side,2.38*clamp(horizontal,-1,1)*visible/.19,1.45*vertical*visible/.19)
+   axis('upperLid'+side,0,(5.54*narrow+.27*sign*asym+.34*follow)/.26)
+   axis('lowerLid'+side,0,(-4.15*narrow-1.88*closed*closed-.46*smile*(1-closed)+.14*follow)/.26)
    axis('browIn'+side,0,(-1.88*tension-1.88*worry)/.28)
    axis('browOut'+side,0,(-1.4*tension+1.14*worry)/.28)
    axis('cheek'+side,-.14*sign*smile,-.85*smile/.12)
