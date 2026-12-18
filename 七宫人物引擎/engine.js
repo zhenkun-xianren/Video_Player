@@ -431,11 +431,12 @@ const xy=([a,b,c,d,e,f],[x,y])=>[a*x+c*y+e,b*x+d*y+f]
 function skeleton(model,raw,predict=false){
  let p=raw
  const j=model.joints,[hx,hy]=j.hip,[nx,ny]=j.neck
- const len=hy-ny,angle=Math.atan2(p.lean,len-p.bow),length=Math.hypot(p.lean,len-p.bow)/len
+ const {weight,lean}=posture.balance(model,p)
+ const len=hy-ny,angle=Math.atan2(lean,len-p.bow),length=Math.hypot(lean,len-p.bow)/len
  const c=Math.cos(angle),s=Math.sin(angle)
- const base=translate(p.weight,p.drop)
+ const base=translate(weight,p.drop)
  const pelvis=about(base,j.hip,p.roll)
- const torso=mul(mul(translate(hx+p.weight,hy+p.drop),[c,s,-s*length,c*length,0,0]),translate(-hx,-hy))
+ const torso=mul(mul(translate(hx+weight,hy+p.drop),[c,s,-s*length,c*length,0,0]),translate(-hx,-hy))
  const neck=xy(torso,j.neck)
  const head=about(translate(neck[0]-nx,neck[1]-ny),j.neck,p.tilt)
  // The near shoulder opens towards the viewer while the opposite one recedes.
@@ -532,7 +533,7 @@ function skeleton(model,raw,predict=false){
    }
  }
  q.capeLiftL=about(mul(collarL,translate(-4.2*lift,-4.8*lift)),[298,220],-5*lift)
- cloth.solve(q,p,about)
+ cloth.solve(q,p,about,model.scarfB?.stance)
  q.tuckTorso=torso;q.tuckPelvis=pelvis
  return q
 }

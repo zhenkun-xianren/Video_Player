@@ -60,12 +60,23 @@ function breathe(p,t,limits){
  p.fabric[4]+=.42*strength*trail
  p.fabric[5]-=.26*strength*trail
 }
-function solve(q,p,about){
+function solve(q,p,about,stance){
  const [front,back,r,l,shortTip,longTip]=p.fabric||[0,0,0,0,0,0]
  q.shortFold=about(q.frontRibbon,[149,216],front)
  q.shortTip=about(q.shortFold,[107,248],shortTip)
  q.longFold=about(q.backRibbon,[359,317],back)
  q.longTip=about(q.longFold,[367,404],longTip)
+ // The B scarf trails behind the right shoulder. Project its outward
+ // fold into depth, retaining the original attachment and tip motion.
+ if(stance){
+   const sweep=.16,axis=303
+   for(const key of ['longFold','longTip']){
+     const m=q[key].slice()
+     m[4]+=m[0]*sweep*axis;m[5]+=m[1]*sweep*axis
+     m[0]*=1-sweep;m[1]*=1-sweep
+     q[key]=m
+   }
+ }
  q.pleatR=about(q.skirt,[219,300],r)
  q.pleatL=about(q.skirt,[273,300],l)
 }

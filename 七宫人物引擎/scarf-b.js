@@ -114,6 +114,19 @@ function retarget(model,raw){
    if(!right)p.palmL=clamp(48+(p.palmL-48)*weight,-26,87)
    const transform=place(j['wrist'+side],wrist,angle-model.hand.baseAngle[side])
    const digits=hand.solve(model.hand,p,side)
+   // The hand cups the ear. Allow space for the fingers when the head
+   // leans toward the palm and let the elbow follow part of the reach.
+   if(!right&&p.Bear>.62){
+     const palm=hand.world(model,transform,digits.rotate([0,17,0]),side)
+     const ear=xy(q.head,[304,128])
+     const w=ease((p.Bear-.62)/.38)*Math.min(1,10/Math.max(.01,len(ear,palm)))
+     for(let i=0;i<2;i++){
+       const d=w*(ear[i]-palm[i])
+       transform[4+i]+=d
+       wrist[i]+=d
+       e[i]+=.38*d
+     }
+   }
    // Bowing shortens the projected torso. Pin the fingertip to the
    // deformed cloth, then solve the cuff from that same corrected wrist.
    if(right&&grip){

@@ -3,10 +3,26 @@
 ;(function(global){
 'use strict'
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
+// Project the authored load separately onto hip and neck. The stance
+// stays in model space. Camera, shadows and grounded feet never track
+// the moving hair, extended hand or scarf silhouette.
+function balance(model,p){
+ const rest=model.scarfB?.stance
+ if(!rest)return {weight:p.weight,lean:p.lean}
+ // At the beginning of a step the heel is free. Transfer the pelvis
+ // only as the travelling foot approaches the ground.
+ const phase=p.stride||0
+ const plant=Math.sign(phase)*ease((Math.abs(phase)-.41)/.59)
+ const shift=.60*p.weight+5.6*plant
+ const neck=rest.neck+.56*(p.weight+p.lean)
+ const weight=rest.hip+shift
+ return {weight,lean:neck-weight}
+}
 function stance(model,p,torso,translate,mul,about){
  const {kneeFollow,kneeBend}=model.balance
  const flex=p.drop
- const dx=p.weight*kneeFollow-.28*flex+.84*p.roll
+ const rest=model.scarfB?.stance
+ const dx=(rest?rest.knees+(balance(model,p).weight-rest.hip)*kneeFollow:p.weight*kneeFollow)-.28*flex+.84*p.roll
  const dy=flex*kneeBend
  // Counter-turn the waist between the collar and the pelvis. The neck,
  // shoulder sockets and both hand targets stay on their original chains.
@@ -33,7 +49,7 @@ function sustain(p,id,t){
 const clearance=p=>34*ease((-p.fore-1)/16)*ease((-p.upper+.7)/6)
 const reach=new Set(['clavR','upper','fore','palm','palmTurn','palmPitch','cup','fanR',
   'thumbBend','indexBend','middleBend','ringBend','littleBend'])
-const api={stance,sustain,clearance,isReach:key=>reach.has(key)}
+const api={balance,stance,sustain,clearance,isReach:key=>reach.has(key)}
 if(typeof module==='object')module.exports=api
 else global.QigongPosture=api
 })(globalThis)

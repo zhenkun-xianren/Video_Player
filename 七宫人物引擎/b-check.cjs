@@ -15,6 +15,32 @@ async function test(){
  const index=(q,side)=>rig.handModel.world(meta,side==='R'?q.hand:q.handL,
    (side==='R'?q.rightHand:q.leftHand).joints.find(f=>f.name==='index').world[3],side)
  const scarf=skin.pin(meta,'coat',[224,166])
+ const j=meta.joints,stance=meta.scarfB.stance
+ const feet=['R','L'].map(side=>({side,toe:skin.pin(meta,'leg'+side,j['toe'+side])}))
+ const midpoint=(q,part,mat)=>['R','L'].reduce((x,s)=>x+rig.xy(q[mat==='pelvis'?mat:mat+s],j[part+s])[0]*.5,0)
+ function alignment(q){
+   const hip=midpoint(q,'hip','pelvis'),ankles=midpoint(q,'ankle','shoe')
+   const knees=midpoint(q,'knee','knee'),shoulders=(q.points[2][0]+q.left[0][0])/2
+   return {hip,knees,ankles,shoulders}
+ }
+ function checkStance(q,where){
+   const {hip,knees,ankles}=alignment(q)
+   record('hipOffset',Math.abs(hip-240),10,where)
+   record('hipToAnkles',Math.abs(ankles-hip),21,where)
+   record('kneeOffset',Math.abs(knees-240),16,where)
+   assert(Math.min(q.groundR.lift,q.groundL.lift)<1e-6,'both feet airborne '+where)
+   for(const {side,toe}of feet){
+     const [x,y]=j['toe'+side],{dx,lift,floor}=q['ground'+side]
+     const pt=toe(q)
+     record('toeSeam',distance(pt,[x+dx,y+floor-lift]),1e-6,where)
+     if(lift<1e-7){
+       const home=x+stance[side].ankle
+       const outward=home+(side==='R'?-1:1)*stance[side].travel
+       record('plantDrift',Math.min(Math.abs(pt[0]-home),Math.abs(pt[0]-outward)),1e-6,where)
+     }
+   }
+ }
+ report.stances={}
  const rest=ctl.pose('idle',0)
  assert.equal(rig.solve(meta,rest).grip.weight,1)
  assert.equal(rig.solve(meta,ctl.pose('wave',1.29)).grip.weight,0)
@@ -22,6 +48,8 @@ async function test(){
  function poseCheck(p,where,render=false){
    if(render)g.clearRect(0,0,480,720)
    const q=render?rig.draw(g,meta,imgs,p):rig.solve(meta,p)
+   checkStance(q,where)
+   if(['idle@0','voice@198','voice@356','voice@658'].includes(where))report.stances[where]=alignment(q)
    const A=index(q,'R'),B=index(q,'L')
    for(const [side,hand,w]of [['R',q.hand,q.points[4]],['L',q.handL,q.left[2]]]){
      record('wristGap',distance(rig.xy(hand,meta.joints['wrist'+side]),w),1e-6,where)
@@ -83,6 +111,7 @@ async function test(){
    prev=now
  }
  for(const key of ['scarfError','earError','chinError'])assert(key in report.peaks)
+ assert(Math.abs(report.stances['voice@198'].hip-240)<2)
  const dir=path.join(root,'Reports',version)
  fs.mkdirSync(dir,{recursive:true})
  fs.writeFileSync(path.join(dir,'b-check.json'),JSON.stringify(report,null,2)+'\n')

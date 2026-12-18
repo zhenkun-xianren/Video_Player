@@ -8,10 +8,10 @@ const output=path.join(root,'Previews',require('./package.json').version)
 const font='C:/Windows/Fonts/msyh.ttc'
 if(fs.existsSync(font))GlobalFonts.registerFromPath(font,'StudioText')
 async function main(){
- if(!process.argv[2])throw Error('Provide V0.6.6 source directory')
+ if(!process.argv[2])throw Error('Provide V0.7.0 source directory')
  const old=path.resolve(process.argv[2])
- if(require(path.join(old,'package.json')).version!=='0.6.6')throw Error('Expected V0.6.6')
- const sessions=await Promise.all([require(path.join(old,'local.cjs')).read(),read()])
+ if(require(path.join(old,'package.json')).version!=='0.7.0')throw Error('Expected V0.7.0')
+ const sessions=await Promise.all([require(path.join(old,'b-local.cjs')).read(),read()])
  const stages=sessions.map(({rig,meta,imgs},i)=>require(i?'./scene.js':path.join(old,'scene.js'))(rig,meta,imgs))
  const take=require('./take.cjs').take(),prior=require(path.join(old,'take.cjs')).take()
  if(!prior.bytes.equals(take.bytes)||JSON.stringify(prior.track)!==JSON.stringify(take.track))throw Error('Audio take mismatch')
@@ -21,7 +21,7 @@ async function main(){
  const previous=legacy.rehearsal(previousCtl,previousMeta,previousLib,prior)
  const {ctl,meta,lib}=sessions[1],replay=dialogue.rehearsal(ctl,meta,lib,take)
  fs.mkdirSync(output,{recursive:true})
- const file=path.join(output,'B款_新旧对照.mp4')
+ const file=path.join(output,'B款_重心调整对照.mp4')
  const sheet=process.argv.includes('--sheet')
  const c=createCanvas(1200,1070),g=c.getContext('2d')
  const cues={waiting:'等待开口',hearing:'侧耳倾听',thinking:'托肘抵颏',
@@ -37,8 +37,8 @@ async function main(){
    for(const i of [0,1]){
      const left=i*600
      g.fillStyle=i?'#94274f':'#665167';g.textAlign='left'
-     g.font='bold 22px StudioText';g.fillText(i?'V0.7.0':'V0.6.6',left+25,41)
-     g.font='22px StudioText';g.fillText(i?'B · 轻扶围巾':'原日常装',left+152,41)
+     g.font='bold 22px StudioText';g.fillText(i?'V0.7.1':'V0.7.0',left+25,41)
+     g.font='22px StudioText';g.fillText(i?'B · 重心调整':'B · 原版站姿',left+152,41)
      g.textAlign='right';g.font='18px StudioText';g.fillStyle='#745468'
      g.fillText(i?(s.base==='greet'?'松开围巾，抬手问候':cues[s.phase]):t.toFixed(2)+' s',left+575,40)
      g.save()

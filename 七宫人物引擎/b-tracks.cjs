@@ -1,6 +1,16 @@
 // Add independent gesture weights to the existing clip/transition clock.
 // The named controls are serialized with the pose and carried through cuts.
 function tracks(meta,lib){
+ // Calibrate the rest pose in B's own atlas coordinates. The earlier
+ // neutral hip was 19.52 units to the right of these two thigh sockets.
+ const j=meta.joints
+ j.hip=[(j.hipR[0]+j.hipL[0])/2,j.hip[1]]
+ meta.scarfB.stance={
+   hip:240-j.hip[0],neck:248-j.neck[0],
+   knees:237-(j.kneeR[0]+j.kneeL[0])/2,
+   R:{ankle:217-j.ankleR[0],travel:16},
+   L:{ankle:273-j.ankleL[0],travel:14}
+ }
  const actions={
    wave:['Bwave',[[.13,0],[.38,.28],[.69,.83],[.88,1],[2.68,1],[2.98,.7],[3.34,.05]]],
    lift:['Bwave',[[.11,0],[.36,.28],[.75,1],[1.97,1],[2.48,.2]]],

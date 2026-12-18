@@ -14,7 +14,7 @@ function segment([x,y],[a,b],dx,dy,m){
  const c=Math.cos(angle),s=Math.sin(angle)
  return [c,s,-s*sy,c*sy,x+dx-c*x+s*sy*y,y+dy-s*x-c*sy*y]
 }
-function placement(p,side){
+function placement(model,p,side){
    const phase=p.stride||0
    const sign=side==='R'?-1:1,u=unit(sign*phase)
    const swing=Math.sin(Math.PI*u)**2,air=swing*(1.04-.08*u)
@@ -23,17 +23,18 @@ function placement(p,side){
    // down during the entire swing, including an interrupted return.
    const other=unit(-sign*phase),both=1-Math.sin(Math.PI*other)**2
    const heel=unit(p['heel'+side]||0)*both*(1-swing)
-   const dx=sign*place*(side==='R'?22:19)
+   const rest=model.scarfB?.stance?.[side]
+   const dx=sign*place*(rest?.travel??(side==='R'?22:19))
    const floor=sign*place*(side==='R'?5:6)
    const lift=air*(side==='R'?13:14)
-   return {sign,u,air,dx,floor,lift,place,heel}
+   return {sign,u,air,dx,offset:rest?.ankle||0,floor,lift,place,heel}
 }
 // The shadow stays on the floor as the shoe lifts. Its density is
 // strongest at contact and moves towards the toe when the heel rises.
 function shadows(g,model,p){
  for(const side of ['R','L']){
-   const [x,y]=model.joints['foot'+side],{dx,floor,heel,lift,sign}=placement(p,side)
-   g.save();g.translate(x+dx+sign*5*heel,y+floor-5)
+   const [x,y]=model.joints['foot'+side],{dx,offset,floor,heel,lift,sign}=placement(model,p,side)
+   g.save();g.translate(x+offset+dx+sign*5*heel,y+floor-5)
    g.scale(1+.012*lift,.26+.003*lift)
    const shadow=g.createRadialGradient(0,0,0,0,0,47)
    shadow.addColorStop(0,'rgba(44,15,37,'+(.55-.022*lift-.1*heel)+')')
@@ -45,18 +46,18 @@ function solve(model,p,stance,translate,mul,about){
  const j=model.joints,out={}
  const x0=stance.knees[4],y0=stance.knees[5],load=Math.tanh(p.weight/6)
  for(const side of ['R','L']){
-   const {sign,u,air,dx,floor,lift,place,heel}=placement(p,side)
+   const {sign,u,air,dx,offset,floor,lift,place,heel}=placement(model,p,side)
    const toe=j['toe'+side],pitch=sign*(-heel*5.8+air*(4.8-6*u))
    const roll=about(translate(0,0),toe,pitch)
    const shorten=.13*heel+.035*air
    const pivot=mul(roll,[1,0,0,1-shorten,0,shorten*toe[1]])
-   const shoe=mul(translate(dx,floor-lift),pivot)
+   const shoe=mul(translate(offset+dx,floor-lift),pivot)
    const kneeX=x0+.30*dx+sign*(1.5*air-3.6*heel)+.52*load
    const kneeY=y0+sign*load*1.6+.22*floor-6.1*heel-5.2*air
    out['shin'+side]=segment(j['knee'+side],j['ankle'+side],kneeX,kneeY,shoe)
    out['shoe'+side]=shoe
    out['knee'+side]=translate(kneeX,kneeY)
-   out['ground'+side]={dx,floor,heel,lift,place}
+   out['ground'+side]={dx:offset+dx,floor,heel,lift,place}
  }
  return out
 }

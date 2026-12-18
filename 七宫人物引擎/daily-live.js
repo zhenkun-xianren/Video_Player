@@ -45,7 +45,7 @@ async function create(original){
     inspect(){
       if(usingOriginal)return original.inspect()
       const {base,age,phase,voice,at,timed,speaking,delivery,gain,raw}=state
-      return {variant:model.scarfB?'B':'A',renderer:'daily-live',base,age,phase,camera:zoom,voice,at,timed,speaking,
+      return {centered:!!model.scarfB?.stance,variant:model.scarfB?'B':'A',renderer:'daily-live',base,age,phase,camera:zoom,voice,at,timed,speaking,
         brow:(delivery?.brow||0)*gain,bow:(delivery?.bow||0)*gain,
         stride:raw.stride,heelR:raw.heelR,heelL:raw.heelL,weight:raw.weight,upper:raw.upper,fore:raw.fore,lean:raw.lean,tilt:raw.tilt,focus:raw.focus.slice(),upperL:raw.upperL,pinL:raw.pinL,
         face:raw.face.slice(),reachDepthL:raw.reachDepthL}

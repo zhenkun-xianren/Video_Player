@@ -3,7 +3,7 @@ const {createCanvas,GlobalFonts}=require('@napi-rs/canvas')
 const {read,root}=require('./b-local.cjs')
 const sceneFactory=require('./scene.js')
 const {spawn}=require('node:child_process'),{once}=require('node:events')
-const out=path.join(root,'Previews/0.7.0')
+const out=path.join(root,'Previews/0.7.1')
 async function main(){
  const {meta,lib,ctl,imgs,rig}=await read()
  const scene=sceneFactory(rig,meta,imgs),take=require('./take.cjs').take()
@@ -29,7 +29,7 @@ async function main(){
    }
  }
  const render=portrait?createCanvas(960,1440):c,ctx=render.getContext('2d')
- const movie=portrait?'日语同步_全身和表情特写.mp4':'七宫V0.7.0_轻扶围巾.mp4'
+ const movie=portrait?'日语同步_全身和表情特写.mp4':'七宫V0.7.1_轻扶围巾.mp4'
  const marks=[8,98,178,219,331,425],sheet=createCanvas(3*360,2*540),sh=sheet.getContext('2d')
  function encoder(canvas,name){
  const f=spawn(process.env.FFMPEG||'ffmpeg',['-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s',canvas.width+'x'+canvas.height,'-r','30','-i','-','-i',path.join(path.dirname(take.file),'conversation.wav'),'-map','0:v:0','-map','1:a:0','-c:a','aac','-b:a','128k','-vcodec','libx264','-pix_fmt','yuv420p','-crf','15','-preset','veryfast','-movflags','+faststart',path.join(out,name)],{windowsHide:true,stdio:['pipe','ignore','inherit']})
@@ -38,7 +38,7 @@ async function main(){
    async finish(){f.stdin.end();assert.equal((await done)[0],0)}}
  }
  const video=encoder(c,movie),full=both?createCanvas(720,1080):null
- const fullVideo=both?encoder(full,'七宫V0.7.0_轻扶围巾.mp4'):null
+ const fullVideo=both?encoder(full,'七宫V0.7.1_轻扶围巾.mp4'):null
  const fullCtx=full?.getContext('2d')
  for(let i=0;i<n;i++){
    const t=i/fps
