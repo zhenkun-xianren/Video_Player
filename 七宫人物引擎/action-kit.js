@@ -3,6 +3,7 @@
 ;(function(global){
 'use strict'
 const node=typeof module==='object'
+const rhythm=node?require('./rhythm.js'):global.QigongRhythm
 const layers=node?require('./action-layers.js'):global.QigongActionLayers
 const skin=node?require('./skin.js'):global.QigongSkin
 const hand=node?require('./hand.js'):global.QigongHand
@@ -96,7 +97,8 @@ function compile(model,lib,pack){
  }
  const defs=new Map(),pending=new Set(),added=[]
  for(const a of pack.actions){
-   fields(a,['id','title','duration','clips','tracks','contacts'],'动作')
+   fields(a,['id','title','duration','clips','tracks','contacts','rhythm'],'动作')
+   check(a.rhythm===undefined||typeof a.rhythm==='string'&&rhythm.valid(a.rhythm),a.id+' 动作节奏无效')
    check(validName(a.id)&&!defs.has(a.id)&&!own(lib.actions,a.id),'动作编号重复或无效 '+a.id)
    check(typeof a.title==='string'&&a.title.trim()&&a.title.length<=48,a.id+' 需要动作名称')
    check(Number.isFinite(a.duration)&&a.duration>=.15&&a.duration<=60,a.id+' 时长无效')
@@ -129,7 +131,7 @@ function compile(model,lib,pack){
      check(Number.isFinite(span)&&span>=.15&&clip.at+span<=duration+1e-9,id+' 片段时长超出范围 '+clip.action)
      return child
    })
-   const layered=clips.some((c,i)=>c.zones!==undefined||c.span!==undefined||sources[i].faceLayers)
+   const layered=clips.some((c,i)=>c.zones!==undefined||c.span!==undefined||sources[i].faceLayers||sources[i].rhythm)
    for(const [i,clip]of clips.entries()){
      const child=sources[i]
      if(layered)layers.project(lib,id,clip,child,append,faces,claims,serial)
@@ -177,6 +179,7 @@ function compile(model,lib,pack){
    pending.delete(id)
    added.push(id)
    return lib.actions[id]={title:a.title,duration,parts,extension:true,recipe:a,
+     ...(a.rhythm?{rhythm:a.rhythm}:{}),
      ...(layered?{faceLayers:faces}:{} )}
  }
  for(const id of defs.keys())add(id)

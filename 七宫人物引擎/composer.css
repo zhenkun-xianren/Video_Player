@@ -30,7 +30,9 @@
 #mixPresets{flex-wrap:wrap;gap:6px;margin-bottom:15px}
 #mixPresets button{font-size:12px;border:1px solid #e5ced7;padding:6px 10px;border-radius:20px;color:#81415f}
 #mixPresets button[aria-pressed=true]{background:#fcebf2;border-color:#c26a8a;color:#92234d}
-.mixInfo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mixInfo{display:grid;grid-template-columns:1fr 1fr minmax(94px,.68fr);gap:10px}
+.mixInfo select{width:100%;min-width:0}
+@media(max-width:500px){.mixInfo{grid-template-columns:1fr 1fr}.mixInfo label:last-child{grid-column:1/-1}}
 .mixInfo label{justify-content:stretch;font-size:12px;color:#826475;display:grid;gap:5px;min-width:0}
 .mixEditor input,.mixEditor select{width:100%;min-width:0;color:#452d3c;font:inherit;font-size:13px;height:33px;outline-offset:2px;padding:3px 8px;background:#fff;border:1px solid #ead8df;border-radius:8px}
 .mixEditor select{appearance:auto;line-height:1.3}

@@ -106,7 +106,7 @@ function setup($,host,commit,download){
      contacts.push({hand:r.hand,point:r.point.value,target,mode:'reach',follow,keys})
    }
    if(!contacts.length)throw Error('请启用一只手或两只手。')
-   return {schema:1,rig:'daily-b',anchors,actions:[{id,title,duration,contacts}]}
+   return {schema:1,rig:'daily-b',anchors,actions:[{id,title,duration,contacts,rhythm:$('targetRhythm').value}]}
  }
  function updateTime(){
    clock.value=t;$('targetClock').textContent=t.toFixed(2)+' s'
@@ -177,6 +177,7 @@ function setup($,host,commit,download){
    let id=a.id,n=2
    while(Object.hasOwn(base.lib.actions,id))id=a.id+'_'+n++
    $('targetId').value=id;$('targetName').value=a.title
+   $('targetRhythm').value=a.rhythm??'natural'
    mode(a.contacts[0].follow||'auto')
    const keys=a.contacts[0].keys
    $('targetRise').value=keys[1][0];$('targetHold').value=pad(keys[2][0]-keys[1][0])
@@ -225,6 +226,7 @@ function setup($,host,commit,download){
      r.x.value=Math.round(r.position?.[0]??240);r.y.value=Math.round(r.position?.[1]??200)
    }
    change()
+   if(e.target===$('targetRhythm'))run('play')
  })
  $('targetGuides').onchange=()=>trial&&!clock.disabled?sample():inspect()
  clock.oninput=()=>{pause();t=clock.valueAsNumber;sample()}

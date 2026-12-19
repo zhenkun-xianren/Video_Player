@@ -18,7 +18,7 @@ const weight=(p,b)=>clamp((p[b.channel]||0)*(1-(p.bManual||0)))
 function prepare(model,raw){
  const B=model.scarfB
  if(!B)return raw
- if(!B.spatial)return raw.orient||raw.incline?coordination.apply(model,raw,[]):raw
+ if(!B.spatial)return coordination.active(raw)?coordination.apply(model,raw,[]):raw
  let p,total=0,x=0,y=0
  for(const spec of B.bindings){
    if(!spec.spatial)continue
@@ -28,14 +28,17 @@ function prepare(model,raw){
    const side=spec.hand,sign=side==='L'?1:-1
    const [tx,ty]=B.targets[spec.target].at
    const dx=tx-(side==='L'?288:199),dy=ty-230
-   const lead=amount*(1.32-.32*amount)
+   const phase=raw.flow?.[spec.channel],free=1-(raw.bManual||0)
+   const lift=phase?clamp(amount+free*phase[0]):amount
+   const lead=lift*(1.32-.32*lift)
    const high=clamp(-dy/125),far=clamp(Math.hypot(dx,dy)/154)
    const key='clav'+side
    p[key]=clamp(p[key]-sign*lead*(.7+1.1*far+3.1*high),...model.limits[key])
-   x+=lead*clamp(dx/139,-1,1);y+=lead*clamp(dy/142,-1,1)
-   total+=lead
+   const load=phase?clamp(amount*(1.32-.32*amount)+free*phase[2]):lead
+   x+=load*clamp(dx/139,-1,1);y+=load*clamp(dy/142,-1,1)
+   total+=load
  }
- if(!p)return raw.orient||raw.incline?coordination.apply(model,raw,[]):raw
+ if(!p)return coordination.active(raw)?coordination.apply(model,raw,[]):raw
  x/=Math.max(1,total);y/=Math.max(1,total)
  for(const [k,value]of Object.entries({weight:8.6*x,lean:11*x,turn:6*x,roll:1.9*x,drop:3*y})){
    p[k]=clamp(p[k]+value,...model.limits[k])
@@ -45,11 +48,16 @@ function prepare(model,raw){
 function request(model,p,side,q,shoulder,kit){
  if(!model.scarfB.spatial)return null
  const items=[]
- let total=0,index=0,lowAmount=0,depth=0
+ let total=0,index=0,lowAmount=0,depth=0,advance=0,delay=0
  for(const spec of model.scarfB.bindings){
    if(!spec.spatial||spec.hand!==side)continue
    const amount=weight(p,spec)
    if(!amount)continue
+   const phase=p.flow?.[spec.channel]
+   if(phase){
+     advance+=phase[0]*(1-(p.bManual||0))
+     delay+=phase[1]*(1-(p.bManual||0))
+   }
    total+=amount
    if(spec.point==='index')index+=amount
    const target=kit.anchor(model,q,spec.target)
@@ -64,15 +72,15 @@ function request(model,p,side,q,shoulder,kit){
  const right=side==='R',suffix=right?'':'L',t=clamp(total),aim=index/total
  // Rotate the palm as the hand leaves the collar. Point with the
  // index on the upper edge, instead of keeping the palm facing up.
- const low=lowAmount/total
+ const low=lowAmount/total,fingers=clamp(t+delay)
  const shape={palmTurn:mix(right?141:26,17,low*aim),palmPitch:mix(4,29,low*aim),cup:.20+.35*aim,thumbBend:.2+.42*aim,
    indexBend:.05-.04*aim,middleBend:.13+(.57-.095*low)*aim,ringBend:.17+(.63-.06*low)*aim,littleBend:.21+(.65-.04*low)*aim}
  for(const [key,value]of Object.entries(shape)){
    const k=key+suffix
-   p[k]=mix(p[k],value,ease(t*1.13))
+   p[k]=mix(p[k],value,ease(fingers*1.13))
  }
- p['fan'+side]=mix(p['fan'+side],.36-.81*aim,t)
- return {items,amount:t,total,low,depthPitch:22*depth/total*ease(t)*aim}
+ p['fan'+side]=mix(p['fan'+side],.36-.81*aim,fingers)
+ return {items,amount:t,lift:clamp(t+advance),wrist:clamp(t+.74*delay),total,low,depthPitch:22*depth/total*ease(t)*aim}
 }
 // Solve the shoulder and elbow triangle with the selected fingertip
 // included in the second link. This accounts for hand size, rotation,
@@ -113,10 +121,10 @@ function solve(plan,model,q,side,shoulder,elbow,wrist,transform,digits,angle,kit
  // Let the free elbow open away from the waist before the wrist
  // rolls over. The arc and its derivative vanish at both endpoints.
  const open=16*t*t*(1-t)*(1-t)*plan.low
- const shoulderAngle=mix(restU,u,t)-rad*14*open,fore=mix(restF,f,t)+rad*5*open
+ const shoulderAngle=mix(restU,u,plan.lift)-rad*14*open,fore=mix(restF,f,t)+rad*5*open
  const v=along(shoulderAngle,lenU),w=along(fore,lenF)
  for(let i=0;i<2;i++){elbow[i]=shoulder[i]+v[i];wrist[i]=elbow[i]+w[i]}
- const final=((sign===1?fore:Math.PI-fore)+Math.PI/2+mix(wrist0,twist,t))/rad
+ const final=((sign===1?fore:Math.PI-fore)+Math.PI/2+mix(wrist0,twist,plan.wrist))/rad
  const next=place(model.joints['wrist'+side],wrist,final-model.hand.baseAngle[side])
  for(let i=0;i<6;i++)transform[i]=next[i]
  for(const record of records){

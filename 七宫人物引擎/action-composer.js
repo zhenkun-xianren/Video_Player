@@ -97,6 +97,7 @@ function setup($,host,commit,download){
    const a=presets[index]
    let id=a.id,n=2
    while(Object.hasOwn(library.actions,id))id=a.id+'_'+n++
+   $('mixRhythm').value=a.rhythm??'natural'
    $('mixId').value=id;$('mixTitle').value=a.title
    for(const [el,name]of [[orient,'orient'],[incline,'incline']]){
      const peak=a.tracks?.[name]?.find(([,value])=>value)
@@ -129,7 +130,9 @@ function setup($,host,commit,download){
    const body=rows.find(r=>r.zone==='body').source.value
    if(body&&library.actions[body].parts.some(([,k])=>library.curves[k].tracks.some(k=>Object.hasOwn(tracks,k))))
      throw Error('躯干来源已包含同一条转身或俯仰轨迹。请把对应滑块调回 0，或更换躯干来源。')
+   const rhythm=$('mixRhythm').value
    return {id:$('mixId').value.trim(),title:$('mixTitle').value.trim(),duration,clips,
+     ...(rhythm==='inherit'?{}:{rhythm}),
      ...(Object.keys(tracks).length?{tracks}:{})}
  }
  function execute(mode){
@@ -189,6 +192,7 @@ function setup($,host,commit,download){
    }
    execute('play')
  }
+ $('mixRhythm').onchange=()=>{markDirty();execute('play')}
  cut.onchange=()=>execute('play')
  $('mixTitle').oninput=$('mixId').oninput=markDirty
  $('mixTime').oninput=()=>{pause();t=Number($('mixTime').value);paint()}

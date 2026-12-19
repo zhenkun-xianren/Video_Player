@@ -58,7 +58,8 @@ function project(lib,id,clip,child,append,faces,claims,serial){
    if(Object.hasOwn(lib.curves,name))throw Error('分区曲线重名 '+name)
    const offset=round(start+time*scale)
    const keys=curve.keys.map(row=>[round(start+(time+row[0])*scale)-offset,...cols.map(i=>row[i+1])])
-   lib.curves[name]={tracks,delays,keys,contactSide:curve.contactSide}
+   const rhythm=child.rhythm??curve.rhythm
+   lib.curves[name]={tracks,delays,keys,contactSide:curve.contactSide,...(rhythm?{rhythm}:{})}
    append(offset,name)
  }
  // Keep a separate face clock. Copy the leaf timing, not another actor

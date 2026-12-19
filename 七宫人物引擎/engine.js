@@ -15,6 +15,7 @@ const lockRig=typeof module==='object'?require('./locks.js'):global.QigongLocks
 const cloth=typeof module==='object'?require('./cloth.js'):global.QigongCloth
 const collision=typeof module==='object'?require('./collision.js'):global.QigongCollision
 const spatial=typeof module==='object'?require('./spatial.js'):global.QigongSpatial
+const rhythm=typeof module==='object'?require('./rhythm.js'):global.QigongRhythm
 const transition=typeof module==='object'?require('./transition.js'):global.QigongTransition
 const layers=typeof module==='object'?require('./action-layers.js'):global.QigongActionLayers
 const hairContact=typeof module==='object'?require('./hair-contact.js'):global.QigongHairContact
@@ -118,7 +119,9 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        // Keep the endpoints exact. Elbows, wrists and fingers settle in sequence.
        const lag=c.delays?.[k]??lib.delays[k]??0
        const u=age/d,local=age-lag*4*u*(1-u)
-       p[k]=interpolate(c.keys,local,n+1)
+       const timing=a.rhythm??c.rhythm
+       p[k]=timing&&timing!=='original'?rhythm.sample(p,k,c.keys,n+1,local,timing,interpolate)
+         :interpolate(c.keys,local,n+1)
      })
      if(!a.faceLayers)face(c,age)
    }
@@ -361,6 +364,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
      if(blend?.brake)for(const {key,extra,time}of blend.brake){
        if(t<time)p[key]=clamp(p[key]+extra*t*(1-t/time)**3,0,1)
      }
+     if(blend)rhythm.transfer(p,blend,t)
      if(live)transition.apply(blend.route,p,live,t,model.limits)
      if(blend)p.stride=footwork.advance(blend.stepTrack,continuous?t:t+held,stride)
      return p

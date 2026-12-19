@@ -10,6 +10,11 @@ const focus=x=>Math.sign(x)*(1-(1-clamp(Math.abs(x)))**5)
 const support=x=>x*(.52+.48*Math.abs(x))
 // The original IK load remains the base. The controls below supply the
 // head lead, opposition through the waist and independent knee response.
+// Passing through the neutral angle can still carry momentum. Ignore
+// this path only when the angle and all its residuals are at rest.
+function active(p){
+ return p.orient||p.incline||p.flow?.orient?.some(Boolean)||p.flow?.incline?.some(Boolean)
+}
 function apply(model,p,bindings){
  const turn=p.orient||0,bend=p.incline||0
  let head=0,lower=0,reach=0,press=0,shift=0,aimX=0,aimY=0,eyes=0
@@ -23,13 +28,16 @@ function apply(model,p,bindings){
    const outside=target.bone==='stage'
    // An ear or chin belongs to the moving head. Never chase the same
    // anchor with the neck or try to converge both eyes on the face.
-   const lead=early(w,.88)
+   const phase=p.flow?.[b.channel],free=1-(p.bManual||0)
+   const lookAhead=phase?clamp(w+free*phase[0]):w
+   const settle=phase?clamp(w+free*phase[2]):w
+   const lead=early(lookAhead,.88)
    const down=outside?clamp((y-205)/132,-.46,1):0
    const lateral=outside?side:.25*side
    head+=lead*lateral;lower+=lead*down
-   reach+=w;press+=support(w)*Math.max(0,down)
-   shift+=support(w)*lateral
-   const look=focus(w)
+   reach+=w;press+=support(settle)*Math.max(0,down)
+   shift+=support(settle)*lateral
+   const look=focus(lookAhead)
    if(outside&&b.follow!=='viewer'){
      const dx=x-241,dy=y-119
      const norm=Math.max(85,Math.hypot(dx,dy))
@@ -38,13 +46,17 @@ function apply(model,p,bindings){
    }
    eyes+=look
  }
- if(!reach&&!turn&&!bend)return p
+ if(!reach&&!active(p))return p
  const result={...p}
  const add=(key,delta)=>{result[key]=clamp(p[key]+delta,...model.limits[key])}
  const scale=1/Math.max(1,reach)
- const facing=signed(head*scale+early(turn,.76))
- const load=signed(shift*scale+support(turn))
- const crouch=clamp(press*scale+support(bend))
+ const facingTurn=signed(turn+(p.flow?.orient?.[0]||0))
+ const facingBend=signed(bend+(p.flow?.incline?.[0]||0))
+ const balanceTurn=signed(turn+(p.flow?.orient?.[2]||0))
+ const balanceBend=signed(bend+(p.flow?.incline?.[2]||0))
+ const facing=signed(head*scale+early(facingTurn,.76))
+ const load=signed(shift*scale+support(balanceTurn))
+ const crouch=clamp(press*scale+support(balanceBend))
  const incline=clamp(bend)
  // Preserve explicitly keyed posture. A step already owns the support
  // transfer and the lifted leg, so fade only the additional leg drive.
@@ -52,11 +64,11 @@ function apply(model,p,bindings){
  const stand=(1-swing)**2
  const bias=load*stand
  add('tilt',6.7*facing)
- add('bow',6.7*lower*scale+11.5*bend)
+ add('bow',6.7*lower*scale+11.5*facingBend)
  add('turn',3.4*head*scale+9.3*early(turn,.42))
  add('lean',5*head*scale+15*turn)
- add('weight',stand*(1.8*shift*scale+8.6*support(turn)))
- add('roll',stand*(.76*shift*scale+2.9*support(turn)))
+ add('weight',stand*(1.8*shift*scale+8.6*support(balanceTurn)))
+ add('roll',stand*(.76*shift*scale+2.9*support(balanceTurn)))
  add('drop',stand*(2.6*crouch+.78*Math.abs(bias)+1.7*incline))
  // Keep at least one heel settled. An explicit lift takes priority.
  const free=clamp(1-Math.max(p.heelL,p.heelR)*4)
@@ -64,8 +76,8 @@ function apply(model,p,bindings){
  add('heelL',free*.36*Math.min(0,bias)**2)
  result.support={bias,flex:stand*(crouch+.25*Math.abs(load)),twist:facing}
  const override=clamp(eyes)
- const lookX=.87*focus(turn),lookY=.68*focus(bend)
- const amount=Math.max(override,Math.abs(focus(turn)),Math.abs(focus(bend)))
+ const lookX=.87*focus(facingTurn),lookY=.68*focus(facingBend)
+ const amount=Math.max(override,Math.abs(focus(facingTurn)),Math.abs(focus(facingBend)))
  if(amount){
    const n=Math.max(1,eyes)
    result.attention=[(aimX/n+lookX*(1-override))/amount,(aimY/n+lookY*(1-override))/amount,amount]
@@ -108,7 +120,7 @@ function guides(ctx,rig,model,q){
  chain([q.points[2],neck,q.left[0]],'#94561e')
  ctx.restore()
 }
-const api={apply,tracks,guides}
+const api={active,apply,tracks,guides}
 if(typeof module==='object')module.exports=api
 else global.QigongCoordination=api
 })(globalThis)
