@@ -20,7 +20,11 @@ function capsule([x,y],[a,b],[c,d],radius){
  const u=c-a,v=d-b
  const along=clamp(((x-a)*u+(y-b)*v)/(u*u+v*v+1e-9))
  const dx=x-a-u*along,dy=y-b-v*along
- return positive(radius-Math.hypot(dx,dy),2)
+ // Blend pressure across the width of the fold. A single line contact
+ // has a cusp when a bent arm sweeps directly over the fabric marker.
+ const r=Math.hypot(dx,dy),band=radius*.38
+ const distance=r>=band?r:(r*r+band*band)/(2*band)
+ return positive(radius-distance,3.5)
 }
 function solveSide(model,q,side){
  const right=side==='R',sign=right?-1:1
@@ -61,6 +65,44 @@ function solveSide(model,q,side){
  return {sign,lift,flare,press,fold,compact,tuck,bend,deflection,opening,
    fx,fy,ux,uy,ex,ey,fore,upper}
 }
+// Damped followers at the controller's fixed rate. Position is stored
+// relative to the current input so final IK/breathing changes remain live.
+// The two free edges are slower than the gathered wrist and sleeve body.
+const modes=[[19,.77],[15,.73],[22,.70],[22,.70],[24,.68]]
+const stride=modes.length*3
+function simulator(model,hz,seed){
+ const state=seed?.origin.sleeveFlow?.slice()||[]
+ return q=>{
+   for(const [i,side] of ['R','L'].entries()){
+     const d=solveSide(model,q,side)
+     const [x,y]=side==='R'?q.points[4]:q.left[2]
+     const goals=[d.lift,d.flare,(d.ex+x)/2,(d.ey+y)/2,d.deflection]
+     for(let j=0;j<goals.length;j++){
+       const k=i*stride+3*j,goal=goals[j],[w,z]=modes[j]
+       const lag=(state[k]??0)+((state[k+2]??goal)-goal)
+       const speed=state[k+1]??0
+       const next=speed-(lag*w*w+speed*2*z*w)/hz
+       state[k]=lag+next/hz
+       state[k+1]=next
+       state[k+2]=goal
+     }
+   }
+   return state.slice()
+ }
+}
+function response(d,flow,i){
+ const at=j=>flow?.[i*stride+3*j]||0
+ // An ascending arm pushes the lining out immediately. On release,
+ // let the outer ruffles coast, capped by the cut of the garment.
+ const offset=at(0)
+ const lift=offset>0?8*Math.tanh(offset/8):2.4*Math.tanh(offset/2.4)
+ d.trail=lift
+ d.flareLag=2.9*Math.tanh(at(1)/3.3)
+ // Project the motion perpendicular to the forearm. The sleeve ends
+ // stay sewn to the elbow and the moving wrist opening.
+ d.sway=3.8*Math.tanh((d.fx*at(3)-d.fy*at(2))/16)
+ d.frill=1.6*Math.tanh((at(4)*.56+d.sway*.37)/1.45)
+}
 function deform(k,x,y,u,v){
  if(k==='coat'||k==='tailB'){
    const d=x<240?this.R:this.L
@@ -69,11 +111,12 @@ function deform(k,x,y,u,v){
      ease(y,127,261)*(1-ease(y,283,334))
    if(k==='tailB'){
      const root=ease(across,30,75)*(1-ease(across,100,155))*(1-ease(y,234,338))
-     return [u,v-d.lift*.51*root]
+     return [u,v-(d.lift+.57*d.trail)*.51*root]
    }
    const lining=ease(y,199,287)
-   const out=d.flare*(1-.67*lining)+d.lift*(.31-.56*lining)
-   return [u+d.sign*sail*out,v-sail*d.lift*(1-.11*lining)]
+   const lift=d.lift+d.trail*lining
+   const out=d.flare*(1-.67*lining)+lift*(.31-.56*lining)+d.flareLag*lining
+   return [u+d.sign*sail*out,v-sail*lift*(1-.11*lining)]
  }
  const d=this[k.at(-1)],dx=u-d.ex,dy=v-d.ey
  const {ux,uy,fx,fy}=d
@@ -85,15 +128,19 @@ function deform(k,x,y,u,v){
  }
  const t=(fx*dx+fy*dy)/d.fore,n=fy*-dx+fx*dy
  const elbow=1-ease(t,0,.53),tip=ease(t,.51,.79)
- const shift=elbow*(d.tuck+n*(d.bend*.12-.085*d.compact))
  const drape=4*clamp(t)*(1-clamp(t))*(1-tip)
+ const shift=elbow*(d.tuck+n*(d.bend*.12-.085*d.compact))+d.sway*drape
+ const ripple=tip*ease(Math.abs(n),9,18)*d.frill*Math.sign(n)
  const [pu,pv]=point(d.opening,x,y)
- return [u+tip*(pu-u)-fy*shift,
-         v+tip*(pv-v)+fx*shift+drape*2.8*fx*fx]
+ return [u+tip*(pu-u)-fy*shift+fx*ripple,
+         v+tip*(pv-v)+fx*shift+fy*ripple+drape*2.8*fx*fx]
 }
 function solve(model,q){
  if(q.pose.collision===false)return
  const contact={R:solveSide(model,q,'R'),L:solveSide(model,q,'L'),deform}
+ const flow=q.pose.sleeveMotion===false?null:q.pose.sleeveFlow
+ response(contact.R,flow,0)
+ response(contact.L,flow,1)
  q.sleeveContact=contact
  for(const side of ['R','L']){
    const d=contact[side],mark=pins(model,side)
@@ -105,7 +152,7 @@ function solve(model,q){
    report('cuff',side==='R'?q.points[4]:q.left[2],Math.abs(d.deflection))
  }
 }
-const api={solve}
+const api={solve,simulator}
 if(node)module.exports=api
 else global.QigongSleeveContact=api
 })(globalThis)

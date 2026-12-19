@@ -73,7 +73,7 @@ function validate(model,lib){
    }
  }
 }
-function create(model,lib){
+function create(model,lib,sleeveSimulator=null){
  validate(model,lib)
  const channels=lib.channels
  const zero=()=>Object.fromEntries(channels.map(k=>[k,0]))
@@ -140,7 +140,16 @@ function create(model,lib){
  const inertia=new Map(),hz=120
  const response=Object.entries(lib.response)
  const dynamic=['hair','scarf','hem',...Object.keys(lib.response)]
+ const tracks=['locks','fabric','pressure','hairLoad']
+ if(sleeveSimulator)tracks.push('sleeveFlow')
+ // Each sleeve mode stores relative displacement, velocity, and its
+ // previous goal. Neutralize motion at loop boundaries, never the goal.
+ function settleSleeves(p,amount){
+   if(p.sleeveFlow)p.sleeveFlow=p.sleeveFlow.map((v,k)=>k%3===2?v:v*amount)
+   return p
+ }
  function secondary(seed){
+   const sleeves=sleeveSimulator?.(model,hz,seed)
    // The hair and cloth springs need the displacement of the solved
    // torso. Subtract the rest calibration, including on the first
    // sample after interruption, to keep the inertia continuous.
@@ -163,7 +172,9 @@ function create(model,lib){
      pose.pressure=pressure
      collision.solve(model,free)
      portrait.solve(free,pose,translate,mul,about)
-     return {locks,fabric:angles,pressure,hairLoad:compression(free)}
+     const result={locks,fabric:angles,pressure,hairLoad:compression(free)}
+     if(sleeves)result.sleeveFlow=sleeves(free)
+     return result
    }
  }
  function follow(id){
@@ -192,9 +203,11 @@ function create(model,lib){
        x[j]+=v[j]/hz
        return (x[j]-drive[j])*fade
      }).concat(corrections)
-     const {locks,fabric,pressure,hairLoad}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
+     const {locks,fabric,pressure,hairLoad,sleeveFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
      const tail=xs=>xs.map(x=>x*fade||0)
-     values.push({joints,locks:tail(locks),fabric:tail(fabric),pressure:tail(pressure),hairLoad:tail(hairLoad)})
+     const row={joints,locks:tail(locks),fabric:tail(fabric),pressure:tail(pressure),hairLoad:tail(hairLoad)}
+     if(sleeveFlow)row.sleeveFlow=sleeveFlow
+     values.push(settleSleeves(row,fade))
    }
    const last=Math.ceil(hz*d)
    function through(index){
@@ -235,7 +248,7 @@ function create(model,lib){
    p.face=id==='demo'&&phase<2.1?faceRig.welcome(phase,2.1):faceRig.at(lib.actions[id],t)
    p.feeling=portrait.expression(lib.actions[id],t,lib)
    p.focus=gaze.at(lib.actions[id],t)
-   for(const key of ['locks','fabric','pressure','hairLoad'])p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
+   for(const key of tracks)p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
    return p
  }
  // Transitions carry joint displacement and velocity forward, never two pictures.
@@ -299,7 +312,7 @@ function create(model,lib){
    }
    // Re-integrate hair and fabric against the body path actually shown during
    // a cut. Cache only the short transition; scrubbing remains stateless.
-   function sample(t=age){
+   function integrated(t){
      const p=body(t)
      if(!blend||t>=blend.settle)return p
      const {history,step,settle,duration}=blend
@@ -310,11 +323,19 @@ function create(model,lib){
      }
      const z=clamp((t-duration)/(settle-duration),0,1)
      const mix=z*z*z*(10+z*(-15+6*z))
-     for(const key of ['locks','fabric','pressure','hairLoad'])p[key]=history[i][key].map((v,j)=>{
+     for(const key of tracks)p[key]=history[i][key].map((v,j)=>{
        const physical=v+u*(history[i+1][key][j]-v)
        return physical+mix*(p[key][j]-physical)
      })
      return p
+   }
+   function sample(t=age){
+     const p=integrated(t)
+     if(!held||!sleeveSimulator)return p
+     // When listening is held, the pose clock stops before the cloth
+     // has settled. Continue the release on the elapsed hold clock.
+     const u=clamp(held/.32,0,1)
+     return settleSleeves(p,1-u*u*(3-2*u))
    }
    return {
      get id(){return id},get age(){return age},get elapsed(){return elapsed},
@@ -385,7 +406,7 @@ function create(model,lib){
          }
        }
        blend=instant?null:{brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
-         settle,prior:prev,dt,history:[{locks:origin.locks,fabric:origin.fabric,pressure:origin.pressure,hairLoad:origin.hairLoad}],
+         settle,prior:prev,dt,history:[Object.fromEntries(tracks.map(key=>[key,origin[key]]))],
          step:secondary({origin,prev,dt})}
        held=0;age=0
      },
@@ -396,6 +417,7 @@ function create(model,lib){
    const p={...raw}
    if(settings.breath!==false)cloth.breathe(p,t,model.limits)
    p.collision=settings.collision!==false
+   if(sleeveSimulator)p.sleeveMotion=settings.sleeveMotion!==false
    p.hairCollision=settings.hairCollision!==false
    if(settings.look)p.look=settings.look
 

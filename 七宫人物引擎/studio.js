@@ -32,7 +32,7 @@ let portrait=false,wind=1,windTarget=1,breeze=1,breezeTarget=1
 const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
 let renderer='',detail=false,side='R',grip=0,contacts=[],hairContacts=[]
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
-const keys=['breath','blink','speaking','bones','flyaways','collision','hairCollision']
+const keys=['breath','blink','speaking','bones','flyaways','collision','hairCollision','sleeveMotion']
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
 // View-relative cursor coordinates keep both parts of the portrait close-up
 // usable. Only pointer mode reads the pointer over this canvas.
@@ -198,6 +198,7 @@ function redraw(){
  contacts=frame.clothContact.contacts
  hairContacts=frame.hairContact.contacts
  $('hairCollision').disabled=wind===0
+ $('sleeveMotion').disabled=!state.collision
  $('contactHint').hidden=!state.bones
  $('overlayTitle').hidden=state.bones
  const d=duration(),t=current()

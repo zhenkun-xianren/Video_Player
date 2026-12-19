@@ -53,6 +53,11 @@ h3{font-size:16px;letter-spacing:.4px}
 #buttons svg{color:#a85273;width:18px;height:18px}
 #buttons [aria-pressed=true]{border-color:#bf698a;background:var(--pale);color:#942d57;font-weight:bold}
 .options,.backgrounds{border-top:1px solid var(--edge);padding-top:20px}
+.fabric-tools{flex-wrap:wrap}
+.fabric-tools label{gap:9px}
+.fabric-tools label:has(input:disabled){opacity:.56;cursor:default}
+.fabric-tools input:disabled{cursor:default}
+@media(max-width:475px){.fabric-tools{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}.fabric-tools #reset{grid-row:1;grid-column:2;justify-self:end}.fabric-tools #contactHint{font-size:11px}}
 #switches label[hidden]{display:none}
 #switches{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 24px}
 #contactHint{font-size:12px;color:#86562b;white-space:nowrap}

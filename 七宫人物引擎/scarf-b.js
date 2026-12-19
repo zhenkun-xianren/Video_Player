@@ -53,8 +53,8 @@ function scarfAnchor(model,q){
  return scarfPins.get(model)(q)
 }
 const keys=['palmTurn','palmPitch','cup','thumbBend','indexBend','middleBend','ringBend','littleBend','fan']
-function retarget(model,raw){
- const q=base.solve(model,raw),p={...q.pose},j=model.joints,B=model.scarfB
+function fitArms(model,q){
+ const p={...q.pose},j=model.joints,B=model.scarfB
  const active=clamp(p.Bwave+p.Boffer+p.Bbrace),other=clamp(p.Bshow+p.Bear+p.Bchin)
  const grip=1-ease(5*active+p.Bchat+(p.bManual||0))
  const anchor=scarfAnchor(model,q)
@@ -211,6 +211,11 @@ function retarget(model,raw){
  q.left=arm('L',armL,other,q.left[1],q.left[2])
  q.points=[...q.points.slice(0,2),...arm('R',armR,active,q.points[3],q.points[4])]
  q.pose=p
+ q.grip={weight:grip,targets:[anchor],digits:q.rightHand}
+ return q
+}
+function retarget(model,raw){
+ const q=fitArms(model,base.solve(model,raw)),p=q.pose
  cuffs.solve(model,q)
  // The front edge of the frill follows the deformed opening, in both
  // renderers. Neither hand is cut against the undeformed sleeve atlas.
@@ -226,7 +231,6 @@ function retarget(model,raw){
      2*(v[0]-o[0]),2*(v[1]-o[1])]
  }
  q.hairContact=hair.solve(model,q)
- q.grip={weight:grip,targets:[anchor],digits:q.rightHand}
  return q
 }
 function draw(g,model,images,p){
@@ -245,7 +249,15 @@ function draw(g,model,images,p){
  hand.draw(g,model,q.pose,q,images.handPaint)
  return q
 }
-const api={...base,solve:retarget,draw}
+// The predictor is the last consumer of the temporary skeleton. Use the
+// same calibrated elbow path as the final contact pass, including cuts.
+function create(model,lib){
+ return base.create(model,lib,(model,hz,seed)=>{
+   const step=cuffs.simulator(model,hz,seed)
+   return skeleton=>step(fitArms(model,skeleton))
+ })
+}
+const api={...base,create,solve:retarget,draw}
 if(isNode)module.exports=api
 else global.Qigong=api
 })(globalThis)

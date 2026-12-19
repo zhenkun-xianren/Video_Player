@@ -8,9 +8,9 @@ const output=path.join(root,'Previews',require('./package.json').version)
 const font='C:/Windows/Fonts/msyh.ttc'
 if(fs.existsSync(font))GlobalFonts.registerFromPath(font,'StudioText')
 async function main(){
- if(!process.argv[2])throw Error('Provide V0.7.4 source directory')
+ if(!process.argv[2])throw Error('Provide V0.7.5 source directory')
  const old=path.resolve(process.argv[2])
- if(require(path.join(old,'package.json')).version!=='0.7.4')throw Error('Expected V0.7.4')
+ if(require(path.join(old,'package.json')).version!=='0.7.5')throw Error('Expected V0.7.5')
  const sessions=await Promise.all([require(path.join(old,'b-local.cjs')).read(),read()])
  const stages=sessions.map(({rig,meta,imgs},i)=>require(i?'./scene.js':path.join(old,'scene.js'))(rig,meta,imgs))
  const take=require('./take.cjs').take(),prior=require(path.join(old,'take.cjs')).take()
@@ -26,13 +26,13 @@ async function main(){
  // Half-speed, 2 seconds of source time per view. Keep the camera fixed
  // on the B shoulder so that the moving edge remains easy to compare.
  const shots=[
-   [.38,313,240,'画面右侧 · 侧耳倾听'],
-   [4.08,300,245,'画面右侧 · 转入思考'],
-   [9.94,168,242,'画面左侧 · 抬手问候'],
-   [12.05,316,253,'画面右侧 · 放下手臂']
+   [.52,320,235,'画面右侧 · 抬手停住'],
+   [4.22,310,238,'画面右侧 · 转入思考'],
+   [10.64,164,242,'画面左侧 · 挥手收势'],
+   [13.91,320,246,'画面右侧 · 反向再落下']
  ]
  const close=sleeves||fingers||process.argv.includes('--arc')
- const file=path.join(output,sleeves?'披肩与袖口_半速.mp4':fingers?'手指动作_半速.mp4':close?'耳边转下巴_半速.mp4':'B款_袖口碰撞对照.mp4')
+ const file=path.join(output,sleeves?'衣袖回落_半速.mp4':fingers?'手指动作_半速.mp4':close?'耳边转下巴_半速.mp4':'B款_衣袖回落对照.mp4')
  const sheet=process.argv.includes('--sheet')
  const c=createCanvas(1200,sleeves||fingers?800:1070),g=c.getContext('2d')
  const cues={waiting:'等待开口',hearing:'侧耳倾听',thinking:'托肘抵颏',
@@ -41,7 +41,7 @@ async function main(){
  function draw(frame){
    const shot=sleeves?shots[Math.floor(frame/120)]:null
    const t=sleeves?shot[0]+(frame%120)/60:fingers?(frame<78?4.25+frame/60:10+(frame-78)/60):close?4.1+frame/60:frame/30
-   if(sheet&&!(sleeves?[0,93,203,317,413]:fingers?[34,100,150,214]:[0,63,169,337]).includes(frame))return
+   if(sheet&&!(sleeves?[37,165,328,385,469]:fingers?[34,100,150,214]:[35,150,364,423]).includes(frame))return
    const s=replay.sample(t),priorState=previous.sample(t)
    const oldPose=previousCtl.decorate(priorState.raw,priorState.elapsed,{wind:1,breeze:.48,air:priorState.elapsed,articulation:priorState.voice,delivery:priorState.delivery,deliveryGain:priorState.gain})
    const pose=ctl.decorate(s.raw,s.elapsed,{wind:1,breeze:.48,air:s.elapsed,articulation:s.voice,delivery:s.delivery,deliveryGain:s.gain})
@@ -54,10 +54,10 @@ async function main(){
    for(const i of [0,1]){
      const left=i*600
      g.fillStyle=i?'#94274f':'#665167';g.textAlign='left'
-     g.font='bold 22px StudioText';g.fillText(i?'V0.7.5':'V0.7.4',left+25,41)
-     g.font='22px StudioText';g.fillText(i?'B · 袖口碰撞':'B · 调整前',left+152,41)
+     g.font='bold 22px StudioText';g.fillText(i?'V0.7.6':'V0.7.5',left+25,41)
+     g.font='22px StudioText';g.fillText(i?'B · 衣袖回落':'B · 调整前',left+152,41)
      g.textAlign='right';g.font='18px StudioText';g.fillStyle='#745468'
-     g.fillText(i?(sleeves?'披肩与袖口':fingers?caption:s.base==='greet'?'松开围巾，抬手问候':cues[s.phase]):t.toFixed(2)+' s',left+575,40)
+     g.fillText(i?(sleeves?'衣袖惯性':fingers?caption:s.base==='greet'?'松开围巾，抬手问候':cues[s.phase]):t.toFixed(2)+' s',left+575,40)
      g.save()
      g.beginPath();g.rect(left+(i?3:0),64,597,sleeves||fingers?632:891);g.clip()
      const zoom=sleeves?3.24:fingers?5.35:close?2.24:1.24
@@ -74,7 +74,7 @@ async function main(){
      g.fillText(shot[3]+'     /     0.5×',600,744)
      g.fillStyle='#eadce3';g.fillRect(40,768,1120,7)
      g.fillStyle='#a72e59';g.fillRect(40,768,1120*frame/479,7)
-     const still={0:'自然下垂',93:'披肩抬起',203:'托肘',317:'挥手',413:'肘部衔接'}[frame]
+     const still={37:'抬臂',165:'披肩回落',328:'收手',385:'反向抬手',469:'宽袖摆动'}[frame]
      if(still)fs.writeFileSync(path.join(output,still+'近景.png'),c.toBuffer('image/png'))
      return
    }
@@ -106,7 +106,7 @@ async function main(){
    }
    const x=40+1120*t/replay.duration
    g.fillStyle='#5d1938';g.fillRect(x-1,1017,3,30)
-   if([0,63,169,337].includes(frame))fs.writeFileSync(path.join(output,({0:'轻扶围巾',63:'抬手倾听',169:'托肘思考',337:'挥手问候'})[frame]+'对照.png'),c.toBuffer('image/png'))
+   if([35,150,364,423].includes(frame))fs.writeFileSync(path.join(output,({35:'抬手',150:'转入思考',364:'收手',423:'再次抬手'})[frame]+'对照.png'),c.toBuffer('image/png'))
  }
  const n=sleeves?480:fingers?240:close?120:30*replay.duration
  if(sheet){for(let i=0;i<n;i++)draw(i);return}
