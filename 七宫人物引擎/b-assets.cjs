@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const {root,model:legacy}=require('./local.cjs')
 const src=path.join(root,'Art','日常立绘-B_轻扶围巾','B_轻扶围巾.png')
-const dir=path.join(root,'Models','Daily-B-v2')
+const dir=path.join(root,'Models','Daily-B-v3')
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex')
 const world=[.44,0,0,.44,10,29],point=([x,y])=>[10+.44*x,29+.44*y]
 const c=Math.cos(.098)*.503,s=Math.sin(.098)*.503
@@ -83,9 +83,13 @@ async function prepare(){
    stamp('M608 536L686 515L704 577Q692 583 684 577Q658 590 647 581Q624 591 618 581Z',[-1.45,0,0,1,1680,15])
    g.restore()
  }
- bind('coat','torso','领巾 · 背心 · 裙摆',[36,113,417,457],(stamp,g,cut)=>{
-   stamp('M466 258L518 273L549 276L576 253L579 306L544 342L456 300Z')
+ // The supporting upper arm must pass over the vest, underneath the
+ // scalloped cape. Keep identical grid origins for the two fabric layers.
+ bind('bodice','torso','背心 · 裙摆',[36,113,417,457],stamp=>{
    stamp('M413 444L600 455L602 565L613 612L663 715L735 781L713 818L660 852L604 853L556 862L525 866L501 855L490 840L455 836L426 823L407 823L369 824L338 848L300 825L243 769L305 692L334 648L356 598L411 580Z')
+ })
+ bind('coat','torso','领巾 · 披肩',[36,113,417,457],(stamp,g,cut)=>{
+   stamp('M466 258L518 273L549 276L576 253L579 306L544 342L456 300Z')
    sew(stamp,g,cut)
    // Fill only seams concealed behind the folds, never paint over the
    // visible satin and embroidery. Source the lining from this same cape.
@@ -114,8 +118,9 @@ async function prepare(){
    stamp('M647 595Q669 576 701 597L715 609L745 626L763 646L753 674L786 679L785 705L759 705L727 738L696 740L705 710L664 701L650 660Q625 605 647 595Z')
    stamp('M702 702Q729 685 761 708L739 731L709 738Z',[1,0,0,1,8,41])
  })
- const at=order.findIndex(([k])=>k==='coat')
- order.splice(at+2,0,order.splice(at,1)[0])
+ const at=order.findIndex(([k])=>k==='bodice')
+ const [bodice,mantle,armR,armL]=order.splice(at,4)
+ order.splice(at,0,armL,bodice,armR,mantle)
  for(const k of ['blink','mouth1','mouth2','mouth3','handPaint','dawn','night','room']){
    const data=fs.readFileSync(path.join(legacy,k+'.png'))
    if(digest(data)!==meta.layers[k].sha256)throw Error('Layer mismatch '+k)

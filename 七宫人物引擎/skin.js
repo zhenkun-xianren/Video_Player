@@ -12,7 +12,7 @@ const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
 const blouse=k=>k==='underR'||k==='underL'||k==='sleeveR'||k==='sleeveL'
-const has=k=>blouse(k)||facial(k)||['tailB','legR','legL','coat','upperR','foreR','foreL','upperL','capeL'].includes(k)
+const has=k=>blouse(k)||facial(k)||['tailB','legR','legL','coat','bodice','upperR','foreR','foreL','upperL','capeL'].includes(k)
 function weights(k,x,y,joints){
  if(k==='upperL'){
    const into=smooth(y,224,265)
@@ -142,7 +142,7 @@ function mesh(model,k){
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
    const u=xs[i],v=ys[j]
    const influences=Object.entries((model.scarfB?scarfWeights:weights)(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
-   verts.push([u,v,influences,model.scarfB&&(k==='coat'||k==='tailB'||blouse(k))?k:null])
+   verts.push([u,v,influences,model.scarfB&&(k==='coat'||k==='bodice'||k==='tailB'||blouse(k))?(k==='bodice'?'coat':k):null])
    if(i&&j){
      const d=verts.length-1,c=d-1,b=d-nx-1,a=b-1
      tri.push([a,b,d],[a,d,c])

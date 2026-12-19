@@ -89,7 +89,8 @@ function attention(model){
 }
 function create(engine,model,lib){
  const player=engine.player()
- let layer=attention(model),mode='idle',since=0,carry=0,elapsed=0
+ let layer=attention(model),mode='idle',since=0,carry=0,elapsed=0,phaseAge=0
+ const sustained=!!model.scarfB?.stance?.sustain
  let speaking=false,reduced=false,voice=[0,0,0],closing=null,delivery=null,gain=0,tail=null
  let at=0,timed=false,onset=null
  function release(){
@@ -98,7 +99,7 @@ function create(engine,model,lib){
  }
  function change(action,inSpeech=false,reduce=false,phase=''){
    const next=inSpeech?'reply':Object.hasOwn(labels,phase)?phase:'idle'
-   if(next!==mode){since=0;mode=next}
+   if(next!==mode){since=0;phaseAge=0;mode=next}
    speaking=inSpeech
    if(!speaking)release()
    if(reduced!==reduce){layer=attention(model);carry=0}
@@ -116,8 +117,20 @@ function create(engine,model,lib){
    if(!reduced){
      carry+=dt*hz
      while(carry>=1-1e-8){since+=1/hz;layer.step(mode,since);carry-=1}
-     if(mode==='thinking'&&since>=.16&&player.id!=='think')player.play('think')
-     player.advance(dt,false,mode==='hearing'||mode==='thinking')
+     // Split the frame at the recognition grace period. A slow display
+     // must not donate the entire last listening frame to the next pose.
+     const holding=mode==='hearing'||mode==='thinking'
+     let remaining=dt
+     if(mode==='thinking'&&player.id!=='think'){
+       const wait=sustained?Math.max(0,.16-phaseAge):since>=.16?0:Infinity
+       if(remaining+1e-9>=wait){
+         if(wait>0)player.advance(wait,false,true)
+         player.play('think')
+         remaining=Math.max(0,remaining-wait)
+       }
+     }
+     phaseAge+=dt
+     player.advance(remaining,false,holding)
      // A gesture is a single intention. A long answer continues with the
      // sound-driven prosody rather than restarting a 3.4 s talk cycle.
      if(player.age>=player.duration&&player.id!=='idle')player.play('idle')
@@ -149,11 +162,11 @@ function create(engine,model,lib){
    if(!reduced)layer.apply(raw)
    if(speaking&&since<.9)raw.blinkGaps.push([.32-since,.32])
    if(mode==='hearing'&&since<1.1)raw.blinkGaps.push([.43-since,.43])
-   return {raw,voice,delivery,gain,at,timed,phase:mode,base:player.id,age:player.age,
+   return {raw,voice,delivery,gain,at,timed,phase:mode,base:player.id,age:player.age,held:player.held,
       speaking,reduced,elapsed:reduced?0:player.elapsed}
  }
  function reset(){
-   layer=attention(model);mode='idle';since=elapsed=carry=0;reduced=speaking=false
+   layer=attention(model);mode='idle';phaseAge=since=elapsed=carry=0;reduced=speaking=false
    closing=delivery=tail=onset=null;at=gain=0;timed=false;voice=[0,0,0]
    player.play('idle',true);player.seek(0)
  }
@@ -178,15 +191,25 @@ function soundAt(driver,t){
 }
 // Replaying a fixed input log makes arbitrary scrub order and playback
 // rate independent of the number of browser frames actually displayed.
+const sustainedEvents=[
+ [0,'waiting','idle'],[.25,'hearing','listen'],[5.75,'thinking','think'],
+ [11,'reply','wave'],[12.5,'hearing','listen'],[14.5,'finish','idle'],[15.55,'idle','idle']
+]
 function rehearsal(engine,model,lib,driver){
- const turn=create(engine,model,lib),history=[]
+ return timeline(create(engine,model,lib),events,lead+driver.duration,driver)
+}
+// This silent sequence also runs against an older controller for comparisons.
+function holdPreview(engine,model,lib,controller=create){
+ return timeline(controller(engine,model,lib),sustainedEvents,16,null)
+}
+function timeline(turn,events,duration,driver){
+ const history=[]
  let next=0
- const duration=lead+driver.duration
  function sample(t){
    const index=Math.round(clamp(t,0,duration)*hz)
    while(history.length<=index){
      const i=history.length,time=i/hz
-     const sound=soundAt(driver,time)
+     const sound=driver?soundAt(driver,time):null
      turn.advance(i?1/hz:0,events[next-1]?.[1]==='reply'?sound:null)
      while(next<events.length&&events[next][0]<=time+1e-8){
        const [,phase,action]=events[next++]
@@ -195,7 +218,7 @@ function rehearsal(engine,model,lib,driver){
      const pose=turn.sample()
      // The opening line of the Japanese take is a spoken welcome before
      // the wave. Apply the same eye treatment to both greetings.
-     if(pose.speaking&&driver.line(time-lead)===driver.track.lines[0]){
+     if(driver&&pose.speaking&&driver.line(time-lead)===driver.track.lines[0]){
        pose.raw.openGreeting=true
        const [start,end]=driver.track.lines[0],rate=driver.track.rate
        pose.raw.face=faceRig.welcome(time-lead-start/rate,(end-start)/rate)
@@ -204,7 +227,7 @@ function rehearsal(engine,model,lib,driver){
    }
    return history[index]
  }
- return {duration,sample}
+ return {duration,sample,events}
 }
 function pad(bytes){
  const source=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
@@ -214,7 +237,7 @@ function pad(bytes){
  header.setUint32(4,result.length-8,true);header.setUint32(40,result.length-44,true)
  return result
 }
-const api={create,labels,names,lead,events,soundAt,rehearsal,pad}
+const api={create,labels,names,lead,events,soundAt,rehearsal,holdPreview,pad}
 if(typeof module==='object')module.exports=api
 else global.QigongConversation=api
 })(globalThis)

@@ -33,6 +33,7 @@ const test=async()=>{
    assert.equal((await inspect()).clip.fingers,true)
    assert.equal((await inspect()).clip.sleeves,true)
    assert.equal((await inspect()).clip.sleeveFlow,true)
+   assert.equal((await inspect()).clip.sustained,true)
    // Exercise the actual worklet and UI with Chromium's fake microphone.
    // Hold the VAD decision until the previous 2.5 s gesture would have ended.
    let hearing=false
@@ -50,6 +51,11 @@ const test=async()=>{
    assert(listening.micState==='recording'&&listening.clip.phase==='hearing'&&listening.clip.lean>3)
    assert(listening.clip.weight< -5&&listening.clip.upper>7&&listening.clip.stride===1)
    assert.deepEqual(listening.clip.voice,[0,0,0])
+   assert(listening.clip.held>.25)
+   await tab.waitForTimeout(380)
+   const continuing=(await inspect()).clip
+   assert(continuing.held>listening.clip.held&&continuing.age===listening.clip.age)
+   assert.notDeepEqual(continuing.face,listening.clip.face)
    assert(listening.clip.base==='listen'&&listening.clip.upperL< -80&&listening.clip.pinL===0)
    await tab.click('#interrupt')
    await toggle()
@@ -105,6 +111,10 @@ const test=async()=>{
      }
      assert(frame.face[['listen','think','wave'].indexOf(base)]>.68)
    }
+   await tab.goto(origin+'/?sync=1&rig=076#outfit=normal')
+   await tab.waitForFunction(()=>window.companion)
+   assert.equal((await inspect()).clip.sleeveFlow,true)
+   assert.equal((await inspect()).clip.sustained,undefined)
    await tab.goto(origin+'/?sync=1&rig=075#outfit=normal')
    await tab.waitForFunction(()=>window.companion)
    assert.equal((await inspect()).clip.sleeves,true)
@@ -139,7 +149,7 @@ const test=async()=>{
    assert.deepEqual(errors,[])
    const dir=path.join(root,'Reports',version)
    fs.mkdirSync(dir,{recursive:true})
-   fs.writeFileSync(path.join(dir,'live-check.json'),JSON.stringify({...status,interrupted:true,rollback066:true,rollback070:true,rollback071:true,rollback072:true,rollback073:true,rollback074:true,rollback075:true,classic:true},null,2))
+   fs.writeFileSync(path.join(dir,'live-check.json'),JSON.stringify({...status,interrupted:true,rollback066:true,rollback070:true,rollback071:true,rollback072:true,rollback073:true,rollback074:true,rollback075:true,rollback076:true,classic:true},null,2))
    console.log('PASS: live audio, interrupt, old renderer')
  }finally{if(browser)await browser.close();child.kill()}
 }

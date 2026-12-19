@@ -62,7 +62,11 @@ function solveSide(model,q,side){
  const [m,n,r,s,x,y]=sleeve
  const opening=[a*m-b*n,b*m+a*n,a*r-b*s,b*r+a*s,
    wx+dx+a*(x-wx)-b*(y-wy),wy+dy+b*(x-wx)+a*(y-wy)]
- return {sign,lift,flare,press,fold,compact,tuck,bend,deflection,opening,
+ // As the elbow turns inward to support the opposite arm, the loose
+ // upper sleeve hangs out of the side opening instead of going through
+ // the vest. The shoulder and elbow stay fixed at the ends of this bow.
+ const fullness=right?16*ease(q.pose.Bbrace,.45,1)*ease(ex-sx,-21,5):0
+ return {sign,lift,flare,press,fold,compact,tuck,bend,deflection,opening,fullness,
    fx,fy,ux,uy,ex,ey,fore,upper}
 }
 // Damped followers at the controller's fixed rate. Position is stored
@@ -123,7 +127,9 @@ function deform(k,x,y,u,v){
  if(k.startsWith('under')){
    const t=1+(dx*ux+dy*uy)/d.upper,n=dy*ux-dx*uy
    const gather=ease(t,.3,.96)
-   const shift=gather*(d.tuck*.72-n*(d.compact*.08+.16*d.bend))
+   const bell=ease(t,.25,.65)*(1-ease(t,.69,1.08))
+   const shift=gather*(d.tuck*.72-n*(d.compact*.08+.16*d.bend))+
+     bell*d.fullness*(.32+.68*ease(n,-12,10))
    return [u-uy*shift,v+ux*shift]
  }
  const t=(fx*dx+fy*dy)/d.fore,n=fy*-dx+fx*dy

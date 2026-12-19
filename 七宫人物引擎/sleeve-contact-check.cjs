@@ -5,7 +5,7 @@ const {createCanvas}=require('@napi-rs/canvas')
 const {root,read}=require('./b-local.cjs'),skin=require('./skin.js')
 const area=([x,y],[u,v],[a,b])=>(u-x)*(b-y)-(v-y)*(a-x)
 const distance=([x,y],[u,v])=>Math.hypot(x-u,y-v)
-const layers=['coat','tailB','underL','underR','sleeveL','sleeveR']
+const layers=['coat','bodice','tailB','underL','underR','sleeveL','sleeveR']
 const info={hz:60,samples:0,cuts:0,pixels:0,minArea:{},step:0,cutJump:0,peaks:{}}
 async function check(){
  const {rig,ctl,meta,lib,imgs}=await read()

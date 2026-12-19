@@ -50,7 +50,13 @@ for(const id of ['think','listen']){
  const a=ctl.player(id)
  a.advance(lib.actions[id].hold+1,false,true)
  const flow=a.sample().sleeveFlow
- assert(flow.every((v,j)=>j%3===2||v===0))
+ // The sustained posture keeps moving. The cuff follows the live wrist,
+ // and its residual must decay as the arm settles into support.
+ const residual=values=>Math.max(...values.filter((_,j)=>j%3===0).map(Math.abs))
+ assert(residual(flow)>.03&&residual(flow)<.7)
+ a.advance(4,false,true)
+ const quiet=a.sample().sleeveFlow
+ assert(residual(quiet)<.1&&residual(quiet)<residual(flow))
  const held=output(read(a.sample()))
  a.play('wave')
  assert(maxDelta(held,output(read(a.sample())))<1e-7)

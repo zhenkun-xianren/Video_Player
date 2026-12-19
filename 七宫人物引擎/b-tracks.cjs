@@ -6,7 +6,7 @@ function tracks(meta,lib){
  const j=meta.joints
  j.hip=[(j.hipR[0]+j.hipL[0])/2,j.hip[1]]
  meta.scarfB.stance={
-   transfer:true,handovers:true,fingers:true,sleeves:true,sleeveFlow:true,
+   transfer:true,handovers:true,fingers:true,sleeves:true,sleeveFlow:true,sustain:true,
    hip:240-j.hip[0],neck:248-j.neck[0],
    knees:237-(j.kneeR[0]+j.kneeL[0])/2,
    R:{ankle:217-j.ankleR[0],travel:16},

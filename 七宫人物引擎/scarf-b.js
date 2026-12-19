@@ -190,6 +190,12 @@ function fitArms(model,q){
        const tip=hand.world(model,rest,restIndex.world[3])
        move(wrist.map((v,k)=>v+anchor[k]-tip[k]),pinned)
      }
+     // The planted hand is fixed by its contact below. Let the elbow
+     // unfold towards the side seam before the forearm turns across the
+     // chest, without changing the active wrist or its finger targets.
+     const cradle=ease((p.Bbrace-.16)/.84)
+     e[0]-=16.5*cradle
+     e[1]+=7*cradle
      const brace=ease((p.Bbrace-.32)/.68)*ease((p.Bchin-.42)/.58)*(1-ease((p.Bwave+p.Boffer)/.55))*(1-(p.bManual||0))
      if(brace){
        const [x,y]=q.left[1]

@@ -5,6 +5,7 @@ const faceRig=typeof module==='object'?require('./facial.js'):global.QigongFacia
 const prosody=typeof module==='object'?require('./prosody.js'):global.QigongProsody
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const footwork=typeof module==='object'?require('./footwork.js'):global.QigongFootwork
+const sustain=typeof module==='object'?require('./sustain.js'):global.QigongSustain
 const posture=typeof module==='object'?require('./posture.js'):global.QigongPosture
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
@@ -125,6 +126,7 @@ function create(model,lib,sleeveSimulator=null){
  // its first sample. Every seek integrates the same sequence exactly once.
  // Use the landing key from the destination clip. A composite action
  // may start its step later than the same gesture played by itself.
+ const continuous=!!model.scarfB?.stance?.sustain
  const transfers=model.scarfB?.stance?.transfer
  const landings=new Map()
  if(transfers)for(const [name,action] of Object.entries(lib.actions)){
@@ -253,10 +255,34 @@ function create(model,lib,sleeveSimulator=null){
  }
  // Transitions carry joint displacement and velocity forward, never two pictures.
  function player(initial='idle'){
-   let id=initial,age=0,elapsed=0,held=0,blend=null
+   let id=initial,age=0,elapsed=0,held=0,blend=null,trail=null,reference=null
+   const clock=()=>age+(continuous?held:0)
    function body(t){
-     const p=pose(id,t)
-     if(held>0){p.face=faceRig.at(lib.actions[id],t,held);posture.sustain(p,id,held)}
+     const stop=lib.actions[id].hold
+     const extra=continuous&&held>0&&stop?Math.max(0,t-stop):0
+     const holdAge=age>stop?Math.min(extra,held):extra
+     const exit=extra-holdAge
+     // Carry the incoming tangent briefly, without playing the authored
+     // release or resetting the support foot while speech is in progress.
+     const coast=holdAge*(1-clamp(holdAge/.31,0,1))**3
+     const local=holdAge?stop+exit:t
+     const p=pose(id,local)
+     if(holdAge){
+       const u=clamp(exit/.48,0,1),gain=1-u*u*(3-2*u)
+       const poseAtStop=reference??=pose(id,stop)
+       const goal=coast?pose(id,stop+coast):{...poseAtStop}
+       posture.sustain(goal,id,holdAge)
+       for(const k of channels){
+         const change=goal[k]-poseAtStop[k]
+         p[k]=clamp(p[k]+change*gain,...model.limits[k])
+       }
+       const alive=faceRig.at(lib.actions[id],local,holdAge)
+       p.face=p.face.map((v,i)=>v+(alive[i]-v)*gain)
+       sustain.adjust(p,id,holdAge,gain,model.limits)
+     }else if(!continuous&&held>0){
+       p.face=faceRig.at(lib.actions[id],t,held)
+       posture.sustain(p,id,held)
+     }
      const stride=p.stride
      if(blend&&t<.52)faceRig.transition(p,blend,t)
      if(blend&&t<blend.end){
@@ -307,7 +333,7 @@ function create(model,lib,sleeveSimulator=null){
      if(blend?.brake)for(const {key,extra,time}of blend.brake){
        if(t<time)p[key]=clamp(p[key]+extra*t*(1-t/time)**3,0,1)
      }
-     if(blend)p.stride=footwork.advance(blend.stepTrack,t+held,stride)
+     if(blend)p.stride=footwork.advance(blend.stepTrack,continuous?t:t+held,stride)
      return p
    }
    // Re-integrate hair and fabric against the body path actually shown during
@@ -329,7 +355,24 @@ function create(model,lib,sleeveSimulator=null){
      })
      return p
    }
-   function sample(t=age){
+   function sample(t=clock()){
+     if(continuous){
+       const stop=lib.actions[id].hold
+       if(!held||!stop||t<=stop)return integrated(t)
+       if(!trail){
+         const first=integrated(stop),prior=integrated(stop-1/hz)
+         trail=sustain.follow(hz,tracks,first,prior,secondary,s=>body(stop+s))
+       }
+       const p=trail(body(t),t-stop)
+       // If the controller releases the same clip, rejoin its authored
+       // secondary tracks before the next loop. No change during a hold.
+       if(age>stop&&t>stop+held+.45){
+         const u=clamp((t-stop-held-.45)/(lib.actions[id].duration-stop-.45),0,1)
+         const end=pose(id,t-held)
+         for(const key of tracks)p[key]=p[key].map((v,j)=>v+u*u*(3-2*u)*(end[key][j]-v))
+       }
+       return p
+     }
      const p=integrated(t)
      if(!held||!sleeveSimulator)return p
      // When listening is held, the pose clock stops before the cloth
@@ -338,9 +381,9 @@ function create(model,lib,sleeveSimulator=null){
      return settleSleeves(p,1-u*u*(3-2*u))
    }
    return {
-     get id(){return id},get age(){return age},get elapsed(){return elapsed},
-     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&(age<blend.end||(blend.stepTrack.from&&age+held<blend.stepTrack.span)))},
-     seek(t){age=clamp(t,0,this.duration);elapsed=age;held=0;blend=null},
+     get id(){return id},get age(){return age},get elapsed(){return elapsed},get held(){return held},
+     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&(clock()<blend.end||(blend.stepTrack.from&&age+held<blend.stepTrack.span)))},
+     seek(t){age=clamp(t,0,this.duration);elapsed=age;held=0;blend=null;trail=null},
      advance(dt,repeat=false,hold=false){
        if(!Number.isFinite(dt)||dt<0)return
        elapsed+=dt;age+=dt
@@ -350,18 +393,19 @@ function create(model,lib,sleeveSimulator=null){
          age=Math.min(age,stop)
        }
        if(age>=this.duration){
-         if(repeat){age%=this.duration;blend=null}
+         if(repeat){age%=this.duration;blend=null;held=0;trail=null}
          else age=this.duration
        }
      },
      play(next,instant=false,releaseVoice=false,snapshot=null){
        // A scrubbed performance can hand off at any frame, including mid-gesture.
        // Copy both samples so releasing a vowel never edits playback history.
+       const now=clock()
        const h=snapshot?1/hz:.001
        const origin=snapshot?{...snapshot.raw}:sample()
-       const prior=snapshot?{...snapshot.prior}:sample(Math.max(0,age-h))
-       const prev=snapshot?prior:age>0?sample(Math.max(0,age-1/hz)):blend?.prior||origin
-       const dt=snapshot?h:age>0?Math.min(age,1/hz):blend?.dt||1/hz
+       const prior=snapshot?{...snapshot.prior}:sample(Math.max(0,now-h))
+       const prev=snapshot?prior:now>0?sample(Math.max(0,now-1/hz)):blend?.prior||origin
+       const dt=snapshot?h:now>0?Math.min(now,1/hz):blend?.dt||1/hz
        if(snapshot)elapsed=snapshot.elapsed
        // When the preview overlay is already releasing the visible vowel,
        // the hidden scripted syllable must not emerge underneath it.
@@ -408,7 +452,7 @@ function create(model,lib,sleeveSimulator=null){
        blend=instant?null:{brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
          settle,prior:prev,dt,history:[Object.fromEntries(tracks.map(key=>[key,origin[key]]))],
          step:secondary({origin,prev,dt})}
-       held=0;age=0
+       held=0;age=0;trail=null;reference=null
      },
      sample
    }

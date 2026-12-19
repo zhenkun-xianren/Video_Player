@@ -67,7 +67,7 @@ async function main(){
  }
  xml+='</stack></image>'
  entries.push(['stack.xml',xml],['mergedimage.png',full.toBuffer('image/png')],['Thumbnails/thumbnail.png',thumb.toBuffer('image/png')])
- const dest=path.join(root,'Art','Daily-B-v2')
+ const dest=path.join(root,'Art','Daily-B-v3')
  fs.mkdirSync(dest,{recursive:true})
  const out=path.join(dest,'七宫_B轻扶围巾_分层源稿.ora')
  if(fs.existsSync(out))throw Error('Source exists. Save a new revision before exporting.')
