@@ -133,8 +133,9 @@ function fitArms(model,q){
    const facing=headAngle-21.3+13*swing
    if(blend)angle=mix(angle,mix(spec.tilt+torsoAngle-a*9+3*p.Bwave,facing,weight),blend)
    const transform=place(j['wrist'+side],wrist,angle-model.hand.baseAngle[side])
-   const plan=spatial.request(model,p,side)
+   const plan=spatial.request(model,p,side,q,origin,kit)
    const detail=hand.articulate(p,side)
+   if(plan?.depthPitch)detail.depthPitch=plan.depthPitch
    const digits=hand.solve(model.hand,p,side,detail)
    function move(target,amount){
      for(let i=0;i<2;i++){

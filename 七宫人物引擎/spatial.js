@@ -2,6 +2,7 @@
 // mirrored coordinate system: positive x points away from the chest.
 ;(function(global){
 'use strict'
+const plane=typeof module==='object'?require('./reach-plane.js'):global.QigongReachPlane
 const coordination=typeof module==='object'?require('./coordination.js'):global.QigongCoordination
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const ease=x=>(x=clamp(x),x*x*(3-2*x))
@@ -41,30 +42,37 @@ function prepare(model,raw){
  }
  return coordination.apply(model,p,B.bindings)
 }
-function request(model,p,side){
+function request(model,p,side,q,shoulder,kit){
  if(!model.scarfB.spatial)return null
  const items=[]
- let total=0,index=0
+ let total=0,index=0,lowAmount=0,depth=0
  for(const spec of model.scarfB.bindings){
    if(!spec.spatial||spec.hand!==side)continue
    const amount=weight(p,spec)
    if(!amount)continue
    total+=amount
    if(spec.point==='index')index+=amount
-   items.push({...spec,amount})
+   const target=kit.anchor(model,q,spec.target)
+   const low=plane.lowering(shoulder,target,side)
+   depth+=low*plane.depth(shoulder,target)*amount
+   lowAmount+=low*amount
+   items.push({...spec,amount,targetPosition:target,low})
  }
  if(!total)return null
  // Ease the index out of the hand before arrival. A palm contact keeps
  // relaxed fingers. An explicit hand override releases both controls.
  const right=side==='R',suffix=right?'':'L',t=clamp(total),aim=index/total
- const shape={palmTurn:right?141:26,palmPitch:4,cup:.20+.35*aim,thumbBend:.2+.42*aim,
-   indexBend:.05-.04*aim,middleBend:.13+.57*aim,ringBend:.17+.63*aim,littleBend:.21+.65*aim}
+ // Rotate the palm as the hand leaves the collar. Point with the
+ // index on the upper edge, instead of keeping the palm facing up.
+ const low=lowAmount/total
+ const shape={palmTurn:mix(right?141:26,17,low*aim),palmPitch:mix(4,29,low*aim),cup:.20+.35*aim,thumbBend:.2+.42*aim,
+   indexBend:.05-.04*aim,middleBend:.13+(.57-.095*low)*aim,ringBend:.17+(.63-.06*low)*aim,littleBend:.21+(.65-.04*low)*aim}
  for(const [key,value]of Object.entries(shape)){
    const k=key+suffix
    p[k]=mix(p[k],value,ease(t*1.13))
  }
  p['fan'+side]=mix(p['fan'+side],.36-.81*aim,t)
- return {items,amount:t,total}
+ return {items,amount:t,total,low,depthPitch:22*depth/total*ease(t)*aim}
 }
 // Solve the shoulder and elbow triangle with the selected fingertip
 // included in the second link. This accounts for hand size, rotation,
@@ -81,20 +89,20 @@ function solve(plan,model,q,side,shoulder,elbow,wrist,transform,digits,angle,kit
  let u=0,f=0,a=0,b=0,twist=0
  const records=[]
  for(const spec of plan.items){
-   const target=kit.anchor(model,q,spec.target)
+   const target=spec.targetPosition
    const dx=target[0]-shoulder[0],dy=target[1]-shoulder[1],radius=Math.hypot(dx,dy)
    const heading=local(dx,dy)
    const tip=kit.probe(model,transform,digits,side,spec.point)
-   const flex=sign*rad*(spec.point==='palm'?9:-5)
+   const flex=sign*rad*(spec.point==='palm'?mix(9,13,spec.low):mix(-5,23,spec.low))
    const [ox,oy]=rotate([tip[0]-wrist[0],tip[1]-wrist[1]],Math.PI/2+flex-initialAngle)
    const close=1-ease((radius-42)/66)
-   const upper=69-7*close,lower=67-18*close
+   const {upper,lower,stop}=plane.project(radius,heading,69-7*close,67-18*close,ox,oy,spec.low)
    const effective=Math.hypot(lower+ox,oy)
    const offset=sign*Math.atan2(oy,lower+ox)
    const r=clamp(radius,Math.max(38,Math.abs(upper-effective)+4),upper+effective-2)
    const alpha=Math.acos(clamp((r*r+upper*upper-effective*effective)/(2*r*upper),-1,1))
    const beta=Math.acos(clamp((r*r+effective*effective-upper*upper)/(2*r*effective),-1,1))
-   const upperAngle=clamp(heading+alpha,-75*rad,148*rad)
+   const upperAngle=clamp(heading+alpha,-75*rad,stop)
    const lowerAngle=clamp(heading-beta-offset,upperAngle-169*rad,upperAngle-6*rad)
    const share=spec.amount/plan.total
    a+=share*upper;b+=share*lower;u+=share*upperAngle;f+=share*lowerAngle;twist+=share*flex
@@ -102,7 +110,10 @@ function solve(plan,model,q,side,shoulder,elbow,wrist,transform,digits,angle,kit
  }
  const t=plan.amount
  const lenU=mix(size(shoulder,elbow),a,t),lenF=mix(size(elbow,wrist),b,t)
- const shoulderAngle=mix(restU,u,t),fore=mix(restF,f,t)
+ // Let the free elbow open away from the waist before the wrist
+ // rolls over. The arc and its derivative vanish at both endpoints.
+ const open=16*t*t*(1-t)*(1-t)*plan.low
+ const shoulderAngle=mix(restU,u,t)-rad*14*open,fore=mix(restF,f,t)+rad*5*open
  const v=along(shoulderAngle,lenU),w=along(fore,lenF)
  for(let i=0;i<2;i++){elbow[i]=shoulder[i]+v[i];wrist[i]=elbow[i]+w[i]}
  const final=((sign===1?fore:Math.PI-fore)+Math.PI/2+mix(wrist0,twist,t))/rad

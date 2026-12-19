@@ -46,7 +46,9 @@ function articulate(p,side){
 }
 function solve(def,p,side='R',detail=null){
  const get=k=>p[k+(side==='R'?'':'L')]
- const yaw=get('palmTurn')*rad,pitch=get('palmPitch')*rad,cup=get('cup'),fan=p['fan'+side]
+ // Foreshortening belongs to the forearm's viewing direction. Apply
+ // it to the joint chain and skin together, outside wrist articulation.
+ const yaw=get('palmTurn')*rad,pitch=(get('palmPitch')+(detail?.depthPitch||0))*rad,cup=get('cup'),fan=p['fan'+side]
  const cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch)
  function rotate([x,y,z]){
    const v=y*sp+z*cp
