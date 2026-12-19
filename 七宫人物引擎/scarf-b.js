@@ -7,6 +7,7 @@ const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
+const spatial=isNode?require('./spatial.js'):global.QigongSpatial
 const kit=isNode?require('./action-kit.js'):global.QigongActionKit
 const surface=isNode?require('./b-hair.js'):global.QigongBHair
 const lockRig=isNode?require('./locks.js'):global.QigongLocks
@@ -132,6 +133,7 @@ function fitArms(model,q){
    const facing=headAngle-21.3+13*swing
    if(blend)angle=mix(angle,mix(spec.tilt+torsoAngle-a*9+3*p.Bwave,facing,weight),blend)
    const transform=place(j['wrist'+side],wrist,angle-model.hand.baseAngle[side])
+   const plan=spatial.request(model,p,side)
    const detail=hand.articulate(p,side)
    const digits=hand.solve(model.hand,p,side,detail)
    function move(target,amount){
@@ -201,6 +203,7 @@ function fitArms(model,q){
      }
    }
    if(B.bindings.length)kit.reach(model,q,p,side,origin,e,wrist,transform,digits,move)
+   if(plan)angle=spatial.solve(plan,model,q,side,origin,e,wrist,transform,digits,angle,kit,place)
    // The cuff direction comes from the final elbow and wrist, after
    // the ear, chin, elbow support and scarf constraints have been solved.
    const relative=(angle-90-direction(e,wrist)+540)%360-180

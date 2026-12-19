@@ -1,0 +1,83 @@
+const {chromium}=require('playwright'),{pathToFileURL}=require('node:url')
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict')
+const {root}=require('./b-local.cjs'),version=require('./package.json').version
+const out=path.join(root,'Previews',version),report=path.join(root,'Reports',version)
+async function main(){
+ const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--mute-audio','--enable-unsafe-swiftshader']})
+ try{
+   const errors=[],network=[],widths=[]
+   const page=await b.newPage({viewport:{width:1366,height:820}})
+   page.on('pageerror',e=>errors.push(e.message))
+   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
+   const click=id=>page.click('#'+id)
+   const ok=async(valid=true)=>assert.equal(await page.getAttribute('#targetResult','data-error'),String(!valid),await page.locator('#targetResult').innerText())
+   const open=async()=>{await page.waitForFunction(()=>window.inspectPose);await click('extensions');await click('packTargets')}
+   const preset=i=>page.locator('#targetPresets button').nth(i).click()
+   await page.goto(pathToFileURL(path.join(out,'七宫动作工坊.html')).href)
+   await open();await ok()
+   for(const i of [1,3,2]){await preset(i);await ok()}
+   await page.screenshot({path:path.join(out,'空间目标.png')})
+   const canvas=page.locator('#targetCanvas')
+   const box=await canvas.boundingBox()
+   const move=(x,y,steps=1)=>page.mouse.move(box.x+x*box.width/480,box.y+y*box.height/720,{steps})
+   await move(75,249);await page.mouse.down()
+   await move(91,207,5);await page.mouse.up();await ok()
+   assert(Math.abs(+await page.inputValue('#targetXR')-91)<=2)
+   assert.equal(await page.inputValue('#targetXL'),'406')
+   await page.fill('#targetXR','10');await page.fill('#targetYR','20')
+   await ok(false);await click('targetTest');await ok(false)
+   assert.match(await page.locator('#targetResult').innerText(),/够不到/)
+   await preset(2)
+   await page.selectOption('#targetPointR','index')
+   await page.fill('#targetXR','82');await page.fill('#targetYR','164')
+   await page.fill('#targetName','测试双手');await page.fill('#targetId','spatialImport')
+   await page.fill('#targetHold','1.25')
+   await click('targetTest');await ok()
+   const seek=async t=>page.evaluate(t=>{
+     const time=document.getElementById('targetTime');time.value=t;time.dispatchEvent(new Event('input'))
+     return ['R','L'].map(k=>document.getElementById('targetInfo'+k).textContent)
+   },t)
+   assert.deepEqual(await seek(1.5),['已到达','已到达'])
+   assert.notDeepEqual(await seek(.23),['已到达','已到达'])
+   assert.deepEqual(await seek(1.5),['已到达','已到达'])
+   await click('targetGuides')
+   await page.screenshot({path:path.join(out,'双手自定义.png')})
+   const waiting=page.waitForEvent('download');await click('targetDownload')
+   const item=await waiting,bytes=fs.readFileSync(await item.path()),pack=JSON.parse(bytes)
+   assert.deepEqual(pack.anchors.spatialImport_R.at,[82,164])
+   assert.equal(pack.actions[0].duration,3.58)
+   assert.equal(pack.actions[0].contacts.length,2)
+   const current=()=>page.evaluate(()=>{
+     const time=document.getElementById('time');time.value=1.5;time.dispatchEvent(new Event('input'))
+     const p=inspectPose()
+     return {id:p.id,contacts:p.actionContacts}
+   })
+   await click('targetAdd')
+   const installed=await current()
+   assert(installed.id==='spatialImport'&&installed.contacts.length===2&&installed.contacts.every(c=>c.gap<1e-6))
+   await page.reload();await page.waitForFunction(()=>window.inspectPose);await click('extensions')
+   await page.setInputFiles('#packFile',{name:'test.json',mimeType:'application/json',buffer:bytes})
+   await page.click('[data-action="spatialImport"]');assert.deepEqual(await current(),installed)
+   await open();await click('packMix')
+   assert(await page.locator('#mixSource-armR option[value="spatialImport"]').count())
+   await click('packTargets');await preset(3);await ok()
+   await page.selectOption('#targetSpaceL','stage');await ok()
+   for(const [width,height]of [[1366,820],[810,720],[390,820],[350,720]]){
+     await page.setViewportSize({width,height})
+     const size=await page.evaluate(()=>{
+       const d=document.getElementById('packDialog'),c=document.getElementById('targetCanvas').getBoundingClientRect()
+       return [c.width,c.height,d.scrollWidth-d.clientWidth]
+     })
+     assert(size[0]>120&&size[1]>190&&size[2]<=1,width+' '+size)
+     widths.push({width,size})
+   }
+   await click('packShelf');assert(await page.isVisible('#packLibrary')&&!await page.isVisible('#targetBuilder'))
+   await click('packClose');await click('cut')
+   assert.equal(await page.evaluate(()=>inspectPose().id),'listen')
+   assert.deepEqual(errors,[]);assert.deepEqual(network,[])
+   fs.mkdirSync(report,{recursive:true})
+   fs.writeFileSync(path.join(report,'target-editor-check.json'),JSON.stringify({widths,pack,installed,roundTrip:true},null,2))
+   console.log('PASS target editor, drag, two hands, unreachable, portable export and reuse, offline')
+ }finally{await b.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

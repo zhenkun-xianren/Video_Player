@@ -10,6 +10,7 @@ const ease=x=>(x=clamp(x),x*x*(3-2*x))
 const reach={R:['Bwave','Boffer','Bbrace'],L:['Bear','Bchin','Bshow']}
 function index(model,lib,keyed){
  const contacts=model.scarfB.bindings.map(b=>b.channel)
+ const spatial=model.scarfB.bindings.filter(b=>b.spatial)
  const cues=new Set([...reach.R,...reach.L,...contacts,'stride'])
  const cache=new Map()
  function inspect(id){
@@ -67,8 +68,34 @@ function index(model,lib,keyed){
      matches.push({key:k,at:cue.at,strength:ease((origin[k]-.25)/.6)})
      end=Math.max(end,cue.at)
    }
+   // A spatial reach has no authored upper-arm curve. Its channel is
+   // the entire arm excursion, so a neutral-pose crossfade would retract
+   // a fully extended arm in the minimum duration. Use the destination's
+   // clock when possible and otherwise allow the hand time to come home.
+   const releases=[]
+   for(const side of ['R','L']){
+     const group=spatial.filter(b=>b.hand===side)
+     const active=group.filter(b=>origin[b.channel]>0)
+     if(!active.length)continue
+     const next=group.filter(b=>first.has(b.channel)&&first.get(b.channel).start<=.55)
+       .sort((a,b)=>first.get(a.channel).at-first.get(b.channel).at)[0]
+     const arm=reach[side].map(k=>first.get(k)).filter(c=>c&&c.start<=.55).sort((a,b)=>a.at-b.at)[0]
+     let horizon=0
+     for(const b of active){
+       const [x,y]=model.scarfB.targets[b.target].at
+       const distance=Math.hypot(x-(side==='R'?226:392),y-(side==='R'?166:362))
+       horizon=Math.max(horizon,.56+.52*clamp(distance/260)*Math.sqrt(origin[b.channel]))
+     }
+     const at=next?first.get(next.channel).at:Math.max(horizon,arm?.at||0)
+     for(const b of active){
+       if(next===b)continue
+       releases.push({key:b.channel,at,delay:arm&&!next ? at*.22:0})
+     }
+     if(next&&!active.includes(next))matches.push({key:next.channel,at,strength:1})
+     end=Math.max(end,at)
+   }
    const foot=first.get('stride')
-   return {arms,matches,end,origin,velocity,foot:foot?.start<=.55?foot:null}
+   return {arms,matches,releases,end,origin,velocity,foot:foot?.start<=.55?foot:null}
  }
 }
 // Carry the measured launch velocity briefly, then follow the destination
@@ -98,6 +125,11 @@ function apply(plan,p,live,t,limits){
      const elbow=k==='upperL'||k==='foreL'||k==='reachDepthL'||k==='clavL'
      guide(k,target[k],at,strength*(elbow?1-clearance:1),controls.includes(k))
    }
+ }
+ for(const {key,at,delay}of plan.releases){
+   const u=clamp((t-delay)/(at-delay))
+   const coast=t*Math.max(0,1-t/.30)**3
+   p[key]=t>=at?live[key]:clamp(origin[key]*(1-ease(u))+velocity[key]*coast)
  }
  for(const {at,key,strength}of plan.matches){
    guide(key,1,at,strength,true)

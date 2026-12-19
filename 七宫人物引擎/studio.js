@@ -368,7 +368,7 @@ function useLibrary(candidate,nextId){
  }else{choose('idle',true);playback(true)}
 }
 QigongPackPanel.setup($,{
- current:()=>({model,lib,id:player.id}),
+ current:()=>({model,lib,engine,id:player.id}),
  preview:id=>{setHand('auto',true);choose(id)},
  install:useLibrary,
  scene:atlas=>sceneFactory(Qigong,atlas,images),

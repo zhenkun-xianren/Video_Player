@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "rig": "daily-b",
+  "anchors": {
+    "leftStar": {
+      "bone": "stage",
+      "at": [
+        73,
+        164
+      ]
+    },
+    "rightStar": {
+      "bone": "stage",
+      "at": [
+        405,
+        142
+      ]
+    },
+    "showLeft": {
+      "bone": "stage",
+      "at": [
+        75,
+        249
+      ]
+    },
+    "showRight": {
+      "bone": "stage",
+      "at": [
+        406,
+        233
+      ]
+    }
+  },
+  "actions": [
+    {
+      "id": "aimR",
+      "title": "右手指向",
+      "duration": 3.1,
+      "contacts": [
+        {
+          "hand": "R",
+          "point": "index",
+          "target": "leftStar",
+          "mode": "reach",
+          "keys": [
+            [
+              0,
+              0
+            ],
+            [
+              1.15,
+              1
+            ],
+            [
+              1.92,
+              1
+            ],
+            [
+              3.1,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aimL",
+      "title": "左手指向",
+      "duration": 3.1,
+      "contacts": [
+        {
+          "hand": "L",
+          "point": "index",
+          "target": "rightStar",
+          "mode": "reach",
+          "keys": [
+            [
+              0,
+              0
+            ],
+            [
+              1.15,
+              1
+            ],
+            [
+              1.92,
+              1
+            ],
+            [
+              3.1,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "offerStage",
+      "title": "双掌展示",
+      "duration": 3.1,
+      "contacts": [
+        {
+          "hand": "R",
+          "point": "palm",
+          "target": "showLeft",
+          "mode": "reach",
+          "keys": [
+            [
+              0,
+              0
+            ],
+            [
+              1.15,
+              1
+            ],
+            [
+              1.92,
+              1
+            ],
+            [
+              3.1,
+              0
+            ]
+          ]
+        },
+        {
+          "hand": "L",
+          "point": "palm",
+          "target": "showRight",
+          "mode": "reach",
+          "keys": [
+            [
+              0,
+              0
+            ],
+            [
+              1.15,
+              1
+            ],
+            [
+              1.92,
+              1
+            ],
+            [
+              3.1,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hairTouch",
+      "title": "指尖轻触额侧",
+      "duration": 3.1,
+      "contacts": [
+        {
+          "hand": "L",
+          "point": "index",
+          "target": "temple",
+          "mode": "reach",
+          "keys": [
+            [
+              0,
+              0
+            ],
+            [
+              1.15,
+              1
+            ],
+            [
+              1.92,
+              1
+            ],
+            [
+              3.1,
+              0
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

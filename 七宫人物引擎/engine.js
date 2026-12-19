@@ -14,6 +14,7 @@ const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPo
 const lockRig=typeof module==='object'?require('./locks.js'):global.QigongLocks
 const cloth=typeof module==='object'?require('./cloth.js'):global.QigongCloth
 const collision=typeof module==='object'?require('./collision.js'):global.QigongCollision
+const spatial=typeof module==='object'?require('./spatial.js'):global.QigongSpatial
 const transition=typeof module==='object'?require('./transition.js'):global.QigongTransition
 const layers=typeof module==='object'?require('./action-layers.js'):global.QigongActionLayers
 const hairContact=typeof module==='object'?require('./hair-contact.js'):global.QigongHairContact
@@ -168,6 +169,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    // sample after interruption, to keep the inertia continuous.
    function moving(p){
      if(!transfers)return p
+     p=spatial.prepare(model,p)
      const {weight,lean,roll,drop}=posture.balance(model,p)
      const rest=model.scarfB.stance
      return {...p,weight:weight-rest.hip,lean:lean+rest.hip-rest.neck,roll,drop}
@@ -623,7 +625,7 @@ const xy=([a,b,c,d,e,f],[x,y])=>[a*x+c*y+e,b*x+d*y+f]
 // The pressure predictor only needs the moving sleeve, legs and coat. The
 // final pass also solves the opposite hand's contact with the bow.
 function skeleton(model,raw,predict=false){
- let p=raw
+ let p=spatial.prepare(model,raw)
  const j=model.joints,[hx,hy]=j.hip,[nx,ny]=j.neck
  const load=posture.balance(model,p),{weight,lean,drop,roll}=load
  const len=hy-ny,angle=Math.atan2(lean,len-p.bow),length=Math.hypot(lean,len-p.bow)/len

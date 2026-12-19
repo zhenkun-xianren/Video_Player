@@ -20,6 +20,7 @@ function validName(id){
 const pins=new WeakMap()
 function anchor(model,q,name){
  const cfg=model.scarfB.targets[name]
+ if(cfg.bone==='stage')return cfg.at.slice()
  if(cfg.layer){
    if(!pins.has(model))pins.set(model,new Map())
    const cache=pins.get(model)
@@ -45,7 +46,7 @@ function reach(model,q,p,side,shoulder,elbow,wrist,transform,digits,move){
  const contacts=[]
  let total=0,dx=0,dy=0
  for(const spec of model.scarfB.bindings){
-   if(spec.hand!==side)continue
+   if(spec.hand!==side||spec.spatial)continue
    const amount=p[spec.channel]*(1-(p.bManual||0))
    if(!(amount>0))continue
    const point=anchor(model,q,spec.target),tip=probe(model,transform,digits,side,spec.point)
@@ -88,7 +89,8 @@ function compile(model,lib,pack){
  for(const [name,entry]of Object.entries(pack.anchors??{})){
    check(validName(name)&&!own(B.targets,name),'锚点重名或名称无效 '+name)
    fields(entry,['bone','at'],name)
-   check(['head','torso','pelvis'].includes(entry.bone)&&Array.isArray(entry.at)&&entry.at.length===2&&entry.at.every(Number.isFinite),'锚点无效 '+name)
+   check(['head','torso','pelvis','stage'].includes(entry.bone)&&Array.isArray(entry.at)&&entry.at.length===2&&entry.at.every(Number.isFinite),'锚点无效 '+name)
+   if(entry.bone==='stage')check(entry.at[0]>=0&&entry.at[0]<=480&&entry.at[1]>=0&&entry.at[1]<=720,'目标超出画布 '+name)
    B.targets[name]=entry
    ;(B.customTargets??=[]).push(name)
  }
@@ -150,14 +152,20 @@ function compile(model,lib,pack){
      track(channel,keys)
    }
    for(const c of a.contacts??[]){
-     fields(c,['hand','point','target','keys'],id)
+     fields(c,['hand','point','target','keys','mode'],id)
+     check(c.mode===undefined||c.mode==='reach',id+' 未知接触模式')
      check(['R','L'].includes(c.hand)&&['palm','thumb','index','middle','ring','little'].includes(c.point),id+' 手或指尖无效')
      check(validName(c.target)&&own(B.targets,c.target),id+' 锚点不存在 '+c.target)
      check(!(c.hand==='L'&&B.targets[c.target].joint),id+' 不能把手绑定到自身手肘')
-     let binding=B.bindings.find(b=>b.hand===c.hand&&b.point===c.point&&b.target===c.target)
+     const dest=B.targets[c.target],spatial=dest.bone==='stage'||c.mode==='reach'
+     if(spatial){
+       check(!dest.joint,id+' 空间目标不能依赖另一条手臂')
+       B.spatial=true
+     }
+     let binding=B.bindings.find(b=>b.hand===c.hand&&b.point===c.point&&b.target===c.target&&!!b.spatial===spatial)
      if(!binding){
        const channel='kitContact'+B.bindings.length
-       binding={hand:c.hand,point:c.point,target:c.target,channel}
+       binding={hand:c.hand,point:c.point,target:c.target,channel,...(spatial?{spatial:true}:{})}
        B.bindings.push(binding)
        lib.channels.push(channel);model.limits[channel]=[0,1]
      }
@@ -190,7 +198,7 @@ function install(rig,model,lib,pack){
    for(const t of [...times].sort((x,y)=>x-y)){
      const q=rig.solve(next.model,engine.pose(id,t))
      for(const c of q.actionContacts){
-       check(c.amount<.9999||c.gap<.08,id+' 的手够不到 '+c.target+'，请调整基础姿势或锚点')
+       check(c.amount<.9999||c.gap<.08,id+' 的手够不到 '+c.target+'，请调整基础姿势或锚点'+(c.spatial?'（相差 '+c.gap.toFixed(1)+' 像素）':''))
      }
      if(action.faceLayers&&q.pose.Bbrace>.8&&q.pose.Bchin<.5)
        throw Error(id+' 的托肘缺少同步的另一侧手臂。请给两臂选择同一段思考动作和时间')

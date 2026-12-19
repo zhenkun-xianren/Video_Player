@@ -5,11 +5,15 @@ function setup($,host){
  const dialog=$('packDialog'),list=$('packList'),result=$('packResult')
  let resume=false,revision=0
  const original=host.current(),included=new Set(Object.keys(original.lib.actions))
- const composer=QigongComposer.setup($,host,(candidate,id)=>{
+ function commit(candidate,id){
    resume=false;host.install(candidate,id);refresh()
    message('已加入 '+candidate.lib.actions[id].title+'，本次打开有效。')
    dialog.close()
- },download)
+ }
+ const composer=QigongComposer.setup($,host,commit,download)
+ const targets=QigongTargetEditor.setup($,host,commit,download)
+ $('packTargets').onclick=()=>{composer.close();targets.open()}
+ for(const key of ['packShelf','packMix'])$(key).addEventListener('click',targets.close,true)
  function message(text,error=false){result.textContent=text;result.dataset.error=String(error)}
  function refresh(){
    const {lib,id}=host.current()
@@ -38,7 +42,7 @@ function setup($,host){
  }
  $('packClose').onclick=()=>dialog.close()
  dialog.onclose=()=>{
-   composer.close()
+   targets.close();composer.close()
    revision++
    $('extensions').setAttribute('aria-expanded','false')
    if(resume)host.resume()
