@@ -1,0 +1,120 @@
+// Resolve the next reachable pose from its curves. No clip names, action
+// pairs, rendered images or author-supplied transition frames are needed.
+;(function(global){
+'use strict'
+const layers=typeof module==='object'?require('./action-layers.js'):global.QigongActionLayers
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
+const ease=x=>(x=clamp(x),x*x*(3-2*x))
+// The B rig uses one normalized mix per arm. A supported elbow and
+// an outward reach on the right use different forearm branches.
+const reach={R:['Bwave','Boffer','Bbrace'],L:['Bear','Bchin','Bshow']}
+function index(model,lib,keyed){
+ const contacts=model.scarfB.bindings.map(b=>b.channel)
+ const cues=new Set([...reach.R,...reach.L,...contacts,'stride'])
+ const cache=new Map()
+ function inspect(id){
+   if(cache.has(id))return cache.get(id)
+   const a=lib.actions[id],first=new Map()
+   for(const [start,name]of a.parts){
+     const c=lib.curves[name],duration=c.keys.at(-1)[0]
+     if(start>1.65)continue
+     c.tracks.forEach((k,i)=>{
+       if(!cues.has(k))return
+       const full=c.keys.find(row=>Math.abs(row[i+1])>=.99999)
+       if(!full)return
+       // Invert the same delay warp used by the pose sampler.
+       const lag=c.delays?.[k]??lib.delays[k]??0
+       let t=full[0]
+       if(lag){
+         let lo=0,hi=duration
+         for(let j=0;j<24;j++){
+           const mid=(lo+hi)/2,u=mid/duration
+           if(mid-4*lag*u*(1-u)<t)lo=mid
+           else hi=mid
+         }
+         t=hi
+       }
+       const at=start+t
+       if(at>1.65||at>(a.hold??a.duration)||first.get(k)?.at<=at)return
+       first.set(k,{at,value:full[i+1],start})
+     })
+   }
+   cache.set(id,first)
+   return first
+ }
+ return function plan(id,origin,velocity){
+   const first=inspect(id),arms=[],matches=[]
+   let end=0
+   for(const side of ['R','L']){
+     const controls=reach[side]
+     const raised=controls.reduce((n,k)=>n+origin[k],0)
+     if(raised<=.25)continue
+     const key=controls.filter(k=>first.has(k)).sort((a,b)=>first.get(a).at-first.get(b).at)[0]
+     if(!key)continue
+     const {at,start}=first.get(key)
+     if(start>.55||at<.3)continue
+     const target=keyed(id,at)
+     // Leave incompatible folds to the existing elbow-clearance path.
+     if(side==='R'&&Math.abs(origin.Bbrace-target.Bbrace)>.45)continue
+     const strength=ease((raised-.25)/.6)
+     const keys=layers.zones['arm'+side]
+     arms.push({side,at,target,strength,keys,controls})
+     end=Math.max(end,at)
+   }
+   for(const k of contacts){
+     const cue=first.get(k)
+     if(!cue||cue.start>.55||origin[k]<=.25)continue
+     matches.push({key:k,at:cue.at,strength:ease((origin[k]-.25)/.6)})
+     end=Math.max(end,cue.at)
+   }
+   const foot=first.get('stride')
+   return {arms,matches,end,origin,velocity,foot:foot?.start<=.55?foot:null}
+ }
+}
+// Carry the measured launch velocity briefly, then follow the destination
+// before the hand settles. The live sample owns both value and slope at
+// the join, including the incoming wrist rotation and finger articulation.
+function apply(plan,p,live,t,limits){
+ const {origin,velocity}=plan
+ function guide(k,value,at,strength,control){
+   if(t>=at){
+     p[k]+=(live[k]-p[k])*strength
+     return
+   }
+   const u=t/at
+   const [lo,hi]=limits[k]
+   const brake=Math.min(.38,at)
+   const v=clamp(velocity[k],8*(lo-origin[k])/brake,8*(hi-origin[k])/brake)
+   const coast=t*Math.max(0,1-t/brake)**3
+   const target=control?value:value+(live[k]-value)*ease((u-.50)/.50)
+   const x=origin[k]+(target-origin[k])*ease(u)+v*coast
+   p[k]+=(clamp(x,lo,hi)-p[k])*strength
+ }
+ if(t<=0||t>=plan.end)return
+ for(const {at,target,strength,keys,controls,clearance=0}of plan.arms){
+   for(const k of keys){
+     // Across the face, the existing depth arc drives the elbow. Keep
+     // the raised-hand weights, without flattening the foreshortening.
+     const elbow=k==='upperL'||k==='foreL'||k==='reachDepthL'||k==='clavL'
+     guide(k,target[k],at,strength*(elbow?1-clearance:1),controls.includes(k))
+   }
+ }
+ for(const {at,key,strength}of plan.matches){
+   guide(key,1,at,strength,true)
+ }
+}
+// Use the runtime player for editor scrubbing as well as video export.
+// The lead-in is for viewing only and never changes either authored clip.
+function preview(engine,from,at,to){
+ const player=engine.player(from)
+ player.seek(at)
+ const lead=Math.min(at,.65)
+ player.play(to)
+ return {lead,sample(t){
+   return t<lead?engine.pose(from,at+(t-lead)):player.sample(t-lead)
+ }}
+}
+const api={index,apply,preview}
+if(typeof module==='object')module.exports=api
+else global.QigongTransition=api
+})(globalThis)

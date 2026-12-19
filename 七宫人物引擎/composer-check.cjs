@@ -24,6 +24,12 @@ async function main(){
      return {hash,sum}
    },t)
    const pass=async()=>assert.equal(await page.getAttribute('#mixResult','data-error'),'false',await page.locator('#mixResult').innerText())
+   await page.waitForFunction(()=>window.inspectPose)
+   await click('act-listen')
+   await page.evaluate(()=>{
+     const s=document.getElementById('time')
+     s.value=1.28;s.dispatchEvent(new Event('input'))
+   })
    await open();await pass()
    const first=await seek(.05),mid=await seek(1.31)
    assert(first.sum>3000000&&mid.sum>3000000&&first.hash!==mid.hash)
@@ -45,6 +51,21 @@ async function main(){
      await pass()
      await seek(1.4)
    }
+   await page.locator('#mixPresets button').nth(1).click()
+   await page.selectOption('#mixFrom','listen')
+   await pass()
+   const leadIn=await seek(.25)
+   assert.match(await page.locator('#mixClock').innerText(),/-0.40/)
+   const joined=await seek(1.08)
+   assert.match(await page.locator('#mixClock').innerText(),/0.43/)
+   assert(leadIn.hash!==joined.hash)
+   await page.screenshot({path:path.join(out,'衔接预览.png')})
+   assert.deepEqual(await seek(.25),leadIn)
+   assert.deepEqual(await seek(1.08),joined)
+   await page.fill('#mixCut','30')
+   await page.locator('#mixCut').blur()
+   assert.equal(await page.getAttribute('#mixResult','data-error'),'true')
+   await page.selectOption('#mixFrom','wave');await pass()
    await page.fill('#mixSpan-armL','0.08')
    await click('mixTest')
    assert.equal(await page.getAttribute('#mixResult','data-error'),'true')
@@ -62,7 +83,15 @@ async function main(){
    const pack=JSON.parse(bytes)
    assert.equal(pack.actions[0].id,'portableBow')
    assert(pack.dependencies.actions.some(a=>a.id==='sampleBow'))
-   await click('mixAdd')
+   assert(!bytes.toString().includes('mixFrom')&&!bytes.toString().includes('mixCut'))
+   const delta=await page.evaluate(()=>{
+     const start=inspectPose()
+     document.getElementById('mixAdd').click()
+     const end=inspectPose()
+     return {id:end.id,ear:start.raw.Bear,change:Math.max(...Object.keys(start.raw)
+       .filter(k=>typeof start.raw[k]==='number'&&k!=='mouth').map(k=>Math.abs(start.raw[k]-end.raw[k])))}
+   })
+   assert(delta.id==='portableBow'&&delta.ear>.99&&delta.change<1e-6,JSON.stringify(delta))
    const pose=async()=>page.evaluate(()=>{
      const time=document.getElementById('time')
      time.value=1.32;time.dispatchEvent(new Event('input'))
@@ -80,7 +109,7 @@ async function main(){
    assert.equal(await page.evaluate(()=>inspectPose().id),'listen')
    assert.deepEqual(errors,[]);assert.deepEqual(network,[])
    fs.mkdirSync(report,{recursive:true})
-   fs.writeFileSync(path.join(report,'composer-check.json'),JSON.stringify({dimensions,changed:true,exported:pack,roundTrip:true},null,2))
+   fs.writeFileSync(path.join(report,'composer-check.json'),JSON.stringify({dimensions,changed:true,exported:pack,roundTrip:true,previewSeek:true,install:delta},null,2))
    console.log('PASS editor, rendered canvas, 5 viewport widths, presets, validation, download, reimport, interrupt')
  }finally{await browser.close()}
 }

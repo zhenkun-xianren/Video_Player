@@ -14,6 +14,7 @@ const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPo
 const lockRig=typeof module==='object'?require('./locks.js'):global.QigongLocks
 const cloth=typeof module==='object'?require('./cloth.js'):global.QigongCloth
 const collision=typeof module==='object'?require('./collision.js'):global.QigongCollision
+const transition=typeof module==='object'?require('./transition.js'):global.QigongTransition
 const layers=typeof module==='object'?require('./action-layers.js'):global.QigongActionLayers
 const hairContact=typeof module==='object'?require('./hair-contact.js'):global.QigongHairContact
 const gaze=typeof module==='object'?require('./gaze.js'):global.QigongGaze
@@ -136,6 +137,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  // may start its step later than the same gesture played by itself.
  const continuous=!!model.scarfB?.stance?.sustain
  const reentry=continuous&&!!model.scarfB.stance.reentry
+ const route=model.scarfB?.stance?.handovers?transition.index(model,lib,keyed):null
  const transfers=model.scarfB?.stance?.transfer
  const landings=new Map()
  if(transfers)for(const [name,action] of Object.entries(lib.actions)){
@@ -307,6 +309,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
      // A planted foot needs the original step curve. Sampling the held
      // footprint here would skip take-off when the return has just ended.
      const stride=blend?.resume&&t<stop?keyed(id,t).stride:p.stride
+     const live=blend?.route&&t<blend.route.end?{...p}:null
      if(blend&&t<.52)faceRig.transition(p,blend,t)
      if(blend&&t<blend.end){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
@@ -356,6 +359,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
      if(blend?.brake)for(const {key,extra,time}of blend.brake){
        if(t<time)p[key]=clamp(p[key]+extra*t*(1-t/time)**3,0,1)
      }
+     if(live)transition.apply(blend.route,p,live,t,model.limits)
      if(blend)p.stride=footwork.advance(blend.stepTrack,continuous?t:t+held,stride)
      return p
    }
@@ -364,7 +368,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    function integrated(t){
      const p=body(t)
      if(!blend||t>=blend.settle)return p
-     const {history,step,settle,duration}=blend
+     const {history,step,settle,followUntil:duration}=blend
      const frame=t*hz,i=Math.floor(frame),u=frame-i
      while(history.length<=i+1){
        const at=history.length/hz
@@ -381,6 +385,18 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    function sample(t=clock()){
      if(continuous){
        const stop=lib.actions[id].hold
+       // A short user clip may finish before the outgoing step or arm
+       // has settled. Meet its actual end pose before playback can wrap.
+       if(blend?.tail&&t>blend.tail.start){
+         const {start,length}=blend.tail
+         const u=clamp((t-start)/length,0,1),s=u*u*(3-2*u)
+         const goal=pose(id,t)
+         if(u>=1)return goal
+         const p=integrated(t)
+         for(const k of channels)p[k]+=(goal[k]-p[k])*s
+         for(const k of tracks)p[k]=p[k].map((x,i)=>x+(goal[k][i]-x)*s)
+         return p
+       }
        if(!held||!stop||t<=stop)return integrated(t)
        if(!trail){
          const first=integrated(stop),prior=integrated(stop-1/hz)
@@ -405,7 +421,11 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    }
    return {
      get id(){return id},get age(){return age},get elapsed(){return elapsed},get held(){return held},
-     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&(clock()<blend.end||(blend.stepTrack.from&&age+held<blend.stepTrack.span)))},
+     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&(clock()<Math.max(blend.end,blend.followUntil)||(blend.stepTrack.from&&age+held<blend.stepTrack.span)))},
+     snapshot(){
+       const now=clock()
+       return {raw:sample(),prior:now?sample(Math.max(0,now-1/hz)):blend?.prior||sample(),elapsed}
+     },
      seek(t){age=clamp(t,0,this.duration);elapsed=age;held=0;blend=null;trail=null},
      advance(dt,repeat=false,hold=false){
        if(!Number.isFinite(dt)||dt<0)return
@@ -430,8 +450,8 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        const resume=reentry&&!snapshot&&next===id&&!!lib.actions[id].hold&&age>lib.actions[id].hold
        const chained=reentry&&!snapshot&&now===0&&blend
        const h=snapshot?1/hz:reentry&&now>0?Math.min(.001,now):.001
-       const origin=snapshot?{...snapshot.raw}:sample()
-       const prior=snapshot?{...snapshot.prior}:sample(Math.max(0,now-h))
+       const origin=snapshot?{...zero(),...snapshot.raw}:sample()
+       const prior=snapshot?{...zero(),...snapshot.prior}:sample(Math.max(0,now-h))
        const prev=snapshot?prior:now>0?sample(Math.max(0,now-1/hz)):blend?.prior||origin
        const dt=snapshot?h:now>0?Math.min(now,1/hz):blend?.dt||1/hz
        if(snapshot)elapsed=snapshot.elapsed
@@ -453,8 +473,10 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        // A folded elbow and a raised waving arm travel in opposite
        // directions. Budget the full arc rather than adding both speeds.
        const landingPose=keyed(id,.96),destination=landingPose.fore
-       const touchdown=transfers?(landingPose.stride?landings.get(id):0):undefined
-       const stepTrack=footwork.release(origin.stride,speed.stride,landingPose.stride,touchdown)
+       const path=!instant&&!resume&&route?route(id,origin,incoming||{...speed}):null
+       const step=path?.foot
+       const touchdown=transfers?(step?.at??(landingPose.stride?landings.get(id):0)):undefined
+       const stepTrack=footwork.release(origin.stride,speed.stride,step?.value??landingPose.stride,touchdown)
        const crossing=clamp((-offset.fore*destination-1250)/5800,0,1)
        const remaining=resume?1-(id==='think'?Math.min(origin.Bchin,origin.Bbrace):origin.Bear):0
        const duration=resume ? .44+.56*remaining:.30+.44*Math.min(1,travel)+.28*fold*fold*(3-2*fold)+.19*braking*(1-fold)+.42*crossing
@@ -465,13 +487,21 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        }
        const pin=origin[model.contact.channel]
        const free=Math.max(1-pin,clamp((Math.abs(origin.foreL)-7)/15,0,1))
-       const across=id==='think'?-origin.upperL:id==='listen'?origin.upperL:0
+       // Projected depth belongs to the elbow-clearance solver. Use the
+       // same clearance when a retimed layer aims for either head anchor.
+       const arm=path?.arms.find(a=>a.side==='L')
+       const across=arm?(arm.target.Bear-arm.target.Bchin)*origin.upperL:
+         id==='think'?-origin.upperL:id==='listen'?origin.upperL:0
        const bridge=clamp((across-44)/32,0,1)
-       const settle=Math.min(duration+.5,Math.max(.985,duration+.24))
+       if(arm)arm.clearance=bridge
+       const followUntil=Math.max(duration,path?.end||0)
+       if(path?.end)path.end=Math.max(path.end,duration+.12*free,bridge ? .86:0)
+       const settle=Math.min(followUntil+.5,Math.max(.985,followUntil+.24))
        const ear=id==='listen'
        const high=model.scarfB?.stance?.handovers&&(ear||id==='think')?origin[ear?'Bchin':'Bear']:0
        const ramp=clamp((high-.30)/.55,0,1)
        const relay=!resume&&high>.30?{ear,strength:ramp*ramp*(3-2*ramp),length:Math.max(1,duration)}:null
+       if(path?.end&&relay)path.end=Math.max(path.end,relay.length)
        const brake=[]
        if(model.scarfB?.stance?.handovers){
          for(const key of ['Bear','Bchin','Bshow','Bwave','Boffer','Bbrace','Bchat']){
@@ -483,7 +513,11 @@ function create(model,lib,sleeveSimulator=null,surface=null){
            }
          }
        }
-       blend=instant?null:{resume,incoming,brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id])||!!lib.actions[id].faceLayers?.some(w=>faceRig.incoming(lib.actions[w.source])),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
+       const clip=lib.actions[id],length=clip.duration
+       const unfinished=Math.max(settle,stepTrack.from?stepTrack.span:0)
+       const tail=continuous&&clip.extension&&!clip.hold&&length<unfinished?
+         {start:length*.32,length:length*.68}:null
+       blend=instant?null:{tail,route:path,followUntil,resume,incoming,brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id])||!!lib.actions[id].faceLayers?.some(w=>faceRig.incoming(lib.actions[w.source])),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
          settle,prior:prev,dt,history:[Object.fromEntries(tracks.map(key=>[key,origin[key]]))],
          step:secondary({origin,prev,dt})}
        held=0;age=0;trail=null;reference=null

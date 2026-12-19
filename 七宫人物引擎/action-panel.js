@@ -6,9 +6,9 @@ function setup($,host){
  let resume=false,revision=0
  const original=host.current(),included=new Set(Object.keys(original.lib.actions))
  const composer=QigongComposer.setup($,host,(candidate,id)=>{
-   resume=false;host.install(candidate);refresh()
+   resume=false;host.install(candidate,id);refresh()
    message('已加入 '+candidate.lib.actions[id].title+'，本次打开有效。')
-   dialog.close();host.preview(id)
+   dialog.close()
  },download)
  function message(text,error=false){result.textContent=text;result.dataset.error=String(error)}
  function refresh(){

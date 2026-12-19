@@ -7,6 +7,8 @@ const colors={head:'#c5587d',body:'#956799',armR:'#bd763d',armL:'#337e80',feet:'
 function setup($,host,commit,download){
  const dialog=$('packDialog'),canvas=$('mixStage'),ctx=canvas.getContext('2d')
  const presets=global.QG_MIXES.actions,rows=[],tabs=[]
+ const from=$('mixFrom'),cut=$('mixCut')
+ let preview=null
  let active=false,library,trial,playing=false,t=0,last=0,frame,dirty=true
  function message(s,error=false){$('mixResult').textContent=s;$('mixResult').dataset.error=String(error)}
  function pause(){
@@ -16,17 +18,19 @@ function setup($,host,commit,download){
  function paint(){
    if(!trial)return
    const {next,scene,action}=trial
-   const p=next.engine.decorate(next.engine.pose(action.id,t),t,{wind:1,breeze:.48,air:t})
+   const raw=preview?preview.sample(t):next.engine.pose(action.id,t)
+   const p=next.engine.decorate(raw,t,{wind:1,breeze:.48,air:t})
+   $('mixBadge').textContent=preview?(t<preview.lead?'前一动作 · '+library.actions[from.value].title:'衔接后 · '+action.title):'静音预览'
    scene(ctx,p,{backdrop:host.background()})
    $('mixTime').value=t
-   $('mixClock').textContent=t.toFixed(2)+' s'
+   $('mixClock').textContent=(t-(preview?.lead||0)).toFixed(2)+' s'
  }
  function play(){
    pause();playing=true;last=performance.now()
    $('mixPlay').textContent='Ⅱ';$('mixPlay').setAttribute('aria-label','暂停预览')
    function tick(now){
      if(!active||!playing||!trial)return
-     if(!document.hidden)t=(t+Math.min(.08,Math.max(0,now-last)*.001))%trial.action.duration
+     if(!document.hidden)t=(t+Math.min(.08,Math.max(0,now-last)*.001))%Number($('mixTime').max)
      last=now;paint();frame=requestAnimationFrame(tick)
    }
    frame=requestAnimationFrame(tick)
@@ -70,6 +74,9 @@ function setup($,host,commit,download){
    }
  }
  function populate(lib){
+   from.replaceChildren(new Option('仅播放本动作',''))
+   for(const [id,a]of Object.entries(lib.actions))from.add(new Option(a.title,id))
+   cut.disabled=true
    const available=Object.entries(lib.actions).map(([id,a])=>[id,a,layers.available(lib,a)])
    for(const row of rows){
      row.source.replaceChildren(new Option('保持自然',''))
@@ -119,14 +126,19 @@ function setup($,host,commit,download){
      const {action,pack,next}=trial
      if(mode==='add'){commit(next,action.id);return}
      $('mixPlay').disabled=$('mixTime').disabled=false
-     $('mixTime').max=action.duration
-     $('mixBadge').textContent='静音预览'
+     preview=null
+     if(from.value){
+       const at=cut.valueAsNumber
+       if(!(at>=0&&at<=library.actions[from.value].duration))throw Error('切换点须在前一动作的时间范围内。')
+       preview=QigongTransition.preview(next.engine,from.value,at,action.id)
+     }
+     $('mixTime').max=action.duration+(preview?.lead||0)
      t=0;paint()
      if(mode==='download'){
        download(pack,action.id+'.json')
        message('已导出 '+action.id+'.json，可在动作库中导入。')
      }else{
-       message('预检通过。可拖动进度条检查，也可下载组合文件。')
+       message(preview?'负数是前一动作，0 秒切换。预览设置不会写入动作包。':'预检通过。可拖动进度条检查，也可下载组合文件。')
        play()
      }
    }catch(e){
@@ -150,6 +162,15 @@ function setup($,host,commit,download){
    tab.textContent=a.title;tab.onclick=()=>load(i)
    tabs.push(tab);$('mixPresets').append(tab)
  }
+ from.onchange=()=>{
+   cut.disabled=!from.value
+   if(from.value){
+     cut.max=library.actions[from.value].duration
+     cut.value=Math.min(1.28,Number(cut.max)*.8).toFixed(2)
+   }
+   execute('play')
+ }
+ cut.onchange=()=>execute('play')
  $('mixTitle').oninput=$('mixId').oninput=markDirty
  $('mixTime').oninput=()=>{pause();t=Number($('mixTime').value);paint()}
  $('mixPlay').onclick=()=>playing?pause():play()

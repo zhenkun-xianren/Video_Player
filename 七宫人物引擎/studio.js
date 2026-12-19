@@ -276,9 +276,9 @@ for(const id of order){
  const b=document.createElement('button');b.innerHTML=icon(id==='listen'?'ear':id)+lib.actions[id].title;b.id='act-'+id
  $('buttons').append(b);buttons[id]=b
 }
-function choose(id,instant=false,releaseVoice=false){
+function choose(id,instant=false,releaseVoice=false,source=null){
  const cue=sceneState()
- const snapshot=cue&&!instant?{raw:cue.raw,prior:activeScript().sample(clock-1/120).raw,elapsed:cue.elapsed}:null
+ const snapshot=source??(cue&&!instant?{raw:cue.raw,prior:activeScript().sample(clock-1/120).raw,elapsed:cue.elapsed}:null)
  if(holding)setDub(false)
  else if(dubbed){
    setDub(false)
@@ -348,7 +348,11 @@ $('reset').onclick=()=>{
 }
 // All preview paths must see the same new channel list. Recreate the
 // independent clocks only after the entire candidate library validates.
-function useLibrary(candidate){
+function useLibrary(candidate,nextId){
+ // Preserve the paused frame and its tangent before replacing the player.
+ // A new binding starts inactive. Clearing the library still resets the rig.
+ const cue=sceneState()
+ const sample=cue?{raw:cue.raw,prior:activeScript().sample(Math.max(0,clock-1/120)).raw,elapsed:cue.elapsed}:player.snapshot()
  const {engine:next,model:atlas,lib:library}=candidate
  const rehearsal=dialogue.rehearsal(next,atlas,library,driver)
  const silent={sustain:dialogue.holdPreview(next,atlas,library),reentry:dialogue.reentryPreview(next,atlas,library)}
@@ -357,7 +361,11 @@ function useLibrary(candidate){
  engine=next;player=engine.player('idle');hands=engine.hands()
  lib=library;model=atlas;scene=nextScene;script=rehearsal;previews=silent
  $('speaking').checked=false;speechRamp=0;release=null;delivery=null;tailStart=0
- setHand('auto',true);choose('idle',true);playback(true)
+ setHand('auto',true)
+ if(candidate.ids){
+   choose(nextId||'idle',false,true,sample)
+   if(!nextId)playback(true)
+ }else{choose('idle',true);playback(true)}
 }
 QigongPackPanel.setup($,{
  current:()=>({model,lib,id:player.id}),

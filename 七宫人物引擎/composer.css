@@ -7,6 +7,10 @@
 #packDialog.composing #packTabs{width:243px;margin:-39px auto 21px}
 #mixBuilder:not([hidden]){display:grid;grid-template-columns:minmax(235px,36%) 1fr;gap:24px;align-items:center}
 .mixMonitor,.mixEditor{min-width:0}
+.mixJoin{display:grid;grid-template-columns:minmax(0,1fr) 85px;gap:10px;border-top:1px solid #efdee2;padding-top:9px}
+.mixJoin label{display:grid;justify-content:stretch;gap:4px;min-width:0;color:#775466;font-size:12px}
+.mixJoin select,.mixJoin input{font:inherit;color:#4e3343;background:white;min-width:0;border-radius:8px;border:1px solid #e3c7d1;padding:6px;width:100%}
+.mixJoin input:disabled{opacity:.6;background:#f4edef}
 .mixStage{border:1px solid #eadde0;border-radius:17px;overflow:hidden;position:relative;background:#f9edec}
 #mixStage{display:block;position:static;width:100%;height:auto;aspect-ratio:2/3}
 #mixBadge{position:absolute;left:12px;top:12px;padding:6px 10px;border-radius:18px;background:#37203dcc;color:white;font-size:11px}
@@ -42,7 +46,8 @@
  #packDialog.composing{padding:16px;max-width:min(494px,calc(100% - 16px))}
  #mixBuilder:not([hidden]){display:block}
  #packDialog.composing #packTabs{width:100%;margin:8px 0 12px}
- .mixMonitor{max-width:175px;margin:0 auto 12px}
+ .mixMonitor{max-width:285px;margin:0 auto 12px}
+ .mixStage,.mixTransport{max-width:175px;margin:auto}
  .mixColumns,.mixRow{grid-template-columns:80px minmax(76px,1fr) 62px 62px;column-gap:5px}
  .mixEditor input,.mixEditor select{font-size:12px;padding:3px}
  .mixRow label,.mixColumns{font-size:11px}
