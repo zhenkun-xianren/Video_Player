@@ -85,13 +85,16 @@ function request(model,p,side,q,shoulder,kit){
 // Solve the shoulder and elbow triangle with the selected fingertip
 // included in the second link. This accounts for hand size, rotation,
 // curling and palm contact before calculating the wrist position.
-function solve(plan,model,q,side,shoulder,elbow,wrist,transform,digits,angle,kit,place){
+function solve(plan,model,q,side,shoulder,elbow,wrist,transform,digits,angle,kit,place,bend){
  const sign=side==='L'?1:-1
  const local=(x,y)=>Math.atan2(y,sign*x)
  const along=(a,r)=>[sign*r*Math.cos(a),r*Math.sin(a)]
  const upper0=local(elbow[0]-shoulder[0],elbow[1]-shoulder[1])
  const lower0=local(wrist[0]-elbow[0],wrist[1]-elbow[1])
- const restU=Math.PI/2+wrap(upper0-Math.PI/2),restF=-1+wrap(lower0+1)
+ // A barely active reach must still use the source arm's bend branch.
+ // Recover the continuous bearing even past the atan2 cut at ±180°.
+ const source=(sign===1?bend:-180-bend)*rad
+ const restU=Math.PI/2+wrap(upper0-Math.PI/2),restF=source+wrap(lower0-source)
  const initialAngle=angle*rad
  const wrist0=wrap(initialAngle-(sign===1?restF:Math.PI-restF)-Math.PI/2)
  let u=0,f=0,a=0,b=0,twist=0
@@ -124,6 +127,7 @@ function solve(plan,model,q,side,shoulder,elbow,wrist,transform,digits,angle,kit
  const shoulderAngle=mix(restU,u,plan.lift)-rad*14*open,fore=mix(restF,f,t)+rad*5*open
  const v=along(shoulderAngle,lenU),w=along(fore,lenF)
  for(let i=0;i<2;i++){elbow[i]=shoulder[i]+v[i];wrist[i]=elbow[i]+w[i]}
+ plan.foreDegrees=(sign===1?fore:Math.PI-fore)/rad
  const final=((sign===1?fore:Math.PI-fore)+Math.PI/2+mix(wrist0,twist,plan.wrist))/rad
  const next=place(model.joints['wrist'+side],wrist,final-model.hand.baseAngle[side])
  for(let i=0;i<6;i++)transform[i]=next[i]

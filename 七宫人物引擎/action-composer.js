@@ -17,6 +17,9 @@ function setup($,host,commit,download){
  orient.oninput=incline.oninput=()=>{posture();markDirty()}
  let preview=null
  let active=false,library,trial,playing=false,t=0,last=0,frame,dirty=true
+ const inspector=global.QigongArmInspector.setup($,'mix',time=>{
+   pause();t=time;paint()
+ })
  function message(s,error=false){$('mixResult').textContent=s;$('mixResult').dataset.error=String(error)}
  function pause(){
    playing=false;cancelAnimationFrame(frame)
@@ -28,7 +31,7 @@ function setup($,host,commit,download){
    const raw=preview?preview.sample(t):next.engine.pose(action.id,t)
    const p=next.engine.decorate(raw,t,{wind:1,breeze:.48,air:t})
    $('mixBadge').textContent=preview?(t<preview.lead?'前一动作 · '+library.actions[from.value].title:'衔接后 · '+action.title):'静音预览'
-   scene(ctx,p,{backdrop:host.background()})
+   inspector.pose(scene(ctx,p,{backdrop:host.background()}))
    $('mixTime').value=t
    $('mixClock').textContent=(t-(preview?.lead||0)).toFixed(2)+' s'
  }
@@ -54,7 +57,7 @@ function setup($,host,commit,download){
    return Math.round(total*1e9)/1e9
  }
  function markDirty(){
-   pause();dirty=true;timing()
+   pause();dirty=true;timing();inspector.review(null)
    for(const tab of tabs)tab.setAttribute('aria-pressed','false')
    $('mixBadge').textContent='待试播'
    $('mixPlay').disabled=$('mixTime').disabled=true
@@ -154,6 +157,7 @@ function setup($,host,commit,download){
        if(!(at>=0&&at<=library.actions[from.value].duration))throw Error('切换点须在前一动作的时间范围内。')
        preview=QigongTransition.preview(next.engine,from.value,at,action.id)
      }
+     inspector.review(preview?null:next.checks.find(c=>c.id===action.id))
      $('mixTime').max=action.duration+(preview?.lead||0)
      t=0;paint()
      if(mode==='download'){

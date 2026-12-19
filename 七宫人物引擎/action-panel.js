@@ -27,6 +27,11 @@ function setup($,host){
      row.setAttribute('aria-pressed',String(id===name))
      label.textContent=action.title
      note.textContent=name+(included.has(name)?'':' · 本次导入')
+     if(action.protection){
+       const at=action.protection
+       note.textContent+=' · 自动调整 '+at.time.toFixed(2)+' s'
+       row.title=global.QigongArmLimits.describe(at)
+     }
      custom||=!included.has(name)
      duration.textContent=action.duration.toFixed(2)+' s　▷'
      label.append(note);row.append(label,duration)
@@ -34,6 +39,7 @@ function setup($,host){
      list.append(row)
    }
    $('packClear').disabled=!custom
+   $('packLimits').disabled=global.QG_LIMITS.actions.some(a=>Object.hasOwn(lib.actions,a.id))
  }
  $('extensions').onclick=()=>{
    resume=host.playing();host.pause();refresh()
@@ -47,6 +53,20 @@ function setup($,host){
    $('extensions').setAttribute('aria-expanded','false')
    if(resume)host.resume()
  }
+ function install(pack){
+   const {model,lib}=host.current()
+   const next=QigongActionKit.install(Qigong,model,lib,pack)
+   host.install(next);resume=false;refresh()
+   const fixed=next.checks.filter(c=>c.peak)
+   const tip=fixed.length?'其中 '+fixed.length+' 个动作已自动调整。'+global.QigongArmLimits.describe(fixed[0].peak)+'。':''
+   message('已导入 '+next.ids.length+' 个动作。'+tip+'点击名称开始预览。')
+   list.lastElementChild?.focus()
+ }
+ $('packLimits').onclick=()=>{
+   revision++
+   try{install(global.QG_LIMITS)}
+   catch(error){message('载入失败，原动作库已保留。'+error.message,true)}
+ }
  $('packLoad').onclick=()=>$('packFile').click()
  $('packFile').onchange=async e=>{
    const file=e.target.files[0],ticket=++revision
@@ -56,11 +76,7 @@ function setup($,host){
      if(file.size>1048576)throw Error('单个预览文件不能超过 1 MB')
      const text=await file.text()
      if(ticket!==revision||!dialog.open)return
-     const {model,lib}=host.current()
-     const next=QigongActionKit.install(Qigong,model,lib,JSON.parse(text.replace(/^\uFEFF/,'')))
-     host.install(next);resume=false;refresh()
-     message('已导入 '+next.ids.length+' 个动作。点击名称开始预览。')
-     list.lastElementChild?.focus()
+     install(JSON.parse(text.replace(/^\uFEFF/,'')))
    }catch(error){message('导入失败，原动作库已保留。'+error.message,true)}
  }
  $('packClear').onclick=()=>{

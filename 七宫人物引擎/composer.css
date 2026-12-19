@@ -1,3 +1,12 @@
+.jointCheck{padding:7px 10px;margin:7px 0;border:1px solid #eadbe2;border-radius:10px;background:#fffcfd;color:#775568;font-size:12px;font-variant-numeric:tabular-nums}
+.jointCheck summary{cursor:pointer;color:#75354f}
+.jointCheck summary strong{margin-right:12px}
+.jointCheck summary span{color:#346e5e}
+.jointCheck[data-active=true] summary span,.jointCheck .changed{color:#a74712;font-weight:bold}
+.jointCheck .jointTable{display:grid;grid-template-columns:1fr 1.35fr 1.35fr 1.35fr;gap:5px;padding:7px 0}
+.jointCheck small{display:block;color:#836977;line-height:1.55}
+#packDialog .jointCheck button{padding:4px 7px;color:#813056;border-radius:6px;background:#f8e7ed;font-size:11px;white-space:normal}
+#packDialog .jointCheck button[hidden]{display:none}
 /* Offline compositor. Keep the six time bars on one scale. */
 #packTabs{display:flex;align-items:center;gap:6px;background:#f6edf0;padding:4px;border-radius:12px;margin:14px 0}
 #packTabs button{flex:1;border-radius:9px;padding:8px;color:#705867}

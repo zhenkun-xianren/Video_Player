@@ -7,6 +7,7 @@ const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
+const limits=isNode?require('./arm-limits.js'):global.QigongArmLimits
 const spatial=isNode?require('./spatial.js'):global.QigongSpatial
 const kit=isNode?require('./action-kit.js'):global.QigongActionKit
 const surface=isNode?require('./b-hair.js'):global.QigongBHair
@@ -56,6 +57,7 @@ function fitArms(model,q){
  const active=clamp(p.Bwave+p.Boffer+p.Bbrace),other=clamp(p.Bshow+p.Bear+p.Bchin)
  const grip=1-ease(5*active+p.Bchat+(p.bManual||0))
  q.actionContacts=[]
+ q.armLimits={}
  const anchor=kit.anchor(model,q,'scarf')
  const torsoAngle=Math.atan2(q.torso[1],q.torso[0])/rad
  const baseline=mul(B.world,inv(B.face))
@@ -204,7 +206,19 @@ function fitArms(model,q){
      }
    }
    if(B.bindings.length)kit.reach(model,q,p,side,origin,e,wrist,transform,digits,move)
-   if(plan)angle=spatial.solve(plan,model,q,side,origin,e,wrist,transform,digits,angle,kit,place)
+   if(plan)angle=spatial.solve(plan,model,q,side,origin,e,wrist,transform,digits,angle,kit,place,bend)
+   const result=limits.solve(side,p,q.actionContacts,origin,e,wrist,angle,torsoAngle,bend,plan)
+   q.armLimits[side]=result
+   if(result.changes.length){
+     angle=result.angle
+     const next=place(j['wrist'+side],wrist,angle-model.hand.baseAngle[side])
+     for(let i=0;i<6;i++)transform[i]=next[i]
+     for(const contact of q.actionContacts)if(contact.hand===side){
+       contact.tip=kit.probe(model,transform,digits,side,contact.point)
+       contact.gap=len(contact.tip,contact.position)
+       contact.weight=contact.amount*kit.proximity(contact.tip,contact.position)
+     }
+   }
    // The cuff direction comes from the final elbow and wrist, after
    // the ear, chin, elbow support and scarf constraints have been solved.
    const relative=(angle-90-direction(e,wrist)+540)%360-180

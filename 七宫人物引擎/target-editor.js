@@ -6,6 +6,9 @@ function setup($,host,commit,download){
  const kit=global.QigongActionKit,rig=global.Qigong,examples=global.QG_TARGETS
  const dialog=$('packDialog'),canvas=$('targetCanvas'),ctx=canvas.getContext('2d')
  const inputs=$('targetBuilder'),clock=$('targetTime'),toggle=$('targetPause')
+ const inspector=global.QigongArmInspector.setup($,'target',time=>{
+   pause();t=time;sample()
+ })
  let follow='auto'
  const modes=[...$('followModes').querySelectorAll('button')]
  function mode(v){
@@ -57,6 +60,7 @@ function setup($,host,commit,download){
  }
  function paint(scene,model,p,staticPose){
    const q=scene(ctx,p,{backdrop:host.background()})
+   inspector.pose(q)
    if($('targetGuides').checked)QigongCoordination.guides(ctx,rig,model,q)
    for(const r of rows){
      if(!r.on.checked){r.feedback.textContent='跟随原姿势';continue}
@@ -112,7 +116,7 @@ function setup($,host,commit,download){
    clock.value=t;$('targetClock').textContent=t.toFixed(2)+' s'
  }
  function inspect(){
-   pause();trial=null;clock.disabled=toggle.disabled=true
+   pause();trial=null;inspector.review(null);clock.disabled=toggle.disabled=true
    $('targetBadge').textContent='目标位置'
    $('targetTotal').textContent=''
    for(const r of rows){
@@ -167,6 +171,7 @@ function setup($,host,commit,download){
      const {action,pack,next}=trial
      if(mode==='add'){commit(next,action.id);return}
      if(mode==='download'){download(pack,action.id+'.json');say('已导出 '+action.id+'.json。');return}
+     inspector.review(next.checks.find(c=>c.id===action.id))
      clock.disabled=toggle.disabled=false;clock.max=action.duration
      $('targetBadge').textContent='静音试播'
      t=0;sample();play();say('预检通过。拖动进度条可以检查伸手、接触和收手。')

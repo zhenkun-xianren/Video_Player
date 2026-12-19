@@ -3,6 +3,7 @@
 ;(function(global){
 'use strict'
 const node=typeof module==='object'
+const armLimits=node?require('./arm-limits.js'):global.QigongArmLimits
 const rhythm=node?require('./rhythm.js'):global.QigongRhythm
 const layers=node?require('./action-layers.js'):global.QigongActionLayers
 const skin=node?require('./skin.js'):global.QigongSkin
@@ -196,13 +197,28 @@ function install(rig,model,lib,pack){
    const action=next.lib.actions[id],times=new Set([0,action.duration])
    for(const [start,key]of action.parts){
      const curve=next.lib.curves[key]
-     if(curve.contactSide)for(const [t]of curve.keys)times.add(start+t)
+     // Include authored poses between the 50 ms screening samples.
+     // Invert the same per-channel delay used by the player.
+     for(const lag of new Set(curve.tracks.map(k=>curve.delays?.[k]??next.lib.delays[k]??0))){
+       const d=curve.keys.at(-1)[0],base=1-4*lag/d
+       for(const [t]of curve.keys){
+         const age=!lag||t===d?t:2*t/(base+Math.sqrt(base*base+16*lag*t/(d*d)))
+         times.add(start+age)
+       }
+     }
    }
    for(let i=1;i<action.duration*20;i++)times.add(i/20)
-   let previous
+   let previous,peak
    for(const t of [...times].sort((x,y)=>x-y)){
      const q=rig.solve(next.model,engine.pose(id,t))
+     for(const side of ['R','L'])for(const change of q.armLimits[side].changes){
+       const correction=Math.abs(change.after-change.before)
+       if(!peak||correction>peak.correction)peak={...change,correction,time:t}
+     }
      for(const c of q.actionContacts){
+       const change=q.armLimits[c.hand].changes[0]
+       if(c.amount>=.9999&&c.gap>=.08&&change)
+         throw Error(id+' 在 '+t.toFixed(2)+' 秒够不到 '+c.target+'。'+armLimits.describe(change)+'，请把目标移近或降低手臂抬起的角度。')
        check(c.amount<.9999||c.gap<.08,id+' 的手够不到 '+c.target+'，请调整基础姿势或锚点'+(c.spatial?'（相差 '+c.gap.toFixed(1)+' 像素）':''))
      }
      if(action.faceLayers&&q.pose.Bbrace>.8&&q.pose.Bchin<.5)
@@ -215,7 +231,8 @@ function install(rig,model,lib,pack){
      }
      previous={t,points}
    }
-   checks.push({id,frames:times.size})
+   if(peak)action.protection=peak
+   checks.push({id,frames:times.size,...(peak?{peak}:{})})
  }
  return {model:next.model,lib:next.lib,engine,ids,checks}
 }
