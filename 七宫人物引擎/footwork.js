@@ -14,15 +14,53 @@ function segment([x,y],[a,b],dx,dy,m){
  const c=Math.cos(angle),s=Math.sin(angle)
  return [c,s,-s*sy,c*sy,x+dx-c*x+s*sy*y,y+dy-s*x-c*sy*y]
 }
+// B's free leg traces a shallow arc. The projection has zero speed at
+// either footprint and a broad crest so the knee can lead the ankle.
+function swing(u){return 16*u*u*(1-u)*(1-u)}
+// Carry the velocity of an interrupted step, finishing an outward reach
+// or an almost completed return before changing the supporting leg.
+function transfer(from,speed,next,touchdown){
+ const v=Math.max(-2.8,Math.min(2.8,speed)),s=Math.sign(from)
+ const target=Math.sign(next)
+ const outward=v*s>0,dist=Math.abs(from)
+ const continuing=target===s,opposite=target!==0&&!continuing
+ const finish=outward&&!continuing&&dist>.38&&dist<.99999
+ const close=!outward&&continuing&&v*s<-.12&&dist<.62
+ const via=finish?s:close?0:from
+ const reach=Math.abs(via-from)
+ const land=reach?Math.max(.075,Math.min(.22+.40*reach,1.64*reach/Math.abs(v))):0
+ const length=Math.abs(target-via)
+ const move=opposite ? Math.max(.98,.85+.27*Math.abs(via)) : target===0 ? .36+.36*length : .23+.48*length
+ // A repeated request for the current gesture can land well before
+ // the new clip would have finished its own step. Hold that footprint.
+ const arrival=land+move
+ return {from,v,target,via,land,arrival,touchdown,span:Math.max(touchdown,arrival)}
+}
+function transit({from,v,via,target,land,span,arrival,touchdown},t,goal){
+ const first=t<land
+ const start=first?from:via,end=first?via:target
+ const duration=first?land:arrival-land
+ const u=unit((first?t:t-land)/duration)
+ const velocity=first||!land?v:0
+ const tangent=velocity*duration
+ // The cubic's first control point must remain between the outer
+ // footprints. This keeps the knee moving through a reversal.
+ const slope=Math.max(-3*(1+start),Math.min(3*(1-start),tangent))
+ const x=start+(end-start)*ease(u)+slope*u*(1-u)**2
+ // Merge back into the incoming clip only after its natural touchdown.
+ if(!first&&span>touchdown&&t>touchdown)return x+(goal-target)*ease((t-touchdown)/(span-touchdown))
+ return x
+}
 function placement(model,p,side){
    const phase=p.stride||0
    const sign=side==='R'?-1:1,u=unit(sign*phase)
-   const swing=Math.sin(Math.PI*u)**2,air=swing*(1.04-.08*u)
+   const curved=model.scarfB?.stance?.transfer
+   const flight=curved?swing(u):Math.sin(Math.PI*u)**2,air=flight*(1.04-.08*u)
    const place=ease((u-.055)/.89)
    // Bank onto the ball of the foot first. The opposite heel stays
    // down during the entire swing, including an interrupted return.
-   const other=unit(-sign*phase),both=1-Math.sin(Math.PI*other)**2
-   const heel=unit(p['heel'+side]||0)*both*(1-swing)
+   const other=unit(-sign*phase),both=1-(curved?swing(other):Math.sin(Math.PI*other)**2)
+   const heel=unit(p['heel'+side]||0)*both*(1-flight)
    const rest=model.scarfB?.stance?.[side]
    const dx=sign*place*(rest?.travel??(side==='R'?22:19))
    const floor=sign*place*(side==='R'?5:6)
@@ -52,8 +90,12 @@ function solve(model,p,stance,translate,mul,about){
    const shorten=.13*heel+.035*air
    const pivot=mul(roll,[1,0,0,1-shorten,0,shorten*toe[1]])
    const shoe=mul(translate(offset+dx,floor-lift),pivot)
-   const kneeX=x0+.30*dx+sign*(1.5*air-3.6*heel)+.52*load
-   const kneeY=y0+sign*load*1.6+.22*floor-6.1*heel-5.2*air
+   // The planted knee yields while the free knee folds. Both remain
+   // connected to the exact positions of the shin and shoe.
+   const free=model.scarfB?.stance?.transfer?air:0
+   const grounded=model.scarfB?.stance?.transfer?swing(unit(-sign*p.stride)):0
+   const kneeX=x0+.30*dx+sign*(1.5*air-3.6*heel+3.1*free+1.15*grounded)+.52*load
+   const kneeY=y0+sign*load*1.6+.22*floor-6.1*heel-5.2*air-4.1*free+1.0*grounded
    out['shin'+side]=segment(j['knee'+side],j['ankle'+side],kneeX,kneeY,shoe)
    out['shoe'+side]=shoe
    out['knee'+side]=translate(kneeX,kneeY)
@@ -63,7 +105,8 @@ function solve(model,p,stance,translate,mul,about){
 }
 // Keep the landing clock independent of long or short arm transitions.
 // Clamp the tangent so reversing direction never drags an already planted shoe.
-function release(from,speed,next){
+function release(from,speed,next,touchdown){
+ if(touchdown!==undefined&&from)return transfer(from,speed,next,touchdown)
  const opposite=from*next<0,continuing=from*next>0
  const v=Math.max(-2.3,Math.min(2.3,speed))
  // An interruption past mid-swing still needs a touchdown. A new
@@ -76,6 +119,7 @@ function release(from,speed,next){
 }
 function advance(track,t,goal){
  if(!track||t>=track.span)return goal
+ if(track.via!==undefined)return transit(track,t,goal)
  const {from,span,v,opposite,continuing,land,plant}=track
  if(land&&t<land){
    const h=t/land
@@ -90,7 +134,7 @@ function advance(track,t,goal){
  if(continuing)x+=(goal-end)*ease((u-.66)/.34)
  return Math.max(-1,Math.min(1,x))
 }
-const api={shadows,solve,release,advance}
+const api={swing,shadows,solve,release,advance}
 if(typeof module==='object')module.exports=api
 else global.QigongFootwork=api
 })(globalThis)

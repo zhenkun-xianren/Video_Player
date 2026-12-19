@@ -123,14 +123,38 @@ function create(model,lib){
  }
  // Cache a prefix of each fixed-clock track. Starting an action only needs
  // its first sample. Every seek integrates the same sequence exactly once.
+ // Use the landing key from the destination clip. A composite action
+ // may start its step later than the same gesture played by itself.
+ const transfers=model.scarfB?.stance?.transfer
+ const landings=new Map()
+ if(transfers)for(const [name,action] of Object.entries(lib.actions)){
+   const times=[]
+   for(const [start,key] of action.parts){
+     const curve=lib.curves[key],i=curve.tracks.indexOf('stride')
+     if(i<0)continue
+     const end=curve.keys.find(frame=>Math.abs(frame[i+1])===1)
+     if(end)times.push(start+end[0])
+   }
+   if(times.length)landings.set(name,Math.min(...times))
+ }
  const inertia=new Map(),hz=120
  const response=Object.entries(lib.response)
  const dynamic=['hair','scarf','hem',...Object.keys(lib.response)]
  function secondary(seed){
-   const hair=portrait.simulator(model.joints,hz,seed),fabric=cloth.simulator(hz,seed)
+   // The hair and cloth springs need the displacement of the solved
+   // torso. Subtract the rest calibration, including on the first
+   // sample after interruption, to keep the inertia continuous.
+   function moving(p){
+     if(!transfers)return p
+     const {weight,lean,roll,drop}=posture.balance(model,p)
+     const rest=model.scarfB.stance
+     return {...p,weight:weight-rest.hip,lean:lean+rest.hip-rest.neck,roll,drop}
+   }
+   const bodySeed=seed&&transfers?{...seed,origin:moving(seed.origin),prev:moving(seed.prev)}:seed
+   const hair=portrait.simulator(model.joints,hz,bodySeed),fabric=cloth.simulator(hz,bodySeed)
    const contact=collision.simulator(model,hz,seed),compression=hairContact.simulator(model,hz,seed)
    return p=>{
-     const locks=hair(p),angles=fabric(p)
+     const body=moving(p),locks=hair(body),angles=fabric(body)
      // Estimate contacts without the user-controlled breeze. The final
      // pass samples the real hair, collar and scarf positions again.
      const pose={...p,fabric:angles,locks,wind:1,breeze:0}
@@ -252,7 +276,7 @@ function create(model,lib){
        const arrive=1-blend.free*(1-v*v*(3-2*v))
        p[pin]=(1-s)*blend.pin+s*incoming*arrive
      }
-     if(blend)p.stride=footwork.advance(blend.stepTrack,t,stride)
+     if(blend)p.stride=footwork.advance(blend.stepTrack,t+held,stride)
      return p
    }
    // Re-integrate hair and fabric against the body path actually shown during
@@ -276,7 +300,7 @@ function create(model,lib){
    }
    return {
      get id(){return id},get age(){return age},get elapsed(){return elapsed},
-     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&age<Math.max(blend.end,blend.stepTrack.from?blend.stepTrack.span:0))},
+     get duration(){return lib.actions[id].duration},get changing(){return Boolean(blend&&(age<blend.end||(blend.stepTrack.from&&age+held<blend.stepTrack.span)))},
      seek(t){age=clamp(t,0,this.duration);elapsed=age;held=0;blend=null},
      advance(dt,repeat=false,hold=false){
        if(!Number.isFinite(dt)||dt<0)return
@@ -314,7 +338,8 @@ function create(model,lib){
        // A folded elbow and a raised waving arm travel in opposite
        // directions. Budget the full arc rather than adding both speeds.
        const landingPose=keyed(id,.96),destination=landingPose.fore
-       const stepTrack=footwork.release(origin.stride,speed.stride,landingPose.stride)
+       const touchdown=transfers?(landingPose.stride?landings.get(id):0):undefined
+       const stepTrack=footwork.release(origin.stride,speed.stride,landingPose.stride,touchdown)
        const crossing=clamp((-offset.fore*destination-1250)/5800,0,1)
        const duration=.30+.44*Math.min(1,travel)+.28*fold*fold*(3-2*fold)+.19*braking*(1-fold)+.42*crossing
        // Constrain incoming tangent at rapid interruptions to avoid overshooting a joint stop.
@@ -431,12 +456,12 @@ const xy=([a,b,c,d,e,f],[x,y])=>[a*x+c*y+e,b*x+d*y+f]
 function skeleton(model,raw,predict=false){
  let p=raw
  const j=model.joints,[hx,hy]=j.hip,[nx,ny]=j.neck
- const {weight,lean}=posture.balance(model,p)
+ const load=posture.balance(model,p),{weight,lean,drop,roll}=load
  const len=hy-ny,angle=Math.atan2(lean,len-p.bow),length=Math.hypot(lean,len-p.bow)/len
  const c=Math.cos(angle),s=Math.sin(angle)
- const base=translate(weight,p.drop)
- const pelvis=about(base,j.hip,p.roll)
- const torso=mul(mul(translate(hx+weight,hy+p.drop),[c,s,-s*length,c*length,0,0]),translate(-hx,-hy))
+ const base=translate(weight,drop)
+ const pelvis=about(base,j.hip,roll)
+ const torso=mul(mul(translate(hx+weight,hy+drop),[c,s,-s*length,c*length,0,0]),translate(-hx,-hy))
  const neck=xy(torso,j.neck)
  const head=about(translate(neck[0]-nx,neck[1]-ny),j.neck,p.tilt)
  // The near shoulder opens towards the viewer while the opposite one recedes.
@@ -448,7 +473,7 @@ function skeleton(model,raw,predict=false){
    return mul(mat,[size,0,0,size,x*(1-size),y*(1-size)])
  }
  const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
- const stance=posture.stance(model,p,torso,translate,mul,about)
+ const stance=posture.stance(model,p,torso,translate,mul,about,load)
  Object.assign(stance,footwork.solve(model,p,stance,translate,mul,about))
  const grip=predict?null:motion.contact(model,p,{...stance,torso,pelvis,collarR,collarL,skirt:about(pelvis,j.hip,p.hem)})
  if(grip)p=grip.pose
