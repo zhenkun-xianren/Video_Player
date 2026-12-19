@@ -1,0 +1,54 @@
+/* Offline compositor. Keep the six time bars on one scale. */
+#packTabs{display:flex;align-items:center;gap:6px;background:#f6edf0;padding:4px;border-radius:12px;margin:14px 0}
+#packTabs button{flex:1;border-radius:9px;padding:8px;color:#705867}
+#packTabs [aria-pressed=true]{background:#fff;color:#8e254e;font-weight:600;box-shadow:0 1px 5px #541c361a}
+#packDialog.composing{width:892px;max-height:calc(100dvh - 24px);padding:22px 24px}
+#packDialog.composing .packHeading{height:38px}
+#packDialog.composing #packTabs{width:243px;margin:-39px auto 21px}
+#mixBuilder:not([hidden]){display:grid;grid-template-columns:minmax(235px,36%) 1fr;gap:24px;align-items:center}
+.mixMonitor,.mixEditor{min-width:0}
+.mixStage{border:1px solid #eadde0;border-radius:17px;overflow:hidden;position:relative;background:#f9edec}
+#mixStage{display:block;position:static;width:100%;height:auto;aspect-ratio:2/3}
+#mixBadge{position:absolute;left:12px;top:12px;padding:6px 10px;border-radius:18px;background:#37203dcc;color:white;font-size:11px}
+.mixTransport,.mixButtons,#mixPresets,.mixHint{display:flex;align-items:center;gap:8px}
+.mixTransport{padding:11px 3px 0}
+#mixPlay{width:30px;height:30px;border-radius:50%;background:#983159;color:white;font-size:13px;flex-shrink:0}
+#mixClock,.mixHint{font-size:12px;color:#7c6270;font-variant-numeric:tabular-nums}
+#mixTime{min-width:0;flex:1;accent-color:#982552}
+#mixPresets{flex-wrap:wrap;gap:6px;margin-bottom:15px}
+#mixPresets button{font-size:12px;border:1px solid #e5ced7;padding:6px 10px;border-radius:20px;color:#81415f}
+#mixPresets button[aria-pressed=true]{background:#fcebf2;border-color:#c26a8a;color:#92234d}
+.mixInfo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mixInfo label{justify-content:stretch;font-size:12px;color:#826475;display:grid;gap:5px;min-width:0}
+.mixEditor input,.mixEditor select{width:100%;min-width:0;color:#452d3c;font:inherit;font-size:13px;height:33px;outline-offset:2px;padding:3px 8px;background:#fff;border:1px solid #ead8df;border-radius:8px}
+.mixEditor select{appearance:auto;line-height:1.3}
+.mixEditor input:disabled{opacity:.56;background:#f9f5f5}
+.mixColumns,.mixRow{display:grid;grid-template-columns:96px minmax(108px,1fr) 79px 79px;column-gap:9px;align-items:center}
+.mixColumns{margin:17px 0 8px;color:#796472;font-size:12px}
+.mixRow{margin-bottom:8px;row-gap:5px}
+.mixRow label{display:flex;justify-content:flex-start;align-items:center;gap:7px;font-size:13px}
+.mixRow label::before{content:"";height:8px;width:8px;border-radius:3px;background:var(--color)}
+.mixRuler{height:3px;background:#f0e6e9;border-radius:4px;grid-column:2/-1;overflow:hidden}
+.mixRuler i{display:block;height:100%;background:var(--color);border-radius:4px}
+.mixHint{justify-content:space-between;margin:9px 0}
+#mixDuration{color:#803553}
+#mixResult{display:block;min-height:36px;font-size:12px;line-height:1.5;color:#735c6b;overflow-wrap:anywhere}
+#mixResult[data-error=true]{color:#a12738}
+.mixButtons{justify-content:flex-end;margin-top:8px}
+.mixButtons button{font-size:13px;font-weight:600;padding:9px 13px;border-radius:10px;color:#8e2c54;border:1px solid #dfbfce}
+#mixAdd{background:#912c56;color:white;border-color:#912c56}
+#mixTest{margin-right:auto}
+@media(max-width:780px){
+ #packDialog.composing{padding:16px;max-width:min(494px,calc(100% - 16px))}
+ #mixBuilder:not([hidden]){display:block}
+ #packDialog.composing #packTabs{width:100%;margin:8px 0 12px}
+ .mixMonitor{max-width:175px;margin:0 auto 12px}
+ .mixColumns,.mixRow{grid-template-columns:80px minmax(76px,1fr) 62px 62px;column-gap:5px}
+ .mixEditor input,.mixEditor select{font-size:12px;padding:3px}
+ .mixRow label,.mixColumns{font-size:11px}
+ .mixRow label{gap:4px}
+ .mixButtons button,#mixPresets button{padding:7px 6px;font-size:11px}
+ #mixPresets,.mixButtons{gap:4px}
+ #mixTime{max-width:85px}
+}
+@media(max-width:365px){.mixColumns,.mixRow{grid-template-columns:72px minmax(60px,1fr) 55px 55px;column-gap:4px}.mixRow label::before{display:none}}

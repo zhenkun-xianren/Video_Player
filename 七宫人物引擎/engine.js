@@ -14,6 +14,7 @@ const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPo
 const lockRig=typeof module==='object'?require('./locks.js'):global.QigongLocks
 const cloth=typeof module==='object'?require('./cloth.js'):global.QigongCloth
 const collision=typeof module==='object'?require('./collision.js'):global.QigongCollision
+const layers=typeof module==='object'?require('./action-layers.js'):global.QigongActionLayers
 const hairContact=typeof module==='object'?require('./hair-contact.js'):global.QigongHairContact
 const gaze=typeof module==='object'?require('./gaze.js'):global.QigongGaze
 const rad=Math.PI/180
@@ -52,7 +53,7 @@ function validate(model,lib){
    const spans={}
    for(const [start,id] of a.parts){
      const c=lib.curves[id]
-     if(!c||!Number.isFinite(start)||start<0||c.keys.length<2||start+c.keys.at(-1)[0]>a.duration)throw Error('动作长度无效 '+id)
+     if(!c||!Number.isFinite(start)||start<0||c.keys.length<2||start+c.keys.at(-1)[0]>a.duration+1e-9)throw Error('动作长度无效 '+id)
      if(c.keys[0][0]!==0||[c.keys[0],c.keys.at(-1)].some(f=>f.slice(1).some((v,i)=>v!==(lib.neutral[c.tracks[i]]??0))))throw Error('动作须从基准姿势起止 '+id)
      // An action can let the wrist trail the elbow without changing
      // the timing of that joint for other actions. Local time must advance.
@@ -68,7 +69,7 @@ function validate(model,lib){
          prev=f[0]
        }
        const end=start+c.keys.at(-1)[0]
-       if((spans[name]||[]).some(([x,y])=>start<y&&end>x))throw Error('同一关节存在两个控制源 '+name)
+       if((spans[name]||[]).some(([x,y])=>start<y-1e-9&&end>x+1e-9))throw Error('同一关节存在两个控制源 '+name)
        ;(spans[name]??=[]).push([start,end])
      }
    }
@@ -117,9 +118,16 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        const u=age/d,local=age-lag*4*u*(1-u)
        p[k]=interpolate(c.keys,local,n+1)
      })
-     face(c,age)
+     if(!a.faceLayers)face(c,age)
    }
-   face(a,t)
+   if(a.faceLayers){
+     const source=layers.faceAt(lib,id,t)
+     for(const [at,key]of source.action.parts){
+       const curve=lib.curves[key],age=source.t-at
+       if(age>=0&&age<curve.keys.at(-1)[0])face(curve,age)
+     }
+     face(source.action,source.t)
+   }else face(a,t)
    return p
  }
  // Cache a prefix of each fixed-clock track. Starting an action only needs
@@ -236,29 +244,29 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    const rows=through(Math.ceil(a))
    const left=rows[i],right=rows[i+1]||left
    for(const [j,k] of dynamic.entries())p[k]=clamp(p[k]+(1-u)*left.joints[j]+u*right.joints[j],...model.limits[k])
-   const duration=lib.actions[id].duration
-   const phase=t%duration
-   p.blinkGaps=eyelids.get(id).map(([start,end])=>{
+   const source=layers.faceAt(lib,id,t)
+   const duration=source.action.duration,phase=source.t%duration
+   p.blinkGaps=eyelids.get(source.id).map(([start,end])=>{
      const mid=(start+end)*.5
      const gap=mid-phase
-     return [gap-duration*Math.round(gap/duration),.64+(end-start)*.5]
+     return [(gap-duration*Math.round(gap/duration))*source.scale,.64+(end-start)*.5*source.scale]
    })
    // Defer spontaneous blinks until the salutation has passed. Test the
    // centre of the blink so a composite clip never truncates a closing lid.
-   if(id==='wave'||id==='greet'){
+   if(source.id==='wave'||source.id==='greet'){
      p.blinkGaps.push([0,1])
      p.openGreeting=true
    }
-   else for(const [start,key]of lib.actions[id].parts){
+   else for(const [start,key]of source.action.parts){
      if(key!=='waveBody')continue
      const half=lib.curves[key].keys.at(-1)[0]/2
-     p.blinkGaps.push([start+half-phase,half+.21])
+     p.blinkGaps.push([(start+half-phase)*source.scale,half*source.scale+.21])
      if(phase>=start&&phase<=start+2*half)p.openGreeting=true
    }
-   if(id==='demo'&&phase<2.1)p.openGreeting=true
-   p.face=id==='demo'&&phase<2.1?faceRig.welcome(phase,2.1):faceRig.at(lib.actions[id],t)
-   p.feeling=portrait.expression(lib.actions[id],t,lib)
-   p.focus=gaze.at(lib.actions[id],t)
+   if(source.id==='demo'&&phase<2.1)p.openGreeting=true
+   p.face=source.id==='demo'&&phase<2.1?faceRig.welcome(phase,2.1):faceRig.at(source.action,source.t)
+   p.feeling=portrait.expression(source.action,source.t,lib)
+   p.focus=gaze.at(source.action,source.t)
    for(const key of tracks)p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
    return p
  }
@@ -475,7 +483,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
            }
          }
        }
-       blend=instant?null:{resume,incoming,brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
+       blend=instant?null:{resume,incoming,brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id])||!!lib.actions[id].faceLayers?.some(w=>faceRig.incoming(lib.actions[w.source])),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
          settle,prior:prev,dt,history:[Object.fromEntries(tracks.map(key=>[key,origin[key]]))],
          step:secondary({origin,prev,dt})}
        held=0;age=0;trail=null;reference=null
@@ -563,7 +571,10 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    }
  }
  return {pose,player,decorate,hands,lip,expressions:portrait.override,
-   expressionLabel:(id,t)=>portrait.expressionLabel(lib.actions[id]||lib.actions.idle,t)}
+   expressionLabel:(id,t)=>{
+     const source=layers.faceAt(lib,Object.hasOwn(lib.actions,id)?id:'idle',t)
+     return portrait.expressionLabel(source.action,source.t)
+   }}
 }
 const translate=(x,y)=>[1,0,0,1,x,y]
 function mul(a,b){

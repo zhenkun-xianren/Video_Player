@@ -363,6 +363,8 @@ QigongPackPanel.setup($,{
  current:()=>({model,lib,id:player.id}),
  preview:id=>{setHand('auto',true);choose(id)},
  install:useLibrary,
+ scene:atlas=>sceneFactory(Qigong,atlas,images),
+ background:()=>backdrop,
  pause:()=>playback(true),
  resume:()=>playback(false),
  playing:()=>!paused

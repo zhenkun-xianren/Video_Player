@@ -6,10 +6,34 @@
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 46 46" width="40" height="40" fill="none"><rect x="1" y="1" width="44" height="44" rx="14" fill="#992f57"/><path d="M23 6C25 18 28 21 40 23Q25 25 23 40C21 28 18 25 6 23Q21 21 23 6" fill="#ffedc5"/><path d="M11 13Q9 29 33 35M13 11Q32 12 35 32" stroke="#f8c3be" stroke-width="1.55" stroke-linecap="round"/><circle cx="11" cy="12" r="2.5" fill="#fff"/><circle cx="35" cy="34" r="2.5" fill="#fff"/></svg>
-<h1>七宫动作工坊</h1><b>v0.7.10</b></div>
+<h1>七宫动作工坊</h1><b>v0.7.11</b></div>
 <div class="headinfo"><button id="extensions" aria-haspopup="dialog">动作扩展</button><button id="dub" aria-pressed="false" title="从头播放带日语配音的组合演示"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg><span>日语播报</span></button><i></i><button id="full" title="全屏显示" aria-label="全屏显示" data-icon="full"></button></div></header>
 <dialog id="packDialog" aria-labelledby="packTitle">
   <div class="packHeading"><h2 id="packTitle">动作扩展</h2><button id="packClose" aria-label="关闭动作扩展">×</button></div>
+  <div id="packTabs" role="group" aria-label="动作扩展模式">
+    <button id="packShelf" aria-pressed="true">动作库</button>
+    <button id="packMix" aria-pressed="false">分区组合</button>
+  </div>
+  <section id="mixBuilder" hidden>
+   <div class="mixMonitor">
+    <div class="mixStage"><canvas width="480" height="720" id="mixStage" aria-label="组合动作全身预览"></canvas><span id="mixBadge">静音预览</span></div>
+    <div class="mixTransport">
+      <button id="mixPlay" aria-label="暂停预览" disabled>Ⅱ</button>
+      <input type="range" min="0" max="1" step=".001" value="0" id="mixTime" aria-label="预览进度" disabled>
+      <span id="mixClock">0.00 s</span>
+    </div>
+   </div>
+   <div class="mixEditor">
+    <div id="mixPresets" role="group" aria-label="组合示例"></div>
+    <div class="mixInfo"><label>动作名称<input id="mixTitle" maxlength="48"></label><label>动作编号<input id="mixId" maxlength="48" spellcheck="false"></label></div>
+    <div class="mixColumns"><span>身体分区</span><span>动作来源</span><span>开始 (秒)</span><span>时长 (秒)</span></div>
+    <div id="mixRows"></div>
+    <div class="mixHint"><span>左右以人物自身为准</span><strong id="mixDuration"></strong></div>
+    <output id="mixResult" role="status"></output>
+    <div class="mixButtons"><button id="mixTest">试播组合</button><button id="mixDownload">下载 JSON</button><button id="mixAdd">加入并播放</button></div>
+   </div>
+  </section>
+  <section id="packLibrary">
   <p>点击动作即可预览。导入仅在本次打开的工坊中生效。</p>
   <div id="packList"></div>
   <div class="packTools">
@@ -18,6 +42,7 @@
     <input type="file" id="packFile" accept=".json,application/json" hidden>
   </div>
   <output id="packResult" role="status">可用已有动作、关节关键帧和接触目标组合新动作。</output>
+  </section>
 </dialog>
 <main>
  <section class="preview">

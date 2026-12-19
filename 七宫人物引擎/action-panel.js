@@ -5,6 +5,11 @@ function setup($,host){
  const dialog=$('packDialog'),list=$('packList'),result=$('packResult')
  let resume=false,revision=0
  const original=host.current(),included=new Set(Object.keys(original.lib.actions))
+ const composer=QigongComposer.setup($,host,(candidate,id)=>{
+   resume=false;host.install(candidate);refresh()
+   message('已加入 '+candidate.lib.actions[id].title+'，本次打开有效。')
+   dialog.close();host.preview(id)
+ },download)
  function message(text,error=false){result.textContent=text;result.dataset.error=String(error)}
  function refresh(){
    const {lib,id}=host.current()
@@ -33,6 +38,7 @@ function setup($,host){
  }
  $('packClose').onclick=()=>dialog.close()
  dialog.onclose=()=>{
+   composer.close()
    revision++
    $('extensions').setAttribute('aria-expanded','false')
    if(resume)host.resume()
@@ -58,10 +64,11 @@ function setup($,host){
    host.install({...original,engine:Qigong.create(original.model,original.lib)})
    resume=false;refresh();message('已恢复打开工坊时的动作库。')
  }
- $('packTemplate').onclick=()=>{
-   const blob=new Blob([JSON.stringify(global.QG_TEMPLATE,null,2)],{type:'application/json'})
+ $('packTemplate').onclick=()=>download(global.QG_TEMPLATE,'七宫动作模板.json')
+ function download(pack,name){
+   const blob=new Blob([JSON.stringify(pack,null,2)],{type:'application/json'})
    const link=document.createElement('a')
-   link.href=URL.createObjectURL(blob);link.download='七宫动作模板.json'
+   link.href=URL.createObjectURL(blob);link.download=name
    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500)
  }
 }

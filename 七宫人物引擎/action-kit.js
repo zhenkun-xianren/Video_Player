@@ -3,6 +3,7 @@
 ;(function(global){
 'use strict'
 const node=typeof module==='object'
+const layers=node?require('./action-layers.js'):global.QigongActionLayers
 const skin=node?require('./skin.js'):global.QigongSkin
 const hand=node?require('./hand.js'):global.QigongHand
 const own=(obj,key)=>Object.hasOwn(obj,key)
@@ -78,7 +79,8 @@ function reach(model,q,p,side,shoulder,elbow,wrist,transform,digits,move){
  }
 }
 function compile(model,lib,pack){
- fields(pack,['schema','rig','anchors','actions'],'动作包')
+ fields(pack,['schema','rig','anchors','actions','dependencies'],'动作包')
+ pack=layers.merge(model,lib,pack)
  check(pack.schema===1&&pack.rig==='daily-b','需要 daily-b 的第 1 版动作包')
  check(Array.isArray(pack.actions)&&pack.actions.length>0&&pack.actions.length<=64,'每个动作包需要 1 到 64 个动作')
  const B=model.scarfB
@@ -88,6 +90,7 @@ function compile(model,lib,pack){
    fields(entry,['bone','at'],name)
    check(['head','torso','pelvis'].includes(entry.bone)&&Array.isArray(entry.at)&&entry.at.length===2&&entry.at.every(Number.isFinite),'锚点无效 '+name)
    B.targets[name]=entry
+   ;(B.customTargets??=[]).push(name)
  }
  const defs=new Map(),pending=new Set(),added=[]
  for(const a of pack.actions){
@@ -115,12 +118,20 @@ function compile(model,lib,pack){
    }
    check((a.clips===undefined||Array.isArray(a.clips))&&(a.contacts===undefined||Array.isArray(a.contacts)),id+' 的片段和接触必须为数组')
    if(a.tracks!==undefined)fields(a.tracks,Object.keys(a.tracks||{}),id+' 关节曲线')
-   for(const clip of a.clips??[]){
-     fields(clip,['at','action'],id)
+   const clips=a.clips??[],faces=[],claims=[],serial={next:0}
+   const sources=clips.map(clip=>{
+     fields(clip,['at','action','zones','span'],id)
      check(validName(clip.action)&&Number.isFinite(clip.at)&&clip.at>=0,id+' 片段起点或编号无效')
      const child=add(clip.action)
-     check(clip.at+child.duration<=duration+1e-9,id+' 片段时长超出范围 '+clip.action)
-     for(const [time,key]of child.parts)append(clip.at+time,key)
+     const span=clip.span===undefined?child.duration:clip.span
+     check(Number.isFinite(span)&&span>=.15&&clip.at+span<=duration+1e-9,id+' 片段时长超出范围 '+clip.action)
+     return child
+   })
+   const layered=clips.some((c,i)=>c.zones!==undefined||c.span!==undefined||sources[i].faceLayers)
+   for(const [i,clip]of clips.entries()){
+     const child=sources[i]
+     if(layered)layers.project(lib,id,clip,child,append,faces,claims,serial)
+     else for(const [time,key]of child.parts)append(clip.at+time,key)
    }
    function track(channel,keys,side){
      check(Array.isArray(keys)&&keys.length>=2&&keys.length<=512,id+' 关键帧数量错误 '+channel)
@@ -152,10 +163,11 @@ function compile(model,lib,pack){
      }
      track(binding.channel,c.keys,c.hand)
    }
-   check(parts.length,id+' 缺少动作内容')
+   check(parts.length||faces.length,id+' 缺少动作内容')
    pending.delete(id)
    added.push(id)
-   return lib.actions[id]={title:a.title,duration,parts,extension:true}
+   return lib.actions[id]={title:a.title,duration,parts,extension:true,recipe:a,
+     ...(layered?{faceLayers:faces}:{} )}
  }
  for(const id of defs.keys())add(id)
  return added
@@ -180,6 +192,8 @@ function install(rig,model,lib,pack){
      for(const c of q.actionContacts){
        check(c.amount<.9999||c.gap<.08,id+' 的手够不到 '+c.target+'，请调整基础姿势或锚点')
      }
+     if(action.faceLayers&&q.pose.Bbrace>.8&&q.pose.Bchin<.5)
+       throw Error(id+' 的托肘缺少同步的另一侧手臂。请给两臂选择同一段思考动作和时间')
      const points=[...q.points,...q.left]
      check(points.every(p=>p.every(Number.isFinite)),id+' 关节位置无效')
      if(previous&&t-previous.t>1e-6){

@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "rig": "daily-b",
+  "actions": [
+    {
+      "id": "mixWaveNod",
+      "title": "挥手时点头",
+      "duration": 3.5,
+      "clips": [
+        {
+          "action": "wave",
+          "at": 0,
+          "span": 3.5,
+          "zones": [
+            "armR",
+            "armL",
+            "body",
+            "feet",
+            "face"
+          ]
+        },
+        {
+          "action": "nod",
+          "at": 0.64,
+          "span": 1.7,
+          "zones": [
+            "head"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mixListen",
+      "title": "侧耳点头回应",
+      "duration": 3.25,
+      "clips": [
+        {
+          "action": "listen",
+          "at": 0,
+          "span": 3.25,
+          "zones": [
+            "body",
+            "armL",
+            "feet",
+            "face"
+          ]
+        },
+        {
+          "action": "nod",
+          "at": 0.94,
+          "span": 1.6,
+          "zones": [
+            "head"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mixGuide",
+      "title": "双手引导",
+      "duration": 4,
+      "clips": [
+        {
+          "action": "guide",
+          "at": 0.28,
+          "span": 3.55,
+          "zones": [
+            "armL",
+            "feet",
+            "body"
+          ]
+        },
+        {
+          "action": "both",
+          "at": 0,
+          "span": 3.85,
+          "zones": [
+            "armR"
+          ]
+        },
+        {
+          "action": "tilt",
+          "at": 0.5,
+          "span": 2.9,
+          "zones": [
+            "head"
+          ]
+        },
+        {
+          "action": "talk",
+          "at": 0,
+          "span": 4,
+          "zones": [
+            "face"
+          ]
+        }
+      ]
+    }
+  ]
+}

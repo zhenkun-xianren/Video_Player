@@ -1,0 +1,164 @@
+// The editor produces ordinary, validated JSON. It has its own player
+// and drawing surface, independent of the main conversation clock.
+;(function(global){
+'use strict'
+const layers=global.QigongActionLayers,kit=global.QigongActionKit
+const colors={head:'#c5587d',body:'#956799',armR:'#bd763d',armL:'#337e80',feet:'#536ea1',face:'#a7435a'}
+function setup($,host,commit,download){
+ const dialog=$('packDialog'),canvas=$('mixStage'),ctx=canvas.getContext('2d')
+ const presets=global.QG_MIXES.actions,rows=[],tabs=[]
+ let active=false,library,trial,playing=false,t=0,last=0,frame,dirty=true
+ function message(s,error=false){$('mixResult').textContent=s;$('mixResult').dataset.error=String(error)}
+ function pause(){
+   playing=false;cancelAnimationFrame(frame)
+   $('mixPlay').textContent='▶';$('mixPlay').setAttribute('aria-label','播放预览')
+ }
+ function paint(){
+   if(!trial)return
+   const {next,scene,action}=trial
+   const p=next.engine.decorate(next.engine.pose(action.id,t),t,{wind:1,breeze:.48,air:t})
+   scene(ctx,p,{backdrop:host.background()})
+   $('mixTime').value=t
+   $('mixClock').textContent=t.toFixed(2)+' s'
+ }
+ function play(){
+   pause();playing=true;last=performance.now()
+   $('mixPlay').textContent='Ⅱ';$('mixPlay').setAttribute('aria-label','暂停预览')
+   function tick(now){
+     if(!active||!playing||!trial)return
+     if(!document.hidden)t=(t+Math.min(.08,Math.max(0,now-last)*.001))%trial.action.duration
+     last=now;paint();frame=requestAnimationFrame(tick)
+   }
+   frame=requestAnimationFrame(tick)
+ }
+ function timing(){
+   const total=Math.max(0,...rows.map(r=>r.source.value?Number(r.at.value)+Number(r.span.value):0))
+   for(const r of rows){
+     r.at.disabled=r.span.disabled=!r.source.value
+     r.bar.style.marginLeft=(r.source.value?100*r.at.value/(total||1):0)+'%'
+     r.bar.style.width=(r.source.value?100*r.span.value/(total||1):0)+'%'
+   }
+   $('mixDuration').textContent='总长 '+total.toFixed(2)+' 秒'
+   return Math.round(total*1e9)/1e9
+ }
+ function markDirty(){
+   pause();dirty=true;timing()
+   for(const tab of tabs)tab.setAttribute('aria-pressed','false')
+   $('mixBadge').textContent='待试播'
+   $('mixPlay').disabled=$('mixTime').disabled=true
+   message('修改后点击「试播组合」，原动作保持不变。')
+ }
+ function number(label,id,min){
+   const input=document.createElement('input')
+   input.type='number';input.id=id;input.min=min;input.max=60;input.step=.05
+   input.setAttribute('aria-label',label);input.oninput=markDirty
+   return input
+ }
+ for(const [zone,label]of Object.entries(layers.labels)){
+   const row=document.createElement('div'),name=document.createElement('label')
+   row.className='mixRow';row.style.setProperty('--color',colors[zone])
+   const source=document.createElement('select')
+   source.id='mixSource-'+zone;name.htmlFor=source.id;name.textContent=label
+   const at=number(label+'开始秒数','mixAt-'+zone,0),span=number(label+'持续秒数','mixSpan-'+zone,.15)
+   const ruler=document.createElement('div'),bar=document.createElement('i')
+   ruler.className='mixRuler';ruler.append(bar)
+   row.append(name,source,at,span,ruler);$('mixRows').append(row)
+   rows.push({zone,source,at,span,bar})
+   source.onchange=()=>{
+     const action=library.actions[source.value]
+     at.value=0;span.value=action?.duration??0;markDirty()
+   }
+ }
+ function populate(lib){
+   const available=Object.entries(lib.actions).map(([id,a])=>[id,a,layers.available(lib,a)])
+   for(const row of rows){
+     row.source.replaceChildren(new Option('保持自然',''))
+     for(const [id,a,set]of available)if(set.has(row.zone)){
+       row.source.add(new Option(a.title,id))
+     }
+   }
+ }
+ function load(index){
+   const a=presets[index]
+   let id=a.id,n=2
+   while(Object.hasOwn(library.actions,id))id=a.id+'_'+n++
+   $('mixId').value=id;$('mixTitle').value=a.title
+   for(const row of rows){
+     const clip=a.clips.find(c=>c.zones.includes(row.zone))
+     row.source.value=clip?.action??''
+     row.at.value=clip?.at??0;row.span.value=clip?.span??0
+   }
+   for(const [i,tab]of tabs.entries())tab.setAttribute('aria-pressed',String(index===i))
+   timing();dirty=true
+   execute('play')
+ }
+ function read(){
+   const clips=[]
+   for(const r of rows){
+     const action=r.source.value
+     if(!action)continue
+     const at=r.at.valueAsNumber,span=r.span.valueAsNumber
+     if(!(at>=0&&span>=.15))throw Error(layers.labels[r.zone]+'的开始时间不能为负，时长至少 0.15 秒。')
+     const found=clips.find(c=>c.action===action&&c.at===at&&c.span===span)
+     if(found)found.zones.push(r.zone)
+     else clips.push({action,at,span,zones:[r.zone]})
+   }
+   if(!clips.length)throw Error('至少选择一个动作来源。')
+   return {id:$('mixId').value.trim(),title:$('mixTitle').value.trim(),duration:timing(),clips}
+ }
+ function execute(mode){
+   pause()
+   try{
+     if(dirty||!trial){
+       const action=read(),{model,lib}=host.current()
+       const pack=layers.portable(model,lib,action)
+       const next=kit.install(Qigong,model,lib,pack)
+       trial={action,pack,next,scene:host.scene(next.model)}
+       dirty=false
+     }
+     const {action,pack,next}=trial
+     if(mode==='add'){commit(next,action.id);return}
+     $('mixPlay').disabled=$('mixTime').disabled=false
+     $('mixTime').max=action.duration
+     $('mixBadge').textContent='静音预览'
+     t=0;paint()
+     if(mode==='download'){
+       download(pack,action.id+'.json')
+       message('已导出 '+action.id+'.json，可在动作库中导入。')
+     }else{
+       message('预检通过。可拖动进度条检查，也可下载组合文件。')
+       play()
+     }
+   }catch(e){
+     dirty=true;$('mixBadge').textContent='请检查设置'
+     $('mixPlay').disabled=$('mixTime').disabled=true
+     message(e.message,true)
+   }
+ }
+ function show(on){
+   active=on;pause()
+   dialog.classList.toggle('composing',on)
+   $('packLibrary').hidden=on;$('mixBuilder').hidden=!on
+   $('packShelf').setAttribute('aria-pressed',String(!on));$('packMix').setAttribute('aria-pressed',String(on))
+   if(!on)return
+   const {lib}=host.current()
+   if(library!==lib){library=lib;populate(lib);trial=null;load(0)}
+   else if(!dirty&&trial)play()
+ }
+ for(const [i,a]of presets.entries()){
+   const tab=document.createElement('button')
+   tab.textContent=a.title;tab.onclick=()=>load(i)
+   tabs.push(tab);$('mixPresets').append(tab)
+ }
+ $('mixTitle').oninput=$('mixId').oninput=markDirty
+ $('mixTime').oninput=()=>{pause();t=Number($('mixTime').value);paint()}
+ $('mixPlay').onclick=()=>playing?pause():play()
+ $('mixTest').onclick=()=>execute('play')
+ $('mixDownload').onclick=()=>execute('download')
+ $('mixAdd').onclick=()=>execute('add')
+ $('packShelf').onclick=()=>show(false)
+ $('packMix').onclick=()=>show(true)
+ return {close:()=>show(false)}
+}
+global.QigongComposer={setup}
+})(globalThis)
