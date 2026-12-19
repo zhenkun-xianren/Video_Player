@@ -51,6 +51,14 @@ function studio(rig,model,images){
        g.fillStyle='#45caff';g.fill()
        g.strokeStyle='#132d5c';g.lineWidth=options.detail ? .95 : 1.55;g.stroke()
      }
+     for(const c of q.actionContacts||[]){
+       g.save()
+       g.globalAlpha=c.amount
+       line([c.tip,c.position],'#4dfcd6')
+       g.beginPath();g.arc(...c.position,4.5,0,2*Math.PI)
+       g.fillStyle='#4dfcd6';g.fill();g.strokeStyle='#0b5051';g.lineWidth=1.3;g.stroke()
+       g.restore()
+     }
      if(q.grip.weight>0){
        g.save();g.globalAlpha=q.grip.weight
        g.lineWidth=options.detail ? .68 : 1.5

@@ -1,0 +1,69 @@
+// Offline workshop only. The desktop runtime never loads local files.
+;(function(global){
+'use strict'
+function setup($,host){
+ const dialog=$('packDialog'),list=$('packList'),result=$('packResult')
+ let resume=false,revision=0
+ const original=host.current(),included=new Set(Object.keys(original.lib.actions))
+ function message(text,error=false){result.textContent=text;result.dataset.error=String(error)}
+ function refresh(){
+   const {lib,id}=host.current()
+   list.replaceChildren()
+   let custom=false
+   for(const [name,action]of Object.entries(lib.actions)){
+     if(!action.extension)continue
+     const row=document.createElement('button'),label=document.createElement('span')
+     const note=document.createElement('small'),duration=document.createElement('em')
+     row.dataset.action=name
+     row.setAttribute('aria-pressed',String(id===name))
+     label.textContent=action.title
+     note.textContent=name+(included.has(name)?'':' · 本次导入')
+     custom||=!included.has(name)
+     duration.textContent=action.duration.toFixed(2)+' s　▷'
+     label.append(note);row.append(label,duration)
+     row.onclick=()=>{resume=false;dialog.close();host.preview(name)}
+     list.append(row)
+   }
+   $('packClear').disabled=!custom
+ }
+ $('extensions').onclick=()=>{
+   resume=host.playing();host.pause();refresh()
+   $('extensions').setAttribute('aria-expanded','true')
+   dialog.showModal()
+ }
+ $('packClose').onclick=()=>dialog.close()
+ dialog.onclose=()=>{
+   revision++
+   $('extensions').setAttribute('aria-expanded','false')
+   if(resume)host.resume()
+ }
+ $('packLoad').onclick=()=>$('packFile').click()
+ $('packFile').onchange=async e=>{
+   const file=e.target.files[0],ticket=++revision
+   e.target.value=''
+   if(!file)return
+   try{
+     if(file.size>1048576)throw Error('单个预览文件不能超过 1 MB')
+     const text=await file.text()
+     if(ticket!==revision||!dialog.open)return
+     const {model,lib}=host.current()
+     const next=QigongActionKit.install(Qigong,model,lib,JSON.parse(text.replace(/^\uFEFF/,'')))
+     host.install(next);resume=false;refresh()
+     message('已导入 '+next.ids.length+' 个动作。点击名称开始预览。')
+     list.lastElementChild?.focus()
+   }catch(error){message('导入失败，原动作库已保留。'+error.message,true)}
+ }
+ $('packClear').onclick=()=>{
+   revision++
+   host.install({...original,engine:Qigong.create(original.model,original.lib)})
+   resume=false;refresh();message('已恢复打开工坊时的动作库。')
+ }
+ $('packTemplate').onclick=()=>{
+   const blob=new Blob([JSON.stringify(global.QG_TEMPLATE,null,2)],{type:'application/json'})
+   const link=document.createElement('a')
+   link.href=URL.createObjectURL(blob);link.download='七宫动作模板.json'
+   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500)
+ }
+}
+global.QigongPackPanel={setup}
+})(globalThis)

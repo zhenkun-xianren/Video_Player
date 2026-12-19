@@ -1,0 +1,44 @@
+{
+  "scarf": {
+    "layer": "coat",
+    "at": [
+      224,
+      166
+    ]
+  },
+  "bow": {
+    "layer": "coat",
+    "at": [
+      234,
+      194
+    ]
+  },
+  "ear": {
+    "bone": "head",
+    "at": [
+      304,
+      128
+    ]
+  },
+  "chin": {
+    "bone": "head",
+    "at": [
+      250,
+      146
+    ]
+  },
+  "temple": {
+    "bone": "head",
+    "at": [
+      297,
+      112
+    ]
+  },
+  "elbowSupport": {
+    "joint": "elbowL",
+    "at": [
+      -3,
+      -5
+    ]
+  }
+}

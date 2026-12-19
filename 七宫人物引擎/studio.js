@@ -22,14 +22,17 @@ const paths={
 }
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['pause','play'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'}
 document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)))
-const {lib,model,data}=window.ASSETS,images={}
+const {data}=window.ASSETS,images={}
+let {lib,model}=window.ASSETS
 await Promise.all(Object.entries(data).map(async([k,v])=>{
  const im=new Image();im.src=v;await im.decode();images[k]=im
 }))
-const engine=Qigong.create(model,lib),player=engine.player('idle')
-const hands=engine.hands()
+let engine=Qigong.create(model,lib),player=engine.player('idle')
+let hands=engine.hands()
 let portrait=false,wind=1,windTarget=1,breeze=1,breezeTarget=1
-const canvas=$('stage'),g=canvas.getContext('2d'),scene=sceneFactory(Qigong,model,images)
+const canvas=$('stage'),g=canvas.getContext('2d')
+let scene=sceneFactory(Qigong,model,images)
+let actionContacts=[]
 let renderer='',detail=false,side='R',grip=0,contacts=[],hairContacts=[]
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
 const keys=['breath','blink','speaking','bones','flyaways','collision','hairCollision','sleeveMotion']
@@ -73,8 +76,9 @@ let speechRamp=0,voice=[0,0,0],release=null
 const take=window.QG_TAKE
 const bytes=Uint8Array.from(atob(take.wav),ch=>ch.charCodeAt(0))
 const driver=QigongJapanese.demo(bytes,take.track)
-const dialogue=QigongConversation,script=dialogue.rehearsal(engine,model,lib,driver)
-const previews={sustain:dialogue.holdPreview(engine,model,lib),reentry:dialogue.reentryPreview(engine,model,lib)}
+const dialogue=QigongConversation
+let script=dialogue.rehearsal(engine,model,lib,driver)
+let previews={sustain:dialogue.holdPreview(engine,model,lib),reentry:dialogue.reentryPreview(engine,model,lib)}
 let holding=null
 const activeScript=()=>holding?previews[holding]:script
 const wavURL=data=>URL.createObjectURL(new Blob([data],{type:'audio/wav'}))
@@ -210,6 +214,7 @@ function redraw(){
    g.restore()
  }
  renderer=frame.renderer;grip=frame.grip.weight
+ actionContacts=frame.actionContacts
  contacts=frame.clothContact.contacts
  hairContacts=frame.hairContact.contacts
  $('hairCollision').disabled=wind===0
@@ -341,6 +346,27 @@ $('reset').onclick=()=>{
  $('wind').value='1';wind=windTarget=breeze=breezeTarget=1;focusFace(false)
  focusHand(false);setHand('auto',true);changeView('dawn');player.seek(0);choose('idle',true)
 }
+// All preview paths must see the same new channel list. Recreate the
+// independent clocks only after the entire candidate library validates.
+function useLibrary(candidate){
+ const {engine:next,model:atlas,lib:library}=candidate
+ const rehearsal=dialogue.rehearsal(next,atlas,library,driver)
+ const silent={sustain:dialogue.holdPreview(next,atlas,library),reentry:dialogue.reentryPreview(next,atlas,library)}
+ const nextScene=sceneFactory(Qigong,atlas,images)
+ setDub(false)
+ engine=next;player=engine.player('idle');hands=engine.hands()
+ lib=library;model=atlas;scene=nextScene;script=rehearsal;previews=silent
+ $('speaking').checked=false;speechRamp=0;release=null;delivery=null;tailStart=0
+ setHand('auto',true);choose('idle',true);playback(true)
+}
+QigongPackPanel.setup($,{
+ current:()=>({model,lib,id:player.id}),
+ preview:id=>{setHand('auto',true);choose(id)},
+ install:useLibrary,
+ pause:()=>playback(true),
+ resume:()=>playback(false),
+ playing:()=>!paused
+})
 $('full').onclick=async()=>{
  try{
    if(document.fullscreenElement)await document.exitFullscreen()
@@ -348,7 +374,7 @@ $('full').onclick=async()=>{
  }catch{$('full').hidden=true}
 }
 document.onkeydown=e=>{
- if(e.repeat)return
+ if(e.repeat||$('packDialog').open)return
  if(e.code==='Space'&&!['BUTTON','SELECT','INPUT'].includes(e.target.tagName)){e.preventDefault();$('play').click()}
  if(e.key==='Escape'&&!document.fullscreenElement)cut()
 }
@@ -401,7 +427,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({variant:model.scarfB?'B':'A',renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:holding||(rehearsing?'conversation':player.id),held:sceneState()?.held??player.held,phase:sceneState()?.phase,age:current(),duration:duration(),paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(sceneState()?.raw??player.sample()),...config()})
+window.inspectPose=()=>({variant:model.scarfB?'B':'A',renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,actionContacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:holding||(rehearsing?'conversation':player.id),held:sceneState()?.held??player.held,phase:sceneState()?.phase,age:current(),duration:duration(),paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(sceneState()?.raw??player.sample()),...config()})
 layout();changeView('dawn');choose('idle',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

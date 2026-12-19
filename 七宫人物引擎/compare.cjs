@@ -8,9 +8,9 @@ const output=path.join(root,'Previews',require('./package.json').version)
 const font='C:/Windows/Fonts/msyh.ttc'
 if(fs.existsSync(font))GlobalFonts.registerFromPath(font,'StudioText')
 async function main(){
- if(!process.argv[2])throw Error('Provide V0.7.8 source directory')
+ if(!process.argv[2])throw Error('Provide V0.7.9 source directory')
  const old=path.resolve(process.argv[2])
- if(require(path.join(old,'package.json')).version!=='0.7.8')throw Error('Expected V0.7.8')
+ if(require(path.join(old,'package.json')).version!=='0.7.9')throw Error('Expected V0.7.9')
  const sessions=await Promise.all([require(path.join(old,'b-local.cjs')).read(),read()])
  const stages=sessions.map(({rig,meta,imgs},i)=>require(i?'./scene.js':path.join(old,'scene.js'))(rig,meta,imgs))
  const take=require('./take.cjs').take(),prior=require(path.join(old,'take.cjs')).take()
@@ -41,7 +41,7 @@ async function main(){
    [13.91,320,246,'画面右侧 · 反向再落下']
  ]
  const close=sleeves||fingers||process.argv.includes('--arc')
- const file=path.join(output,hair?'发束与手臂_半速对照.mp4':reentry?'打断与回接_新旧对照.mp4':sustained?'长对话_倾听思考对照.mp4':sleeves?'衣袖回落_半速.mp4':fingers?'手指动作_半速.mp4':close?'耳边转下巴_半速.mp4':'B款_发束碰撞对照.mp4')
+ const file=path.join(output,hair?'发束与手臂_半速对照.mp4':reentry?'打断与回接_新旧对照.mp4':sustained?'长对话_倾听思考对照.mp4':sleeves?'衣袖回落_半速.mp4':fingers?'手指动作_半速.mp4':close?'耳边转下巴_半速.mp4':'B款_动作回归对照.mp4')
  const sheet=process.argv.includes('--sheet')
  const c=createCanvas(1200,sleeves||fingers?800:1070),g=c.getContext('2d')
  const cues={waiting:'等待开口',hearing:'侧耳倾听',thinking:'托肘抵颏',
@@ -64,8 +64,8 @@ async function main(){
    for(const i of [0,1]){
      const left=i*600
      g.fillStyle=i?'#94274f':'#665167';g.textAlign='left'
-     g.font='bold 22px StudioText';g.fillText(i?'V0.7.9':'V0.7.8',left+25,41)
-     g.font='22px StudioText';g.fillText(i?'B · 发束联动':'B · 调整前',left+152,41)
+     g.font='bold 22px StudioText';g.fillText(i?'V0.7.10':'V0.7.9',left+25,41)
+     g.font='22px StudioText';g.fillText(i?'B · 动作扩展':'B · 调整前',left+152,41)
      g.textAlign='right';g.font='18px StudioText';g.fillStyle='#745468'
      g.fillText(i?(sustained?phaseLabel:hair?'发梢与袖口':sleeves?'衣袖惯性':fingers?caption:s.base==='greet'?'松开围巾，抬手问候':cues[s.phase]):t.toFixed(2)+' s',left+575,40)
      g.save()

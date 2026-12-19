@@ -3,6 +3,8 @@
 function tracks(meta,lib){
  // Calibrate the rest pose in B's own atlas coordinates. The earlier
  // neutral hip was 19.52 units to the right of these two thigh sockets.
+ meta.scarfB.targets=structuredClone(require('./b-anchors.json'))
+ meta.scarfB.bindings=[]
  const j=meta.joints
  j.hip=[(j.hipR[0]+j.hipL[0])/2,j.hip[1]]
  meta.scarfB.stance={

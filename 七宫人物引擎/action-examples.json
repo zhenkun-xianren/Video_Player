@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "rig": "daily-b",
+  "actions": [
+    {
+      "id": "sampleBow",
+      "title": "触碰领结",
+      "duration": 2.4,
+      "tracks": {
+        "tilt": [
+          [0, 0],
+          [0.84, 4.5],
+          [1.35, 4],
+          [2.4, 0]
+        ],
+        "bow": [
+          [0, 0],
+          [0.9, 3.5],
+          [1.55, 2],
+          [2.4, 0]
+        ]
+      },
+      "contacts": [
+        {
+          "hand": "R",
+          "point": "index",
+          "target": "bow",
+          "keys": [
+            [0.12, 0],
+            [0.85, 1],
+            [1.43, 1],
+            [2.21, 0]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sampleTemple",
+      "title": "侧耳扶额",
+      "duration": 2.5,
+      "clips": [
+        {
+          "action": "listen",
+          "at": 0
+        }
+      ],
+      "contacts": [
+        {
+          "hand": "L",
+          "point": "palm",
+          "target": "temple",
+          "keys": [
+            [0.68, 0],
+            [1.07, 1],
+            [1.39, 1],
+            [1.78, 0]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sampleSequence",
+      "title": "领结与侧耳组合",
+      "duration": 5.1,
+      "clips": [
+        {
+          "action": "sampleBow",
+          "at": 0
+        },
+        {
+          "action": "sampleTemple",
+          "at": 2.6
+        }
+      ]
+    }
+  ]
+}

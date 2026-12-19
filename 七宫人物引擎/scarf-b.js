@@ -7,6 +7,7 @@ const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
+const kit=isNode?require('./action-kit.js'):global.QigongActionKit
 const surface=isNode?require('./b-hair.js'):global.QigongBHair
 const lockRig=isNode?require('./locks.js'):global.QigongLocks
 const cuffs=isNode?require('./sleeve-contact.js'):global.QigongSleeveContact
@@ -48,17 +49,13 @@ const armR={start:pos(417,454),elbow:pos(365,537),wrist:pos(410,380),tilt:37,
   rest:[123,7,.43,.5,.18,.55,.63,.69,-.07]}
 const armL={start:pos(618,465),elbow:pos(666,618),wrist:pos(752,719),tilt:132,
   rest:[3,1,.09,.12,.08,.12,.16,.22,.15]}
-const scarfPins=new WeakMap()
-function scarfAnchor(model,q){
- if(!scarfPins.has(model))scarfPins.set(model,skin.pin(model,'coat',[224,166]))
- return scarfPins.get(model)(q)
-}
 const keys=['palmTurn','palmPitch','cup','thumbBend','indexBend','middleBend','ringBend','littleBend','fan']
 function fitArms(model,q){
  const p={...q.pose},j=model.joints,B=model.scarfB
  const active=clamp(p.Bwave+p.Boffer+p.Bbrace),other=clamp(p.Bshow+p.Bear+p.Bchin)
  const grip=1-ease(5*active+p.Bchat+(p.bManual||0))
- const anchor=scarfAnchor(model,q)
+ q.actionContacts=[]
+ const anchor=kit.anchor(model,q,'scarf')
  const torsoAngle=Math.atan2(q.torso[1],q.torso[0])/rad
  const baseline=mul(B.world,inv(B.face))
  // Calibrate the facial landmarks in the original eye and lip rig, then
@@ -157,8 +154,8 @@ function fitArms(model,q){
        const offset=hand.world(model,end,v,'L')
        return pt.map((x,i)=>x-offset[i])
      }
-     const ear=contact(xy(q.head,[304,128]),digits.rotate([0,17,0]))
-     const chin=contact(xy(q.head,[250,146]),index.world[3])
+     const ear=contact(kit.anchor(model,q,'ear'),digits.rotate([0,17,0]))
+     const chin=contact(kit.anchor(model,q,'chin'),index.world[3])
      const target=lerp(ear,chin,chinMix)
      target[0]+=12*swing;target[1]+=17*swing
      const arc=4*weight*(1-weight)
@@ -199,11 +196,11 @@ function fitArms(model,q){
      e[1]+=7*cradle
      const brace=ease((p.Bbrace-.32)/.68)*ease((p.Bchin-.42)/.58)*(1-ease((p.Bwave+p.Boffer)/.55))*(1-(p.bManual||0))
      if(brace){
-       const [x,y]=q.left[1]
-       const target=wristAt([x-3,y-5],index.world[3])
+       const target=wristAt(kit.anchor(model,q,'elbowSupport'),index.world[3])
        move(target,brace)
      }
    }
+   if(B.bindings.length)kit.reach(model,q,p,side,origin,e,wrist,transform,digits,move)
    // The cuff direction comes from the final elbow and wrist, after
    // the ear, chin, elbow support and scarf constraints have been solved.
    const relative=(angle-90-direction(e,wrist)+540)%360-180
@@ -218,7 +215,8 @@ function fitArms(model,q){
  q.left=arm('L',armL,other,q.left[1],q.left[2])
  q.points=[...q.points.slice(0,2),...arm('R',armR,active,q.points[3],q.points[4])]
  q.pose=p
- q.grip={weight:grip,targets:[anchor],digits:q.rightHand}
+ const tip=kit.probe(model,q.hand,q.rightHand,'R','index')
+ q.grip={weight:grip*kit.proximity(tip,anchor),targets:[anchor],digits:q.rightHand}
  return q
 }
 function retarget(model,raw){

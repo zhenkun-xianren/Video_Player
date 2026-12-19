@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "rig": "daily-b",
+  "anchors": {
+    "lapel": {
+      "bone": "torso",
+      "at": [210, 183]
+    }
+  },
+  "actions": [
+    {
+      "id": "myLapel",
+      "title": "轻触衣领",
+      "duration": 2,
+      "clips": [
+        {
+          "at": 0.15,
+          "action": "nod"
+        }
+      ],
+      "contacts": [
+        {
+          "hand": "R",
+          "point": "index",
+          "target": "lapel",
+          "keys": [
+            [0.05, 0],
+            [0.7, 1],
+            [1.15, 1],
+            [1.95, 0]
+          ]
+        }
+      ]
+    }
+  ]
+}

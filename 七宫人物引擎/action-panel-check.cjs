@@ -1,0 +1,62 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+const {pathToFileURL}=require('node:url'),{root}=require('./local.cjs')
+const version=require('./package.json').version,dir=path.join(root,'Previews',version)
+async function main(){
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--mute-audio','--enable-unsafe-swiftshader']})
+ try{
+  const errors=[],web=[]
+  const page=await browser.newPage({viewport:{width:1366,height:820}})
+  page.on('pageerror',e=>errors.push(e.message));page.on('request',e=>{if(/^https?:/.test(e.url()))web.push(e.url())})
+  await page.goto(pathToFileURL(path.join(dir,'七宫动作工坊.html')).href)
+  await page.waitForFunction(()=>window.inspectPose)
+  const open=()=>page.click('#extensions')
+  const pick=id=>page.click('[data-action="'+id+'"]')
+  const state=()=>page.evaluate(()=>inspectPose())
+  const seek=t=>page.evaluate(t=>{const slider=document.getElementById('time');slider.value=t;slider.dispatchEvent(new Event('input'))},t)
+  const put=pack=>page.setInputFiles('#packFile',{name:'trial.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pack))})
+  await open();await page.screenshot({path:path.join(dir,'动作扩展.png')})
+  await pick('sampleSequence');await seek(1.1)
+  const first=await state()
+  assert(first.id==='sampleSequence'&&first.actionContacts[0].target==='bow')
+  assert(first.actionContacts[0].gap<1e-6)
+  await page.screenshot({path:path.join(dir,'领结目标.png')})
+  await seek(3.8)
+  const second=await state()
+  assert(second.actionContacts[0].target==='temple'&&second.actionContacts[0].gap<1e-6)
+  await page.screenshot({path:path.join(dir,'额侧目标.png')})
+  await seek(1.1);assert.deepEqual((await state()).raw,first.raw)
+  await open()
+  const tpl=require('./action-template.json')
+  const download=page.waitForEvent('download');await page.click('#packTemplate')
+  const template=await download
+  assert.deepEqual(JSON.parse(fs.readFileSync(await template.path(),'utf8')),tpl)
+  const invalid=structuredClone(tpl)
+  invalid.actions[0].contacts[0].target='missing'
+  await put(invalid);await page.waitForSelector('#packResult[data-error="true"]')
+  assert.deepEqual((await state()).raw,first.raw)
+  assert.equal(await page.locator('[data-action="myLapel"]').count(),0)
+  await put(tpl);await page.waitForSelector('[data-action="myLapel"]')
+  await page.screenshot({path:path.join(dir,'导入动作包.png')})
+  await pick('myLapel');await seek(.88)
+  const added=await state()
+  assert(added.id==='myLapel'&&added.actionContacts[0].target==='lapel'&&added.actionContacts[0].gap<1e-6)
+  await page.click('#cut');assert.equal((await state()).id,'listen')
+  await open();await page.click('#packClear')
+  assert.equal(await page.locator('[data-action="myLapel"]').count(),0)
+  await page.keyboard.press('Escape');await page.waitForSelector('#packDialog',{state:'hidden'})
+  await page.click('#conversation');await page.waitForFunction(()=>inspectPose().audioTime>.07)
+  await page.click('#cut')
+  for(const w of [390,350,1366]){
+    await page.setViewportSize({width:w,height:820});await open()
+    const valid=await page.evaluate(()=>{
+      const rect=document.getElementById('packDialog').getBoundingClientRect()
+      return rect.left>=0&&rect.right<=innerWidth+1&&document.body.scrollWidth<=innerWidth+1
+    })
+    assert(valid,'viewport overflow '+w)
+    await page.click('#packClose')
+  }
+  assert.deepEqual(errors,[]);assert.deepEqual(web,[])
+  console.log('PASS offline examples, seek, import, invalid pack rollback, clear, interrupt, audio, 3 widths')
+ }finally{await browser.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})
