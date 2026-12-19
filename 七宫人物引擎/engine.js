@@ -127,6 +127,7 @@ function create(model,lib,sleeveSimulator=null){
  // Use the landing key from the destination clip. A composite action
  // may start its step later than the same gesture played by itself.
  const continuous=!!model.scarfB?.stance?.sustain
+ const reentry=continuous&&!!model.scarfB.stance.reentry
  const transfers=model.scarfB?.stance?.transfer
  const landings=new Map()
  if(transfers)for(const [name,action] of Object.entries(lib.actions)){
@@ -265,7 +266,11 @@ function create(model,lib,sleeveSimulator=null){
      // Carry the incoming tangent briefly, without playing the authored
      // release or resetting the support foot while speech is in progress.
      const coast=holdAge*(1-clamp(holdAge/.31,0,1))**3
-     const local=holdAge?stop+exit:t
+     // When called back mid-release, reach directly for the held pose.
+     // Ease the target clock back onto its authored tangent at the stop.
+     // Replaying the initial lift here would dip the arm through neutral.
+     const near=blend?.resume&&t<stop?clamp(1-(stop-t)/.16,0,1):0
+     const local=holdAge?stop+exit:blend?.resume&&t<stop?stop+(t-stop)*near*near:t
      const p=pose(id,local)
      if(holdAge){
        const u=clamp(exit/.48,0,1),gain=1-u*u*(3-2*u)
@@ -283,7 +288,9 @@ function create(model,lib,sleeveSimulator=null){
        p.face=faceRig.at(lib.actions[id],t,held)
        posture.sustain(p,id,held)
      }
-     const stride=p.stride
+     // A planted foot needs the original step curve. Sampling the held
+     // footprint here would skip take-off when the return has just ended.
+     const stride=blend?.resume&&t<stop?keyed(id,t).stride:p.stride
      if(blend&&t<.52)faceRig.transition(p,blend,t)
      if(blend&&t<blend.end){
        const d=blend.duration,u=clamp(t/d,0,1),left=(1-u)**2
@@ -295,7 +302,7 @@ function create(model,lib,sleeveSimulator=null){
          const start=lib.neutral[k]??0
          // Bring in an already moving destination without adding two
          // full arm swings. Carry the outgoing tangent through the cut.
-         const enter=1-(1-u)**3
+         const enter=blend.resume?s:1-(1-u)**3
          const across=blend.crossing&&posture.isReach(k)?blend.crossing:0
          // For an opposite reach, aim first towards the hand's landing
          // pose. Ease back onto the live curve as it nears that pose.
@@ -386,6 +393,9 @@ function create(model,lib,sleeveSimulator=null){
      seek(t){age=clamp(t,0,this.duration);elapsed=age;held=0;blend=null;trail=null},
      advance(dt,repeat=false,hold=false){
        if(!Number.isFinite(dt)||dt<0)return
+       // Do not clamp a lowering arm back to an earlier point in the
+       // clip. Start a new transition with the visible pose and tangent.
+       if(reentry&&hold&&lib.actions[id].hold&&age>lib.actions[id].hold)this.play(id)
        elapsed+=dt;age+=dt
        if(hold&&lib.actions[id].hold){
          const stop=lib.actions[id].hold
@@ -401,7 +411,9 @@ function create(model,lib,sleeveSimulator=null){
        // A scrubbed performance can hand off at any frame, including mid-gesture.
        // Copy both samples so releasing a vowel never edits playback history.
        const now=clock()
-       const h=snapshot?1/hz:.001
+       const resume=reentry&&!snapshot&&next===id&&!!lib.actions[id].hold&&age>lib.actions[id].hold
+       const chained=reentry&&!snapshot&&now===0&&blend
+       const h=snapshot?1/hz:reentry&&now>0?Math.min(.001,now):.001
        const origin=snapshot?{...snapshot.raw}:sample()
        const prior=snapshot?{...snapshot.prior}:sample(Math.max(0,now-h))
        const prev=snapshot?prior:now>0?sample(Math.max(0,now-1/hz)):blend?.prior||origin
@@ -413,6 +425,10 @@ function create(model,lib,sleeveSimulator=null){
        id=Object.hasOwn(lib.actions,next)?next:'idle'
        const goal=pose(id,0),offset=zero(),speed=zero()
        for(const k of channels){offset[k]=origin[k]-goal[k];speed[k]=(origin[k]-prior[k])/h}
+       // Multiple messages in one frame have no new motion sample.
+       // Keep the incoming derivative instead of differentiating at t=0.
+       if(chained)Object.assign(speed,chained.incoming)
+       const incoming=reentry?{...speed}:null
        const travel=Math.max(Math.abs(offset.upperL)/80,Math.abs(offset.fore)/96,Math.abs(offset.foreL)/106,Math.abs(offset.palmL)/49)
        const fold=clamp(-offset.fore/135,0,1)
        // A short reply may interrupt the reach while it is accelerating.
@@ -424,7 +440,8 @@ function create(model,lib,sleeveSimulator=null){
        const touchdown=transfers?(landingPose.stride?landings.get(id):0):undefined
        const stepTrack=footwork.release(origin.stride,speed.stride,landingPose.stride,touchdown)
        const crossing=clamp((-offset.fore*destination-1250)/5800,0,1)
-       const duration=.30+.44*Math.min(1,travel)+.28*fold*fold*(3-2*fold)+.19*braking*(1-fold)+.42*crossing
+       const remaining=resume?1-(id==='think'?Math.min(origin.Bchin,origin.Bbrace):origin.Bear):0
+       const duration=resume ? .44+.56*remaining:.30+.44*Math.min(1,travel)+.28*fold*fold*(3-2*fold)+.19*braking*(1-fold)+.42*crossing
        // Constrain incoming tangent at rapid interruptions to avoid overshooting a joint stop.
        for(const k of channels){
          const [lo,hi]=model.limits[k]
@@ -438,18 +455,19 @@ function create(model,lib,sleeveSimulator=null){
        const ear=id==='listen'
        const high=model.scarfB?.stance?.handovers&&(ear||id==='think')?origin[ear?'Bchin':'Bear']:0
        const ramp=clamp((high-.30)/.55,0,1)
-       const relay=high>.30?{ear,strength:ramp*ramp*(3-2*ramp),length:Math.max(1,duration)}:null
+       const relay=!resume&&high>.30?{ear,strength:ramp*ramp*(3-2*ramp),length:Math.max(1,duration)}:null
        const brake=[]
        if(model.scarfB?.stance?.handovers){
          for(const key of ['Bear','Bchin','Bshow','Bwave','Boffer','Bbrace','Bchat']){
-           const extra=(origin[key]-prior[key])/h-speed[key]
+           const raw=incoming?incoming[key]:(origin[key]-prior[key])/h
+           const extra=raw-speed[key]
            const room=extra>0?1-origin[key]:origin[key]
            if(Math.abs(extra)>.01&&room>0){
              brake.push({key,extra,time:Math.min(.25,3.4*room/Math.abs(extra))})
            }
          }
        }
-       blend=instant?null:{brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
+       blend=instant?null:{resume,incoming,brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
          settle,prior:prev,dt,history:[Object.fromEntries(tracks.map(key=>[key,origin[key]]))],
          step:secondary({origin,prev,dt})}
        held=0;age=0;trail=null;reference=null

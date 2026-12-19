@@ -91,6 +91,8 @@ function create(engine,model,lib){
  const player=engine.player()
  let layer=attention(model),mode='idle',since=0,carry=0,elapsed=0,phaseAge=0
  const sustained=!!model.scarfB?.stance?.sustain
+ const reentry=!!model.scarfB?.stance?.reentry
+ let releaseIn=0
  let speaking=false,reduced=false,voice=[0,0,0],closing=null,delivery=null,gain=0,tail=null
  let at=0,timed=false,onset=null
  function release(){
@@ -104,6 +106,15 @@ function create(engine,model,lib){
    if(!speaking)release()
    if(reduced!==reduce){layer=attention(model);carry=0}
    reduced=reduce
+   // Recognition and microphone callbacks can pass through several
+   // statuses before the next paint. Change the face and stop speech
+   // immediately, but let a raised arm wait briefly for the next intent.
+   if(reentry&&!reduce&&(next==='interrupt'||next==='waiting'||next==='ready')&&
+      lib.actions[player.id].hold&&player.age<=lib.actions[player.id].hold){
+     if(!releaseIn)releaseIn=.15
+     return
+   }
+   releaseIn=0
    // Look up immediately. If recognition completes in a fraction of a
    // second, avoid starting and reversing an unnecessary arm gesture.
    if(next==='thinking'&&!reduce)return
@@ -119,17 +130,27 @@ function create(engine,model,lib){
      while(carry>=1-1e-8){since+=1/hz;layer.step(mode,since);carry-=1}
      // Split the frame at the recognition grace period. A slow display
      // must not donate the entire last listening frame to the next pose.
-     const holding=mode==='hearing'||mode==='thinking'
      let remaining=dt
+     if(releaseIn){
+       const step=Math.min(remaining,releaseIn)
+       player.advance(step,false,true)
+       releaseIn-=step;remaining-=step
+       if(releaseIn<1e-9){releaseIn=0;player.play('idle')}
+     }
+     // A clip already on its way down may coast through recognition.
+     // Only a confirmed request for that pose should call it back.
+     const stop=lib.actions[player.id].hold
+     const canWait=!reentry||!stop||player.age<=stop
      if(mode==='thinking'&&player.id!=='think'){
        const wait=sustained?Math.max(0,.16-phaseAge):since>=.16?0:Infinity
        if(remaining+1e-9>=wait){
-         if(wait>0)player.advance(wait,false,true)
+         if(wait>0)player.advance(wait,false,canWait)
          player.play('think')
          remaining=Math.max(0,remaining-wait)
        }
      }
      phaseAge+=dt
+     const holding=mode==='hearing'||(mode==='thinking'&&(player.id==='think'||canWait))
      player.advance(remaining,false,holding)
      // A gesture is a single intention. A long answer continues with the
      // sound-driven prosody rather than restarting a 3.4 s talk cycle.
@@ -167,7 +188,7 @@ function create(engine,model,lib){
  }
  function reset(){
    layer=attention(model);mode='idle';phaseAge=since=elapsed=carry=0;reduced=speaking=false
-   closing=delivery=tail=onset=null;at=gain=0;timed=false;voice=[0,0,0]
+   closing=delivery=tail=onset=null;releaseIn=at=gain=0;timed=false;voice=[0,0,0]
    player.play('idle',true);player.seek(0)
  }
  return {advance,sample,change,reset,endSpeech(){change('idle',false,reduced,'finish')}}
@@ -201,6 +222,21 @@ function rehearsal(engine,model,lib,driver){
 // This silent sequence also runs against an older controller for comparisons.
 function holdPreview(engine,model,lib,controller=create){
  return timeline(controller(engine,model,lib),sustainedEvents,16,null)
+}
+// The reply action and the next live intention share a clip. In both
+// examples recognition starts after the hand has already begun to drop.
+const reentryEvents=[
+ [0,'reply','comfort'],[2.25,'hearing','listen'],[3.86,'ready','think'],
+ [4.12,'reply','think'],[7.02,'thinking','think'],[8.62,'ready','think'],
+ [8.72,'hearing','listen'],[9.68,'reply','greet'],[10.35,'interrupt','idle'],
+ [10.46,'hearing','listen'],[11.52,'finish','idle'],[12.8,'idle','idle']
+]
+function reentryPreview(engine,model,lib,controller=create){
+ return timeline(controller(engine,model,lib),reentryEvents,13,null)
+}
+function reentryLabel(state){
+ if(state.phase==='reply')return ({listen:'安慰 · 手臂回落',think:'回应 · 托腮',greet:'挥手问候'})[state.base]||'回应'
+ return ({hearing:'再次倾听',thinking:'继续思考',ready:'准备回应',interrupt:'打断挥手',finish:'放下手臂'})[state.phase]||labels[state.phase]
 }
 function timeline(turn,events,duration,driver){
  const history=[]
@@ -237,7 +273,7 @@ function pad(bytes){
  header.setUint32(4,result.length-8,true);header.setUint32(40,result.length-44,true)
  return result
 }
-const api={create,labels,names,lead,events,soundAt,rehearsal,holdPreview,pad}
+const api={create,labels,names,lead,events,soundAt,rehearsal,holdPreview,reentryPreview,reentryLabel,pad}
 if(typeof module==='object')module.exports=api
 else global.QigongConversation=api
 })(globalThis)

@@ -74,9 +74,9 @@ const take=window.QG_TAKE
 const bytes=Uint8Array.from(atob(take.wav),ch=>ch.charCodeAt(0))
 const driver=QigongJapanese.demo(bytes,take.track)
 const dialogue=QigongConversation,script=dialogue.rehearsal(engine,model,lib,driver)
-const sustained=dialogue.holdPreview(engine,model,lib)
-let holding=false
-const activeScript=()=>holding?sustained:script
+const previews={sustain:dialogue.holdPreview(engine,model,lib),reentry:dialogue.reentryPreview(engine,model,lib)}
+let holding=null
+const activeScript=()=>holding?previews[holding]:script
 const wavURL=data=>URL.createObjectURL(new Blob([data],{type:'audio/wav'}))
 const regularURL=wavURL(bytes),dialogueURL=wavURL(dialogue.pad(bytes))
 const audio=new Audio(regularURL)
@@ -103,8 +103,8 @@ function setDub(on){
  if(!on){
    audio.pause()
    if(rehearsing){
-     rehearsing=false;holding=false;audio.src=regularURL
-     $('sustain').setAttribute('aria-pressed','false')
+     if(holding)$(holding).setAttribute('aria-pressed','false')
+     rehearsing=false;holding=null;audio.src=regularURL
      $('conversation').setAttribute('aria-pressed','false')
    }
  }
@@ -146,14 +146,14 @@ function startDub(conversation){
  }
  audio.currentTime=0;setDub(true);playback(false);redraw()
 }
-$('sustain').onclick=()=>{
- if(holding){choose('idle');return}
+for(const id of Object.keys(previews))$(id).onclick=()=>{
+ if(holding===id){choose('idle');return}
  $('speaking').checked=false;speechRamp=0;release=null
  choose('idle',true)
- holding=true;rehearsing=true;clock=0;tailStart=0;delivery=null
+ holding=id;rehearsing=true;clock=0;tailStart=0;delivery=null
  $('speaking').disabled=true
- $('sustain').setAttribute('aria-pressed','true')
- $('audioMode').textContent='长对话 · 静音预览'
+ $(id).setAttribute('aria-pressed','true')
+ $('audioMode').textContent=$(id).textContent+' · 静音预览'
  for(const b of Object.values(buttons))b.setAttribute('aria-pressed','false')
  playback(false);redraw()
 }
@@ -222,7 +222,7 @@ function redraw(){
  const expression=dialogue.names[cue?.phase]||engine.expressionLabel(cue?.base??player.id,cue?.age??player.age)
  if($('expression').value!==expression)$('expression').value=expression
  const a=lib.actions[player.id],last=a.markers?.findLast(m=>t>=m[0])
- $('active').textContent=state.bones?(grip>.99?'轻扶围巾':grip>.01?'松手 / 回位':'自由活动'):cue?(holding&&cue.phase==='reply'?'挥手问候':dialogue.labels[cue.phase]):(last?last[1]:a.title)
+ $('active').textContent=state.bones?(grip>.99?'轻扶围巾':grip>.01?'松手 / 回位':'自由活动'):cue?(holding==='reentry'?dialogue.reentryLabel(cue):holding&&cue.phase==='reply'?'挥手问候':dialogue.labels[cue.phase]):(last?last[1]:a.title)
  dirty=false
 }
 function focusFace(active){
@@ -390,7 +390,9 @@ function frame(now){
  if(!paused&&!document.hidden){
     if(dubbed)seek(audio.currentTime)
     else if(holding){
-      const next=clock+dt*speed
+      // A stalled paint must not skip the whole reversal. Only slow down
+      // a silent replay. Seeks and the audio-driven clock stay exact.
+      const next=clock+Math.min(dt,.08)*speed
       seek(repeat?next%duration():next)
     }else player.advance(dt*speed,repeat)
     if(!repeat&&current()>=duration())playback(true)
@@ -399,7 +401,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({variant:model.scarfB?'B':'A',renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:holding?'sustain':rehearsing?'conversation':player.id,held:sceneState()?.held??player.held,phase:sceneState()?.phase,age:current(),duration:duration(),paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(sceneState()?.raw??player.sample()),...config()})
+window.inspectPose=()=>({variant:model.scarfB?'B':'A',renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:holding||(rehearsing?'conversation':player.id),held:sceneState()?.held??player.held,phase:sceneState()?.phase,age:current(),duration:duration(),paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(sceneState()?.raw??player.sample()),...config()})
 layout();changeView('dawn');choose('idle',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})
