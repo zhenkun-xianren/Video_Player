@@ -8,6 +8,13 @@ function setup($,host,commit,download){
  const dialog=$('packDialog'),canvas=$('mixStage'),ctx=canvas.getContext('2d')
  const presets=global.QG_MIXES.actions,rows=[],tabs=[]
  const from=$('mixFrom'),cut=$('mixCut')
+ const orient=$('mixOrient'),incline=$('mixIncline')
+ function posture(){
+   const turn=+orient.value,bend=+incline.value
+   $('orientValue').textContent=turn?(turn>0?'向右 ':'向左 ')+Math.abs(turn)+'%':'居中'
+   $('inclineValue').textContent=bend?(bend>0?'前俯 ':'抬头 ')+Math.abs(bend)+'%':'自然'
+ }
+ orient.oninput=incline.oninput=()=>{posture();markDirty()}
  let preview=null
  let active=false,library,trial,playing=false,t=0,last=0,frame,dirty=true
  function message(s,error=false){$('mixResult').textContent=s;$('mixResult').dataset.error=String(error)}
@@ -36,7 +43,8 @@ function setup($,host,commit,download){
    frame=requestAnimationFrame(tick)
  }
  function timing(){
-   const total=Math.max(0,...rows.map(r=>r.source.value?Number(r.at.value)+Number(r.span.value):0))
+   const total=Math.max(0,...rows.map(r=>r.source.value?Number(r.at.value)+Number(r.span.value):0))||
+     (+orient.value||+incline.value?3.6:0)
    for(const r of rows){
      r.at.disabled=r.span.disabled=!r.source.value
      r.bar.style.marginLeft=(r.source.value?100*r.at.value/(total||1):0)+'%'
@@ -90,6 +98,11 @@ function setup($,host,commit,download){
    let id=a.id,n=2
    while(Object.hasOwn(library.actions,id))id=a.id+'_'+n++
    $('mixId').value=id;$('mixTitle').value=a.title
+   for(const [el,name]of [[orient,'orient'],[incline,'incline']]){
+     const peak=a.tracks?.[name]?.find(([,value])=>value)
+     el.value=peak?Math.round(peak[1]*100):0
+   }
+   posture()
    for(const row of rows){
      const clip=a.clips.find(c=>c.zones.includes(row.zone))
      row.source.value=clip?.action??''
@@ -110,8 +123,14 @@ function setup($,host,commit,download){
      if(found)found.zones.push(r.zone)
      else clips.push({action,at,span,zones:[r.zone]})
    }
-   if(!clips.length)throw Error('至少选择一个动作来源。')
-   return {id:$('mixId').value.trim(),title:$('mixTitle').value.trim(),duration:timing(),clips}
+   const duration=timing()
+   if(!clips.length&&!duration)throw Error('请选择一个动作来源，或调节转身、俯仰。')
+   const tracks=QigongCoordination.tracks(duration,+orient.value/100,+incline.value/100)
+   const body=rows.find(r=>r.zone==='body').source.value
+   if(body&&library.actions[body].parts.some(([,k])=>library.curves[k].tracks.some(k=>Object.hasOwn(tracks,k))))
+     throw Error('躯干来源已包含同一条转身或俯仰轨迹。请把对应滑块调回 0，或更换躯干来源。')
+   return {id:$('mixId').value.trim(),title:$('mixTitle').value.trim(),duration,clips,
+     ...(Object.keys(tracks).length?{tracks}:{})}
  }
  function execute(mode){
    pause()

@@ -6,7 +6,7 @@
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 46 46" width="40" height="40" fill="none"><rect x="1" y="1" width="44" height="44" rx="14" fill="#992f57"/><path d="M23 6C25 18 28 21 40 23Q25 25 23 40C21 28 18 25 6 23Q21 21 23 6" fill="#ffedc5"/><path d="M11 13Q9 29 33 35M13 11Q32 12 35 32" stroke="#f8c3be" stroke-width="1.55" stroke-linecap="round"/><circle cx="11" cy="12" r="2.5" fill="#fff"/><circle cx="35" cy="34" r="2.5" fill="#fff"/></svg>
-<h1>七宫动作工坊</h1><b>v0.7.13</b></div>
+<h1>七宫动作工坊</h1><b>v0.7.14</b></div>
 <div class="headinfo"><button id="extensions" aria-haspopup="dialog">动作扩展</button><button id="dub" aria-pressed="false" title="从头播放带日语配音的组合演示"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg><span>日语播报</span></button><i></i><button id="full" title="全屏显示" aria-label="全屏显示" data-icon="full"></button></div></header>
 <dialog id="packDialog" aria-labelledby="packTitle">
   <div class="packHeading"><h2 id="packTitle">动作扩展</h2><button id="packClose" aria-label="关闭动作扩展">×</button></div>
@@ -28,12 +28,17 @@
     <div id="targetPresets" role="group" aria-label="目标示例"></div>
     <div class="mixInfo"><label>动作名称<input id="targetName" maxlength="48"></label><label>动作编号<input id="targetId" maxlength="42" spellcheck="false"></label></div>
     <div id="targetHands"></div>
+    <div id="followModes" role="group" aria-label="全身联动">
+      <button data-follow="auto" aria-pressed="true">全身随动</button>
+      <button data-follow="viewer" aria-pressed="false">看向观众</button>
+      <button data-follow="off" aria-pressed="false">旧版姿态</button>
+    </div>
     <div id="targetTimes">
       <label>伸手 (秒)<input id="targetRise" type="number" min=".3" step=".05" max="15" value="1.15"></label>
       <label>停留 (秒)<input id="targetHold" type="number" min="0" step=".05" max="25" value=".77"></label>
       <label>收手 (秒)<input id="targetFall" type="number" min=".3" step=".05" max="15" value="1.18"></label>
     </div>
-    <div class="mixHint"><label><input type="checkbox" id="targetGuides" checked> 显示目标与手臂骨架</label><strong id="targetTotal"></strong></div>
+    <div class="mixHint"><label><input type="checkbox" id="targetGuides" checked> 显示目标与全身骨架</label><strong id="targetTotal"></strong></div>
     <output id="targetResult" role="status"></output>
     <div class="mixButtons"><button id="targetTest">试播动作</button><button id="targetDownload">下载 JSON</button><button id="targetAdd">加入并播放</button></div>
    </div>
@@ -56,7 +61,11 @@
     <div class="mixInfo"><label>动作名称<input id="mixTitle" maxlength="48"></label><label>动作编号<input id="mixId" maxlength="48" spellcheck="false"></label></div>
     <div class="mixColumns"><span>身体分区</span><span>动作来源</span><span>开始 (秒)</span><span>时长 (秒)</span></div>
     <div id="mixRows"></div>
-    <div class="mixHint"><span>左右以人物自身为准</span><strong id="mixDuration"></strong></div>
+    <div class="mixPosture">
+      <label>转身<input id="mixOrient" type="range" min="-100" max="100" step="1" value="0"><output id="orientValue"></output></label>
+      <label>俯仰<input id="mixIncline" type="range" min="-100" max="100" step="1" value="0"><output id="inclineValue"></output></label>
+    </div>
+    <div class="mixHint"><span>手臂按人物自身，转身按画面方向</span><strong id="mixDuration"></strong></div>
     <output id="mixResult" role="status"></output>
     <div class="mixButtons"><button id="mixTest">试播组合</button><button id="mixDownload">下载 JSON</button><button id="mixAdd">加入并播放</button></div>
    </div>

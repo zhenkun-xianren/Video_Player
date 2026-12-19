@@ -152,20 +152,22 @@ function compile(model,lib,pack){
      track(channel,keys)
    }
    for(const c of a.contacts??[]){
-     fields(c,['hand','point','target','keys','mode'],id)
+     fields(c,['hand','point','target','keys','mode','follow'],id)
      check(c.mode===undefined||c.mode==='reach',id+' 未知接触模式')
      check(['R','L'].includes(c.hand)&&['palm','thumb','index','middle','ring','little'].includes(c.point),id+' 手或指尖无效')
      check(validName(c.target)&&own(B.targets,c.target),id+' 锚点不存在 '+c.target)
      check(!(c.hand==='L'&&B.targets[c.target].joint),id+' 不能把手绑定到自身手肘')
      const dest=B.targets[c.target],spatial=dest.bone==='stage'||c.mode==='reach'
+     check(c.follow===undefined||(spatial&&['auto','off','viewer'].includes(c.follow)),id+' 全身联动模式无效')
+     const follow=c.follow??'auto'
      if(spatial){
        check(!dest.joint,id+' 空间目标不能依赖另一条手臂')
        B.spatial=true
      }
-     let binding=B.bindings.find(b=>b.hand===c.hand&&b.point===c.point&&b.target===c.target&&!!b.spatial===spatial)
+     let binding=B.bindings.find(b=>b.hand===c.hand&&b.point===c.point&&b.target===c.target&&!!b.spatial===spatial&&(b.follow??'auto')===follow)
      if(!binding){
        const channel='kitContact'+B.bindings.length
-       binding={hand:c.hand,point:c.point,target:c.target,channel,...(spatial?{spatial:true}:{})}
+       binding={hand:c.hand,point:c.point,target:c.target,channel,...(spatial?{spatial:true,follow}:{})}
        B.bindings.push(binding)
        lib.channels.push(channel);model.limits[channel]=[0,1]
      }

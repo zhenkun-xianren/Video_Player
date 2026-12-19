@@ -29,6 +29,13 @@
         406,
         233
       ]
+    },
+    "lowR": {
+      "bone": "stage",
+      "at": [
+        107,
+        331
+      ]
     }
   },
   "actions": [
@@ -158,6 +165,37 @@
           "hand": "L",
           "point": "index",
           "target": "temple",
+          "mode": "reach",
+          "keys": [
+            [
+              0,
+              0
+            ],
+            [
+              1.15,
+              1
+            ],
+            [
+              1.92,
+              1
+            ],
+            [
+              3.1,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aimLow",
+      "title": "俯身指向",
+      "duration": 3.1,
+      "contacts": [
+        {
+          "hand": "R",
+          "point": "index",
+          "target": "lowR",
           "mode": "reach",
           "keys": [
             [

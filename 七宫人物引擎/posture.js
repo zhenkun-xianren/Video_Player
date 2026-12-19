@@ -34,8 +34,9 @@ function stance(model,p,torso,translate,mul,about,load=balance(model,p)){
  const dy=flex*kneeBend
  // Counter-turn the waist between the collar and the pelvis. The neck,
  // shoulder sockets and both hand targets stay on their original chains.
- const curve=.27*p.weight-.09*p.lean
- const waist=about(mul(translate(curve,-.15*flex),torso),[246,292],-.17*p.turn-.32*load.roll)
+ const twist=p.support?.twist||0
+ const curve=.27*p.weight-.09*p.lean-1.55*twist
+ const waist=about(mul(translate(curve,-.15*flex),torso),[246,292],-.17*p.turn-.32*load.roll-1.5*twist)
  return {knees:translate(dx,dy),waist}
 }
 // A sustained pose settles into support once. No periodic body-rocking

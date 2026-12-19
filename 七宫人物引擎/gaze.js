@@ -72,6 +72,12 @@ function solve(q,indexTip,base){
  const lock=clamp(1-follow)
  dx-=lock*(.037*p.turn+.005*(p.weight+p.lean))
  dy-=lock*.024*p.bow
+ // A spatial target takes precedence over the torso counter-rotation.
+ // User-directed gaze (viewer or pointer) still has final authority.
+ if(p.attention){
+   const [x,y,w]=p.attention
+   dx+=(x-dx)*w;dy+=(y-dy)*w
+ }
  if(p.look){
    const [x,y,w]=p.look
    dx+=(x-dx)*w;dy+=(y-dy)*w

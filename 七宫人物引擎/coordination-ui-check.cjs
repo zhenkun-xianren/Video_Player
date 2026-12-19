@@ -1,0 +1,90 @@
+const {chromium}=require('playwright'),{pathToFileURL}=require('node:url')
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict')
+const {root}=require('./b-local.cjs'),version=require('./package.json').version
+const out=path.join(root,'Previews',version),report=path.join(root,'Reports',version)
+async function main(){
+ const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--mute-audio','--enable-unsafe-swiftshader']})
+ try{
+   const errors=[],web=[],widths=[]
+   const page=await b.newPage({viewport:{width:1366,height:820}})
+   page.on('pageerror',e=>errors.push(e.message))
+   page.on('request',r=>{if(/^https?:/.test(r.url()))web.push(r.url())})
+   await page.goto(pathToFileURL(path.join(out,'七宫动作工坊.html')).href)
+   const click=id=>page.click('#'+id)
+   const change=(id,value)=>page.evaluate(([key,n])=>{
+     const s=document.getElementById(key)
+     s.value=n;s.dispatchEvent(new Event('input',{bubbles:true}))
+   },[id,value])
+   const mode=v=>page.locator('[data-follow="'+v+'"]').click()
+   async function download(id){
+     const pending=page.waitForEvent('download')
+     await click(id)
+     const item=await pending
+     return JSON.parse(fs.readFileSync(await item.path()))
+   }
+   const state=async()=>{await change('time',1.6);return page.evaluate(()=>{
+     const p=inspectPose()
+     return {id:p.id,turn:p.raw.orient,dip:p.raw.incline,gaze:p.gaze,gap:p.actionContacts[0]?.gap}
+   })}
+   await page.waitForFunction(()=>window.inspectPose)
+   await click('extensions');await click('packTargets')
+   await page.locator('#targetPresets button').nth(4).click()
+   await mode('off')
+   const legacy=await download('targetDownload')
+   assert.equal(legacy.actions[0].contacts[0].follow,'off')
+   await mode('auto');await click('targetTest')
+   await change('targetTime',1.72)
+   assert.equal(await page.locator('#targetInfoR').innerText(),'已到达')
+   await page.screenshot({path:path.join(out,'低位试播.png')})
+   await mode('viewer')
+   const fixed=await download('targetDownload')
+   assert.equal(fixed.actions[0].contacts[0].follow,'viewer')
+   await click('targetAdd')
+   const held=await state()
+   assert(held.gap<1e-6&&Math.hypot(...held.gaze)<1e-6,JSON.stringify(held))
+   await page.reload();await page.waitForFunction(()=>window.inspectPose)
+   await click('extensions')
+   await page.setInputFiles('#packFile',{name:'viewer.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixed))})
+   await page.click('[data-action="aimLow"]')
+   assert.deepEqual(await state(),held)
+   await click('extensions');await click('packMix')
+   await page.locator('#mixPresets button').nth(3).click()
+   await change('mixTime',1.84)
+   await page.screenshot({path:path.join(out,'侧身行礼.png')})
+   const preset=await download('mixDownload')
+   assert.deepEqual(preset.actions[0].tracks,require('./posture-examples.json').actions[0].tracks)
+   await page.fill('#mixId','customBend')
+   await change('mixOrient',54);await change('mixIncline',73)
+   await click('mixTest')
+   assert.equal(await page.getAttribute('#mixResult','data-error'),'false')
+   const custom=await download('mixDownload')
+   await click('mixAdd')
+   const installed=await state()
+   assert(installed.id==='customBend'&&installed.turn===.54&&installed.dip===.73,JSON.stringify(installed))
+   await page.reload();await page.waitForFunction(()=>window.inspectPose)
+   await click('extensions')
+   await page.setInputFiles('#packFile',{name:'posture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(custom))})
+   await page.click('[data-action="customBend"]')
+   assert.deepEqual(await state(),installed)
+   await click('extensions');await click('packMix')
+   await page.selectOption('#mixSource-body','customBend')
+   await change('mixOrient',40);await click('mixTest')
+   assert.equal(await page.getAttribute('#mixResult','data-error'),'true')
+   await change('mixOrient',0);await click('mixTest')
+   assert.equal(await page.getAttribute('#mixResult','data-error'),'false')
+   for(const width of [1366,810,390,350]){
+     await page.setViewportSize({width,height:800})
+     const overflow=await page.evaluate(()=>{
+       const d=document.querySelector('#packDialog'),bar=document.getElementById('mixOrient')
+       return [d.scrollWidth-d.clientWidth,bar.getBoundingClientRect().width]
+     })
+     assert(overflow[0]<=1&&overflow[1]>40,width+' '+overflow)
+     widths.push([width,...overflow])
+   }
+   assert.deepEqual(errors,[]);assert.deepEqual(web,[])
+   fs.mkdirSync(report,{recursive:true})
+   fs.writeFileSync(path.join(report,'coordination-ui-check.json'),JSON.stringify({held,custom,installed,widths,roundTrip:true,viewerRoundTrip:true},null,2))
+   console.log('PASS coordination, gaze modes, body tracks, reimport, overlap, 4 layouts')
+ }finally{await b.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

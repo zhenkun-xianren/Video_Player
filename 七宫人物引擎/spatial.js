@@ -2,6 +2,7 @@
 // mirrored coordinate system: positive x points away from the chest.
 ;(function(global){
 'use strict'
+const coordination=typeof module==='object'?require('./coordination.js'):global.QigongCoordination
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const ease=x=>(x=clamp(x),x*x*(3-2*x))
 const mix=(x,y,t)=>x+(y-x)*t
@@ -15,7 +16,8 @@ const weight=(p,b)=>clamp((p[b.channel]||0)*(1-(p.bManual||0)))
 // moving bone or mesh later, with no feedback from the previous frame.
 function prepare(model,raw){
  const B=model.scarfB
- if(!B?.spatial)return raw
+ if(!B)return raw
+ if(!B.spatial)return raw.orient||raw.incline?coordination.apply(model,raw,[]):raw
  let p,total=0,x=0,y=0
  for(const spec of B.bindings){
    if(!spec.spatial)continue
@@ -32,12 +34,12 @@ function prepare(model,raw){
    x+=lead*clamp(dx/139,-1,1);y+=lead*clamp(dy/142,-1,1)
    total+=lead
  }
- if(!p)return raw
+ if(!p)return raw.orient||raw.incline?coordination.apply(model,raw,[]):raw
  x/=Math.max(1,total);y/=Math.max(1,total)
  for(const [k,value]of Object.entries({weight:8.6*x,lean:11*x,turn:6*x,roll:1.9*x,drop:3*y})){
    p[k]=clamp(p[k]+value,...model.limits[k])
  }
- return p
+ return coordination.apply(model,p,B.bindings)
 }
 function request(model,p,side){
  if(!model.scarfB.spatial)return null

@@ -18,6 +18,10 @@ function tracks(meta,lib){
  // clock already preserves its endpoints on pause, seek and interruption.
  lib.curves.greetingHand.delays={...lib.curves.greetingHand.delays,
    thumbBend:.006,middleBend:.055,ringBend:.092,littleBend:.137}
+ for(const k of ['orient','incline']){
+   lib.channels.push(k)
+   meta.limits[k]=[-1,1]
+ }
  const actions={
    wave:['Bwave',[[.13,0],[.38,.28],[.69,.83],[.88,1],[2.68,1],[2.98,.7],[3.34,.05]]],
    lift:['Bwave',[[.11,0],[.36,.28],[.75,1],[1.97,1],[2.48,.2]]],

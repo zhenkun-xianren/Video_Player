@@ -33,7 +33,7 @@ async function main(){
      g.fillStyle='#fffbf9';g.fillRect(0,0,1280,900)
      g.drawImage(surface,24,24,568,852)
      title('七宫动作工坊    /    空间目标',628,59,22,'#8c3256',true)
-     title('0'+(i+1)+'    /    04',1240,59,19,'#896476',true,'right')
+     title(String(i+1).padStart(2,'0')+'    /    '+String(example.actions.length).padStart(2,'0'),1240,59,19,'#896476',true,'right')
      title(a.title,627,123,39,'#422338',true)
      title(t<keys[1][0]?'伸手':t<keys[2][0]?'停留':'收手',1240,119,23,'#9c2e55',true,'right')
      g.save();g.translate(628,152);g.scale(1.4,1.4);g.translate(-21,-44)

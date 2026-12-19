@@ -6,6 +6,13 @@ function setup($,host,commit,download){
  const kit=global.QigongActionKit,rig=global.Qigong,examples=global.QG_TARGETS
  const dialog=$('packDialog'),canvas=$('targetCanvas'),ctx=canvas.getContext('2d')
  const inputs=$('targetBuilder'),clock=$('targetTime'),toggle=$('targetPause')
+ let follow='auto'
+ const modes=[...$('followModes').querySelectorAll('button')]
+ function mode(v){
+   follow=v
+   for(const btn of modes)btn.setAttribute('aria-pressed',String(btn.dataset.follow===v))
+ }
+ for(const btn of modes)btn.onclick=()=>{mode(btn.dataset.follow);change()}
  const rows=[],presets=[],colors={R:'#a92f62',L:'#17736e'}
  let shown=false,playing=false,last=0,t=0,frame,selected,base,draw,trial,drag=null
  const pad=v=>Number(v.toFixed(4))
@@ -50,6 +57,7 @@ function setup($,host,commit,download){
  }
  function paint(scene,model,p,staticPose){
    const q=scene(ctx,p,{backdrop:host.background()})
+   if($('targetGuides').checked)QigongCoordination.guides(ctx,rig,model,q)
    for(const r of rows){
      if(!r.on.checked){r.feedback.textContent='跟随原姿势';continue}
      const target=r.source.value==='stage'?[+r.x.value,+r.y.value]:kit.anchor(model,q,r.source.value)
@@ -95,7 +103,7 @@ function setup($,host,commit,download){
      const keys=[[0,0],[up,1]]
      if(stay>0)keys.push([pad(up+stay),1])
      keys.push([duration,0])
-     contacts.push({hand:r.hand,point:r.point.value,target,mode:'reach',keys})
+     contacts.push({hand:r.hand,point:r.point.value,target,mode:'reach',follow,keys})
    }
    if(!contacts.length)throw Error('请启用一只手或两只手。')
    return {schema:1,rig:'daily-b',anchors,actions:[{id,title,duration,contacts}]}
@@ -128,7 +136,7 @@ function setup($,host,commit,download){
      $('targetTotal').textContent='总长 '+a.duration.toFixed(2)+' 秒'
      const miss=rows.find(r=>r.on.checked&&r.error>=.08)
      if(miss)say(miss.title+'够不到目标，请往肩膀附近移动，或换另一只手。',true)
-     else say('直接拖动圆环或点击画面调整落点。取消勾选可隐藏辅助线。')
+     else say(follow==='auto'?'拖动圆环调整目标。视线会跟随画面定点，接触脸部时保持正视。':follow==='viewer'?'身体跟随目标，眼睛看向观众。':'沿用 V0.7.13 的重心和视线处理，便于对照。')
    }catch(e){say(e.message,true)}
  }
  function sample(){
@@ -169,6 +177,7 @@ function setup($,host,commit,download){
    let id=a.id,n=2
    while(Object.hasOwn(base.lib.actions,id))id=a.id+'_'+n++
    $('targetId').value=id;$('targetName').value=a.title
+   mode(a.contacts[0].follow||'auto')
    const keys=a.contacts[0].keys
    $('targetRise').value=keys[1][0];$('targetHold').value=pad(keys[2][0]-keys[1][0])
    $('targetFall').value=pad(a.duration-keys[2][0])

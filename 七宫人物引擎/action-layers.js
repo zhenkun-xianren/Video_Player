@@ -5,7 +5,7 @@
 'use strict'
 const zones={
  head:['lean','bow','tilt'],
- body:['weight','drop','roll','turn','hair','hem','scarf'],
+ body:['weight','drop','roll','turn','hair','hem','scarf','orient','incline'],
  armR:['clavR','upper','fore','palm','fanR','palmTurn','palmPitch','cup','thumbBend','indexBend','middleBend','ringBend','littleBend','Bwave','Boffer','Bbrace','Bchat'],
  armL:['clavL','upperL','foreL','palmL','fanL','palmTurnL','palmPitchL','cupL','thumbBendL','indexBendL','middleBendL','ringBendL','littleBendL','pinL','reachDepthL','Bear','Bchin','Bshow'],
  feet:['stride','heelR','heelL'],

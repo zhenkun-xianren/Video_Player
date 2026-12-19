@@ -7,6 +7,14 @@
 #packDialog.composing #packTabs{width:243px;margin:-39px auto 21px}
 #mixBuilder:not([hidden]){display:grid;grid-template-columns:minmax(235px,36%) 1fr;gap:24px;align-items:center}
 .mixMonitor,.mixEditor{min-width:0}
+.mixPosture,#followModes{display:flex;gap:8px;align-items:center;background:#f8eff2;border-radius:11px;padding:6px 9px;margin:10px 0}
+.mixPosture label{display:flex;flex:1;align-items:center;gap:6px;white-space:nowrap;font-size:12px;color:#713b53;min-width:0}
+.mixPosture output{font-variant-numeric:tabular-nums;font-size:11px;min-width:57px;color:#902b56;text-align:right}
+.mixEditor .mixPosture input{height:24px;min-width:42px;flex:1;padding:0;accent-color:#983159}
+#followModes{padding:4px;gap:4px}
+#followModes button{flex:1;padding:7px 4px;font-size:12px;color:#714359;border-radius:8px}
+#followModes button[aria-pressed=true]{background:white;color:#912c56;font-weight:600;box-shadow:0 1px 4px #41223b17}
+@media(max-width:520px){.mixPosture{display:grid;gap:3px}.mixPosture label{width:100%}}
 .mixJoin{display:grid;grid-template-columns:minmax(0,1fr) 85px;gap:10px;border-top:1px solid #efdee2;padding-top:9px}
 .mixJoin label{display:grid;justify-content:stretch;gap:4px;min-width:0;color:#775466;font-size:12px}
 .mixJoin select,.mixJoin input{font:inherit;color:#4e3343;background:white;min-width:0;border-radius:8px;border:1px solid #e3c7d1;padding:6px;width:100%}

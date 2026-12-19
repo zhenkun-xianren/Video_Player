@@ -94,8 +94,10 @@ function solve(model,p,stance,translate,mul,about){
    // connected to the exact positions of the shin and shoe.
    const free=model.scarfB?.stance?.transfer?air:0
    const grounded=model.scarfB?.stance?.transfer?swing(unit(-sign*p.stride)):0
-   const kneeX=x0+.30*dx+sign*(1.5*air-3.6*heel+3.1*free+1.15*grounded)+.52*load
-   const kneeY=y0+sign*load*1.6+.22*floor-6.1*heel-5.2*air-4.1*free+1.0*grounded
+   const link=p.support
+   const flex=link?link.flex*(1-.30*sign*link.bias):0
+   const kneeX=(link?1.65*link.bias+sign*1.88*flex:0)+x0+.30*dx+sign*(1.5*air-3.6*heel+3.1*free+1.15*grounded)+.52*load
+   const kneeY=(link?sign*1.1*link.bias-2.2*flex:0)+y0+sign*load*1.6+.22*floor-6.1*heel-5.2*air-4.1*free+1.0*grounded
    out['shin'+side]=segment(j['knee'+side],j['ankle'+side],kneeX,kneeY,shoe)
    out['shoe'+side]=shoe
    out['knee'+side]=translate(kneeX,kneeY)
