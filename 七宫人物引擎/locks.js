@@ -33,10 +33,10 @@ const bands=[[-1,1],[-.77,.72],[-.48,-.18]]
 // Pin the root and its tangent to the visible painted strand. The layer
 // boxes are the same UV coordinates used by the runtime and Blender.
 const parents=['arcR','arcR','rollR','arcL','rollL','coilL','coilL']
-function attach(skin,parts){
- const model={layers:Object.fromEntries(parts.map(({id,box})=>[id,{box}]))}
+function attach(skin,parts,surface=null){
+ const model=surface||{layers:Object.fromEntries(parts.map(({id,box})=>[id,{box}]))}
  return guides.map(({origin:[x,y],id})=>{
-   const name=parents[id]
+   const name=surface?'head':parents[id]
    const root=skin.pin(model,name,[x,y])
    const along=skin.pin(model,name,[x+5,y]),across=skin.pin(model,name,[x,y+5])
    return q=>{

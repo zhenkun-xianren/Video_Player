@@ -7,6 +7,7 @@ const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
+const surface=isNode?require('./b-hair.js'):global.QigongBHair
 const lockRig=isNode?require('./locks.js'):global.QigongLocks
 const cuffs=isNode?require('./sleeve-contact.js'):global.QigongSleeveContact
 const hand=base.handModel,xy=base.xy,rad=Math.PI/180
@@ -236,13 +237,13 @@ function retarget(model,raw){
    digits.rim=[2*(o[0]-x),2*(o[1]-y),2*(u[0]-o[0]),2*(u[1]-o[1]),
      2*(v[0]-o[0]),2*(v[1]-o[1])]
  }
- q.hairContact=hair.solve(model,q)
+ q.hairContact=(model.scarfB.stance.hairSurface?surface:hair).solve(model,q)
  return q
 }
 function draw(g,model,images,p){
  p={...p,scarfB:true}
  const q=retarget(model,p)
- if(p.wind&&p.flyaways!==false)lockRig.draw(g,base.looseHair(q),p.wind)
+ if(p.wind&&p.flyaways!==false)lockRig.draw(g,model.scarfB.stance.hairSurface?surface.looseHair(model,q):base.looseHair(q),p.wind)
  if(skin.gpu(g,model,images,p,q))q.renderer='WebGL2'
  else{
    q.renderer='CPU'
@@ -260,8 +261,15 @@ function draw(g,model,images,p){
 function create(model,lib){
  return base.create(model,lib,(model,hz,seed)=>{
    const step=cuffs.simulator(model,hz,seed)
-   return skeleton=>step(fitArms(model,skeleton))
- })
+   return skeleton=>{
+     const q=fitArms(model,skeleton),flow=step(q)
+     if(model.scarfB.stance.hairSurface){
+       q.pose.sleeveFlow=flow
+       cuffs.solve(model,q)
+     }
+     return flow
+   }
+ },model.scarfB.stance.hairSurface?surface:null)
 }
 const api={...base,create,solve:retarget,draw}
 if(isNode)module.exports=api

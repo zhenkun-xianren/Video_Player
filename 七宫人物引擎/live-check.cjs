@@ -35,6 +35,7 @@ const test=async()=>{
    assert.equal((await inspect()).clip.sleeveFlow,true)
    assert.equal((await inspect()).clip.sustained,true)
    assert.equal((await inspect()).clip.reentry,true)
+   assert.equal((await inspect()).clip.hairSurface,true)
    // Exercise the actual worklet and UI with Chromium's fake microphone.
    // Hold the VAD decision until the previous 2.5 s gesture would have ended.
    let hearing=false
@@ -112,6 +113,10 @@ const test=async()=>{
      }
      assert(frame.face[['listen','think','wave'].indexOf(base)]>.68)
    }
+   await tab.goto(origin+'/?sync=1&rig=078#outfit=normal')
+   await tab.waitForFunction(()=>window.companion)
+   assert.equal((await inspect()).clip.reentry,true)
+   assert.equal((await inspect()).clip.hairSurface,undefined)
    await tab.goto(origin+'/?sync=1&rig=077#outfit=normal')
    await tab.waitForFunction(()=>window.companion)
    assert.equal((await inspect()).clip.sustained,true)
@@ -154,7 +159,7 @@ const test=async()=>{
    assert.deepEqual(errors,[])
    const dir=path.join(root,'Reports',version)
    fs.mkdirSync(dir,{recursive:true})
-   fs.writeFileSync(path.join(dir,'live-check.json'),JSON.stringify({...status,interrupted:true,rollback066:true,rollback070:true,rollback071:true,rollback072:true,rollback073:true,rollback074:true,rollback075:true,rollback076:true,rollback077:true,classic:true},null,2))
+   fs.writeFileSync(path.join(dir,'live-check.json'),JSON.stringify({...status,interrupted:true,rollback066:true,rollback070:true,rollback071:true,rollback072:true,rollback073:true,rollback074:true,rollback075:true,rollback076:true,rollback077:true,rollback078:true,classic:true},null,2))
    console.log('PASS: live audio, interrupt, old renderer')
  }finally{if(browser)await browser.close();child.kill()}
 }

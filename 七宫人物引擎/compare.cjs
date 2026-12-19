@@ -8,9 +8,9 @@ const output=path.join(root,'Previews',require('./package.json').version)
 const font='C:/Windows/Fonts/msyh.ttc'
 if(fs.existsSync(font))GlobalFonts.registerFromPath(font,'StudioText')
 async function main(){
- if(!process.argv[2])throw Error('Provide V0.7.7 source directory')
+ if(!process.argv[2])throw Error('Provide V0.7.8 source directory')
  const old=path.resolve(process.argv[2])
- if(require(path.join(old,'package.json')).version!=='0.7.7')throw Error('Expected V0.7.7')
+ if(require(path.join(old,'package.json')).version!=='0.7.8')throw Error('Expected V0.7.8')
  const sessions=await Promise.all([require(path.join(old,'b-local.cjs')).read(),read()])
  const stages=sessions.map(({rig,meta,imgs},i)=>require(i?'./scene.js':path.join(old,'scene.js'))(rig,meta,imgs))
  const take=require('./take.cjs').take(),prior=require(path.join(old,'take.cjs')).take()
@@ -25,17 +25,23 @@ async function main(){
  const {ctl,meta,lib}=sessions[1],replay=sustained?silent(ctl,meta,lib):dialogue.rehearsal(ctl,meta,lib,take)
  fs.mkdirSync(output,{recursive:true})
  const fingers=process.argv.includes('--fingers')
- const sleeves=process.argv.includes('--sleeves')
+ const hair=process.argv.includes('--hair')
+ const sleeves=hair||process.argv.includes('--sleeves')
  // Half-speed, 2 seconds of source time per view. Keep the camera fixed
  // on the B shoulder so that the moving edge remains easy to compare.
- const shots=[
+ const shots=hair?[
+   [.64,337,176,'侧耳倾听 · 手指拨开发束'],
+   [4.15,334,184,'转入思考 · 发梢回落'],
+   [9.87,132,183,'挥手 · 袖口带起卷发'],
+   [11.66,133,184,'收手 · 肩头与围巾']
+ ]:[
    [.52,320,235,'画面右侧 · 抬手停住'],
    [4.22,310,238,'画面右侧 · 转入思考'],
    [10.64,164,242,'画面左侧 · 挥手收势'],
    [13.91,320,246,'画面右侧 · 反向再落下']
  ]
  const close=sleeves||fingers||process.argv.includes('--arc')
- const file=path.join(output,reentry?'打断与回接_新旧对照.mp4':sustained?'长对话_倾听思考对照.mp4':sleeves?'衣袖回落_半速.mp4':fingers?'手指动作_半速.mp4':close?'耳边转下巴_半速.mp4':'B款_快速切换对照.mp4')
+ const file=path.join(output,hair?'发束与手臂_半速对照.mp4':reentry?'打断与回接_新旧对照.mp4':sustained?'长对话_倾听思考对照.mp4':sleeves?'衣袖回落_半速.mp4':fingers?'手指动作_半速.mp4':close?'耳边转下巴_半速.mp4':'B款_发束碰撞对照.mp4')
  const sheet=process.argv.includes('--sheet')
  const c=createCanvas(1200,sleeves||fingers?800:1070),g=c.getContext('2d')
  const cues={waiting:'等待开口',hearing:'侧耳倾听',thinking:'托肘抵颏',
@@ -58,13 +64,13 @@ async function main(){
    for(const i of [0,1]){
      const left=i*600
      g.fillStyle=i?'#94274f':'#665167';g.textAlign='left'
-     g.font='bold 22px StudioText';g.fillText(i?'V0.7.8':'V0.7.7',left+25,41)
-     g.font='22px StudioText';g.fillText(i?'B · 快速切换':'B · 调整前',left+152,41)
+     g.font='bold 22px StudioText';g.fillText(i?'V0.7.9':'V0.7.8',left+25,41)
+     g.font='22px StudioText';g.fillText(i?'B · 发束联动':'B · 调整前',left+152,41)
      g.textAlign='right';g.font='18px StudioText';g.fillStyle='#745468'
-     g.fillText(i?(sustained?phaseLabel:sleeves?'衣袖惯性':fingers?caption:s.base==='greet'?'松开围巾，抬手问候':cues[s.phase]):t.toFixed(2)+' s',left+575,40)
+     g.fillText(i?(sustained?phaseLabel:hair?'发梢与袖口':sleeves?'衣袖惯性':fingers?caption:s.base==='greet'?'松开围巾，抬手问候':cues[s.phase]):t.toFixed(2)+' s',left+575,40)
      g.save()
      g.beginPath();g.rect(left+(i?3:0),64,597,sleeves||fingers?632:891);g.clip()
-     const zoom=reentry?1.54:sustained?2.02:sleeves?3.24:fingers?5.35:close?2.24:1.24
+     const zoom=reentry?1.54:sustained?2.02:hair?2.72:sleeves?3.24:fingers?5.35:close?2.24:1.24
      g.translate(left+300,sleeves||fingers?380:64);g.scale(zoom,zoom)
      if(sleeves)g.translate(-shot[1],-shot[2])
      else if(fingers)g.translate(-centre[0],-centre[1])
@@ -78,7 +84,7 @@ async function main(){
      g.fillText(shot[3]+'     /     0.5×',600,744)
      g.fillStyle='#eadce3';g.fillRect(40,768,1120,7)
      g.fillStyle='#a72e59';g.fillRect(40,768,1120*frame/479,7)
-     const still={37:'抬臂',165:'披肩回落',328:'收手',385:'反向抬手',469:'宽袖摆动'}[frame]
+     const still=hair?{37:'拨开发束',165:'发梢回落',328:'挥手卷发',385:'手掌与头发',469:'肩头与围巾'}[frame]:{37:'抬臂',165:'披肩回落',328:'收手',385:'反向抬手',469:'宽袖摆动'}[frame]
      if(still)fs.writeFileSync(path.join(output,still+'近景.png'),c.toBuffer('image/png'))
      return
    }

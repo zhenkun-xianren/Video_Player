@@ -66,7 +66,8 @@ function solveSide(model,q,side){
  // upper sleeve hangs out of the side opening instead of going through
  // the vest. The shoulder and elbow stay fixed at the ends of this bow.
  const fullness=right?16*ease(q.pose.Bbrace,.45,1)*ease(ex-sx,-21,5):0
- return {sign,lift,flare,press,fold,compact,tuck,bend,deflection,opening,fullness,
+ const ring=[wx+dx-9*(a*fx-b*fy),wy+dy-9*(b*fx+a*fy)]
+ return {sign,lift,flare,press,fold,compact,tuck,bend,deflection,opening,fullness,ring,
    fx,fy,ux,uy,ex,ey,fore,upper}
 }
 // Damped followers at the controller's fixed rate. Position is stored

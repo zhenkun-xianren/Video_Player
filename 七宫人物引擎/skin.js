@@ -151,11 +151,18 @@ function mesh(model,k){
  cache[k]={verts,tri}
  return cache[k]
 }
-function bind([x,y,influences,part],q){
+function bind([x,y,influences,part,patch],q){
  let u=0,v=0
  for(const [key,weight] of influences){
    const a=q[key]
    u+=weight*(a[0]*x+a[2]*y+a[4]);v+=weight*(a[1]*x+a[3]*y+a[5])
+ }
+ if(patch&&q.hairContact?.offsets){
+   const field=q.hairContact.offsets
+   for(let i=0;i<patch.length;i+=2){
+     const delta=field[patch[i]],w=patch[i+1]
+     u+=delta[0]*w;v+=delta[1]*w
+   }
  }
  if(part&&q.sleeveContact?.deform)return q.sleeveContact.deform(part,x,y,u,v)
  return [u,v]

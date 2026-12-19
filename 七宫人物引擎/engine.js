@@ -74,7 +74,7 @@ function validate(model,lib){
    }
  }
 }
-function create(model,lib,sleeveSimulator=null){
+function create(model,lib,sleeveSimulator=null,surface=null){
  validate(model,lib)
  const channels=lib.channels
  const zero=()=>Object.fromEntries(channels.map(k=>[k,0]))
@@ -164,7 +164,7 @@ function create(model,lib,sleeveSimulator=null){
    }
    const bodySeed=seed&&transfers?{...seed,origin:moving(seed.origin),prev:moving(seed.prev)}:seed
    const hair=portrait.simulator(model.joints,hz,bodySeed),fabric=cloth.simulator(hz,bodySeed)
-   const contact=collision.simulator(model,hz,seed),compression=hairContact.simulator(model,hz,seed)
+   const contact=collision.simulator(model,hz,seed),compression=(surface||hairContact).simulator(model,hz,seed)
    return p=>{
      const body=moving(p),locks=hair(body),angles=fabric(body)
      // Estimate contacts without the user-controlled breeze. The final
@@ -173,10 +173,18 @@ function create(model,lib,sleeveSimulator=null){
      const free=skeleton(model,pose,true)
      const pressure=contact(free)
      pose.pressure=pressure
-     collision.solve(model,free)
-     portrait.solve(free,pose,translate,mul,about)
-     const result={locks,fabric:angles,pressure,hairLoad:compression(free)}
-     if(sleeves)result.sleeveFlow=sleeves(free)
+     free.clothContact=collision.solve(model,free)
+     const result={locks,fabric:angles,pressure}
+     if(surface){
+       // B calibrates the head and fits both hands during the sleeve
+       // step. Sample hair only after those final contact constraints.
+       result.sleeveFlow=sleeves(free)
+       result.hairLoad=compression(free)
+     }else{
+       portrait.solve(free,pose,translate,mul,about)
+       result.hairLoad=compression(free)
+       if(sleeves)result.sleeveFlow=sleeves(free)
+     }
      return result
    }
  }
@@ -689,7 +697,7 @@ function solve(model,raw){
  const finger=v=>handModel.world(model,handL,v,'L')
  q.gaze=gaze.solve(q,finger(index.world.at(-1)),finger(index.world[0]))
  portrait.solve(q,p,translate,mul,about)
- q.hairContact=hairContact.solve(model,q)
+ if(!model.scarfB?.stance?.hairSurface)q.hairContact=hairContact.solve(model,q)
  return q
 }
 function draw(g,model,images,p){
