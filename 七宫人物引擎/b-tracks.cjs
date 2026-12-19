@@ -6,12 +6,16 @@ function tracks(meta,lib){
  const j=meta.joints
  j.hip=[(j.hipR[0]+j.hipL[0])/2,j.hip[1]]
  meta.scarfB.stance={
-   transfer:true,handovers:true,
+   transfer:true,handovers:true,fingers:true,
    hip:240-j.hip[0],neck:248-j.neck[0],
    knees:237-(j.kneeR[0]+j.kneeL[0])/2,
    R:{ankle:217-j.ankleR[0],travel:16},
    L:{ankle:273-j.ankleL[0],travel:14}
  }
+ // Distinct initiation and settling times for a greeting. The clip
+ // clock already preserves its endpoints on pause, seek and interruption.
+ lib.curves.greetingHand.delays={...lib.curves.greetingHand.delays,
+   thumbBend:.006,middleBend:.055,ringBend:.092,littleBend:.137}
  const actions={
    wave:['Bwave',[[.13,0],[.38,.28],[.69,.83],[.88,1],[2.68,1],[2.98,.7],[3.34,.05]]],
    lift:['Bwave',[[.11,0],[.36,.28],[.75,1],[1.97,1],[2.48,.2]]],

@@ -10,7 +10,41 @@ const lerp3=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t))
 const plus=(a,b,t=1)=>a.map((v,i)=>v+t*b[i])
 const unit=v=>{const n=Math.hypot(...v)||1;return v.map(d=>d/n)}
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
-function solve(def,p,side='R'){
+// B has one hand resting on the scarf. The neutral, the supporting index
+// and any explicit hand override retain their calibrated contact points.
+// Apply secondary finger motion after the arm solve, in hand coordinates.
+function articulate(p,side){
+ const right=side==='R',suffix=right?'':'L',free=1-(p.bManual||0)
+ const wave=right?p.Bwave:0,listen=right?0:p.Bear,chin=right?0:p.Bchin
+ const amount=clamp(right?wave+p.Boffer+p.Bbrace:listen+chin+p.Bshow,0,1)
+ const yaw=p['palmTurn'+suffix]*rad
+ const edge=ease((Math.abs(sin(yaw))-.57)/.41)*ease(amount/.195)
+ const reach=right?wave:listen
+ const spread=ease((p['fan'+side]+.04)/.83)*reach
+ const turn=right?clamp(wave+p.Boffer,0,1):chin
+ const profile={edge:edge*free,spread:spread*free,reach:reach*free,
+    curl:amount*free}
+ // Hold a relaxed arc through pronation. A limit based only on the
+ // projected gap would curl the fingers again as soon as they overlap.
+ // The three release phases are ordered from middle to little finger.
+ for(const [i,name]of ['little','ring','middle'].entries()){
+   const key=name+'Bend'+suffix,original=p[key]
+   const start=[.028,.012,0][i],end=[.285,.239,.19][i]
+   const prepare=ease((turn-start)/(end-start))
+   const release=1-ease((turn-[.56,.48,.4][i])/.40)
+   const spreadCurl=spread*[.036,-.025,-.014][i]
+   const goal=[.355,.321,.262][i]
+   const arc=right?prepare*release:edge
+   const bend=original+spreadCurl
+   const limit=arc*ease((bend-goal+.10)/.20)
+   p[key]=mix(original,clamp(mix(bend,goal,limit),0,1),free)
+ }
+ const thumb='thumbBend'+suffix
+ const roll=right?ease(turn/.26)*(1-ease((turn-.4)/.59)):edge
+ p[thumb]=mix(p[thumb],clamp(p[thumb]+.11*roll-.046*spread-.068*wave*(1-spread)*(1-edge),0,1),free)
+ return profile
+}
+function solve(def,p,side='R',detail=null){
  const get=k=>p[k+(side==='R'?'':'L')]
  const yaw=get('palmTurn')*rad,pitch=get('palmPitch')*rad,cup=get('cup'),fan=p['fan'+side]
  const cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch)
@@ -26,14 +60,29 @@ function solve(def,p,side='R'){
  const joints=def.fingers.map((f,i)=>{
    const thumb=i===4
    const bend=clamp(get(f.id+'Bend')+.045*Math.max(-fan,0),0,1)
-   const spread=f.spread*fan*(1-.65*bend)
+   let spread=f.spread*fan*(1-.65*bend)
+   if(detail){
+     spread+=detail.spread*[-3.4,-1.6,1.2,0,6][i]
+     if(thumb)spread+=detail.reach*(21-15*detail.spread)+detail.edge*5
+   }
    const [x,y]=f.base,base=arch(x,y)
-   if(thumb){base[0]-=bend*1.65;base[2]+=1+3*bend}
+   if(thumb){
+     base[0]-=bend*1.65;base[2]+=1+3*bend
+     if(detail){
+       base[0]+=.25*detail.reach-.75*detail.edge
+       base[1]-=2.1*detail.edge
+       base[2]-=1.3*detail.reach
+     }
+   }
    const chain=[base],dirs=[],laterals=[]
    let angle=0
    for(let j=0;j<3;j++){
      const side=rad*(f.rest[j]+spread+(thumb?-70*bend:i===0?4*bend:i===3?-4*bend:0))
-     angle+=rad*(f.flex[j]*(.76-.48*Math.max(0,fan))+f.curl[j]*bend)
+     // The proximal joint leads a relaxed fold. Leave a soft bend at
+     // the distal joint when the other fingers gather under the chin.
+     const gather=detail&&i<3?detail.curl*ease((bend-.12)/.57):0
+     const offset=j===0?8:j===1?-5:-15
+     angle+=rad*(f.flex[j]*(.76-.48*Math.max(0,fan))+(f.curl[j]+offset*gather)*bend)
      const dir=[sin(side)*cos(angle),cos(side)*cos(angle),sin(angle)]
      dirs.push(dir)
      // Transport the lateral axis with the finger, even past a 90° curl.
@@ -42,7 +91,7 @@ function solve(def,p,side='R'){
    }
    return {name:f.id,chain,dirs,laterals,world:chain.map(rotate),tip:chain[3]}
  })
- return {joints,rotate,arch,yaw,pitch,cup,side}
+ return {joints,rotate,arch,yaw,pitch,cup,side,detail}
 }
 // Palm and dorsal surfaces come from the two hands of art/original.png.
 // The same UVs stay attached to each phalanx through pronation and flexion.
@@ -81,13 +130,13 @@ function build(def,p,pose=solve(def,p)){
            const [a,b,c]=local,h=b*sin(pitch)+c*cos(pitch)
            const u=a*cos(pose.yaw)+h*sin(pose.yaw)
            const v=b*cos(pitch)-c*sin(pitch)+1.4*(u/7.45)**2*ease((-y-9)/5)
-           const delta=(def.baseAngle.R+p.palm-wrist.axis)*rad*flex
+           const delta=(pose.cuff??(def.baseAngle.R+p.palm-wrist.axis))*rad*flex
            pt=[u*cos(delta)-v*sin(delta),u*sin(delta)+v*cos(delta),h*cos(pose.yaw)-a*sin(pose.yaw)]
          }else if(!id&&origin[1]<10){
            // The heel sits inside the cuff. Limit rotation at that end and
            // carry the twist through the base instead of leaving a hard cut.
            const flex=ease((10-origin[1])/16)
-           const yaw=-rad*(def.baseAngle.L+p.palmL+1)*flex
+           const yaw=rad*(pose.cuff??-(def.baseAngle.L+p.palmL+1))*flex
            const [px,py]=pt
            pt[0]=px*cos(yaw)-py*sin(yaw)
            pt[1]=px*sin(yaw)+py*cos(yaw)
@@ -133,9 +182,28 @@ function build(def,p,pose=solve(def,p)){
      const across=cross(dir,normal)
      const taper=1-.19*ease(key/2.5)
      const radius=f.radius*taper*Math.sqrt(Math.max(.002,1-clamp((key-2.52)/.48,0,1)**2))
-     return {origin:lerp3(chain[seg],chain[seg+1],u),across,normal,width:radius,depth:radius*.87,paint}
+     let origin=lerp3(chain[seg],chain[seg+1],u)
+     if(pose.detail&&u>0&&u<1){
+       // A Hermite section rounds the skin over each knuckle. The
+       // underlying joint positions and phalanx lengths stay exact.
+       const a=at(dirs,seg),b=at(dirs,seg+1)
+       const h=f.lengths[seg]*u*(1-u)*.78
+       origin=origin.map((v,k)=>v+h*((1-u)*(a[k]-dirs[seg][k])-u*(b[k]-dirs[seg][k])))
+     }
+     if(pose.detail&&i===4&&key<0)origin=pose.arch(6,10)
+     return {origin,across,normal,width:radius,depth:radius*.87,paint}
    })
-   ring(i+1,rows,5)
+   if(pose.detail&&i===4){
+     // Bind the thumb pad inside the thenar eminence. Blend across
+     // two rings to avoid an exposed end cap during a turn.
+     const start=rows[0],base=rows[1]
+     start.origin[2]+=1
+     start.width=2.7;start.depth=2.55
+     start.across=[1,0,0];start.normal=[0,0,1]
+     rows.unshift({...start,origin:pose.arch(3.8,6.5),width:1.9,depth:1.45})
+     rows.splice(2,0,{...base,origin:lerp3(start.origin,base.origin,.58),width:3.36,depth:2.95})
+   }
+   ring(i+1,rows,pose.detail?7:5)
  })
  return {points,triangles,tex,parts,pose,shade,occlusion}
 }
@@ -204,11 +272,23 @@ function raster(data,scale,image){
        const red=((A&255)*s+(B&255)*t+(C&255)*l+(D&255)*r)/alpha+.5
        const green=(((A>>8)&255)*s+((B>>8)&255)*t+((C>>8)&255)*l+((D>>8)&255)*r)/alpha+.5
        const blue=(((A>>16)&255)*s+((B>>16)&255)*t+((C>>16)&255)*l+((D>>16)&255)*r)/alpha+.5
-       const fade=data.pose.side==='R'?1:ease((by-(j+.5)/scale+7)/6)
+       const localY=by-(j+.5)/scale
+       let fade=data.pose.side==='R'?1:ease((localY+7)/6),rimShade=0
+       if(data.pose.rim&&localY<2){
+         const [a,b,c,d,e,f]=data.pose.rim
+         const localX=(i+.5)/scale-bx
+         const across=a+c*localX+e*localY-105
+         const seam=41.7+.3375*across+2.05*cos(.34*(across+3))-
+           2.2*ease((-across-8)/5)-2.8*ease((across-8)/6)
+         const inside=seam-(b+d*localX+f*localY)
+         if(inside<-.5)continue
+         fade=ease(inside+.5)
+         rimShade=.68*ease(1-inside/4.5)
+       }
        const lit=a[5]+(b[5]-a[5])*u+(f[5]-a[5])*v
        if(alpha<128&&depth[idx]>-990)continue
        depth[idx]=z
-       const shadow=a[6]+(b[6]-a[6])*u+(f[6]-a[6])*v
+       const shadow=Math.min(1,rimShade+a[6]+(b[6]-a[6])*u+(f[6]-a[6])*v)
        const rr=red*lit*(1-.16*shadow),gg=green*lit*(1-.292*shadow),bb=blue*lit*(1-.24*shadow)
        pixel[idx]=(rr|0)|((gg|0)<<8)|((bb|0)<<16)|((alpha*fade+.5)<<24)
      }
@@ -239,7 +319,7 @@ function draw(g,model,p,q,texture,quality,only){
    g.restore()
  }
 }
-const api={solve,build,draw,world,local,raster,bounds:{bx,by,bottom}}
+const api={solve,articulate,build,draw,world,local,raster,bounds:{bx,by,bottom}}
 if(typeof module==='object')module.exports=api
 else global.QigongHand=api
 })(globalThis)

@@ -119,7 +119,10 @@ function retarget(model,raw){
    }
    for(const [i,key]of keys.entries()){
      const name=key==='fan'?'fan'+side:key+suffix
-     p[name]=mix(spec.rest[i],p[name],mix(roll,1,p.bManual||0))
+     // The launch curve already decelerates at each end. Easing it
+     // twice compressed a 130-degree palm turn into just a few frames.
+     const turn=right&&key==='palmTurn'?mix(weight,roll,ease(p.Bbrace/.30)):roll
+     p[name]=mix(spec.rest[i],p[name],mix(turn,1,p.bManual||0))
    }
    if(!right)p.palmL=clamp(48+(p.palmL-48)*weight,-26,87)
    const raised=p.Bear+p.Bchin
@@ -130,7 +133,8 @@ function retarget(model,raw){
    const facing=headAngle-21.3+13*swing
    if(blend)angle=mix(angle,mix(spec.tilt+torsoAngle-a*9+3*p.Bwave,facing,weight),blend)
    const transform=place(j['wrist'+side],wrist,angle-model.hand.baseAngle[side])
-   const digits=hand.solve(model.hand,p,side)
+   const detail=hand.articulate(p,side)
+   const digits=hand.solve(model.hand,p,side,detail)
    function move(target,amount){
      for(let i=0;i<2;i++){
        const delta=amount*(target[i]-wrist[i])
@@ -192,8 +196,22 @@ function retarget(model,raw){
        move(target,brace)
      }
    }
+   // The cuff direction comes from the final elbow and wrist, after
+   // the ear, chin, elbow support and scarf constraints have been solved.
+   const relative=(angle-90-direction(e,wrist)+540)%360-180
+   digits.cuff=clamp(relative*(right?1:-1),-38,38)
    q['under'+side]=span(pos(374,449),pos(365,545),origin,e,right ? .94 : 1.06)
    q['sleeve'+side]=span(spec.elbow,spec.wrist,e,wrist)
+   if(right){
+     // Map the local wrist back into the sleeve atlas. The front
+     // ruffle hides the base of the hand even as the cuff foreshortens.
+     const toSleeve=inv(q.sleeveR)
+     const [x,y]=model.layers.sleeveR.box
+     const uv=(a,b)=>xy(toSleeve,hand.world(model,transform,[a,b]))
+     const o=uv(0,0),u=uv(1,0),v=uv(0,1)
+     digits.rim=[2*(o[0]-x),2*(o[1]-y),2*(u[0]-o[0]),2*(u[1]-o[1]),
+       2*(v[0]-o[0]),2*(v[1]-o[1])]
+   }
    q['hand'+suffix]=transform
    q[right?'rightHand':'leftHand']=digits
    const palm=hand.world(model,transform,digits.rotate([0,17,0]),side)
