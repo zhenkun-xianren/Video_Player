@@ -1,6 +1,6 @@
 {
   "name": "qigong-motion-studio",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "private": true,
   "engines": {
     "node": ">=22"
@@ -9,7 +9,7 @@
     "snapshot": "node snapshot.cjs",
     "compile-model": "node prepare.cjs && node b-assets.cjs",
     "build": "node b-assets.cjs && node build.cjs",
-    "test": "node foundation-check.cjs && node gesture-check.cjs && node greeting-check.cjs && node portrait-check.cjs && node gaze-check.cjs && node speech-check.cjs && node japanese-check.cjs && node prosody-check.cjs && node conversation-check.cjs && node expression-check.cjs && node facial-check.cjs && node posture-check.cjs && node footwork-check.cjs && node bunch-check.cjs && node handover-check.cjs && node hand-check.cjs && node wrist-check.cjs && node sleeve-check.cjs && node body-check.cjs && node cloth-check.cjs && node collision-check.cjs && node hair-contact-check.cjs && node check.cjs && node b-check.cjs && node transfer-check.cjs && node browser-test.cjs",
+    "test": "node foundation-check.cjs && node gesture-check.cjs && node greeting-check.cjs && node portrait-check.cjs && node gaze-check.cjs && node speech-check.cjs && node japanese-check.cjs && node prosody-check.cjs && node conversation-check.cjs && node expression-check.cjs && node facial-check.cjs && node posture-check.cjs && node footwork-check.cjs && node bunch-check.cjs && node handover-check.cjs && node hand-check.cjs && node wrist-check.cjs && node sleeve-check.cjs && node body-check.cjs && node cloth-check.cjs && node collision-check.cjs && node hair-contact-check.cjs && node check.cjs && node b-check.cjs && node arm-route-check.cjs && node transfer-check.cjs && node browser-test.cjs",
     "render": "node render.cjs",
     "portrait": "node render.cjs --portrait",
     "test:live": "node live-check.cjs",

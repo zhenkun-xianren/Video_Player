@@ -276,6 +276,24 @@ function create(model,lib){
        const arrive=1-blend.free*(1-v*v*(3-2*v))
        p[pin]=(1-s)*blend.pin+s*incoming*arrive
      }
+     // Keep a raised hand aloft between the ear and chin. Transfer
+     // authority directly, with the incoming tangent from the actual
+     // interrupted sample. A cut out of this route carries both weights.
+     if(blend?.relay&&t<blend.relay.length){
+       const {length,strength,ear}=blend.relay
+       const u=t/length,s=u*u*(3-2*u)
+       for(const key of ['Bear','Bchin']){
+         const initial=blend.origin[key],end=Number((key==='Bear')===ear)
+         const slope=clamp(blend.speed[key]*length,-3*initial,3*(1-initial))
+         const target=initial+(end-initial)*s+slope*u*(1-u)**2
+         p[key]+=(target-p[key])*strength
+       }
+     }
+     // A gesture cut close to full reach used to discard almost all
+     // motion at once. Brake the remaining velocity over a short arc.
+     if(blend?.brake)for(const {key,extra,time}of blend.brake){
+       if(t<time)p[key]=clamp(p[key]+extra*t*(1-t/time)**3,0,1)
+     }
      if(blend)p.stride=footwork.advance(blend.stepTrack,t+held,stride)
      return p
    }
@@ -352,7 +370,21 @@ function create(model,lib){
        const across=id==='think'?-origin.upperL:id==='listen'?origin.upperL:0
        const bridge=clamp((across-44)/32,0,1)
        const settle=Math.min(duration+.5,Math.max(.985,duration+.24))
-       blend=instant?null:{stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
+       const ear=id==='listen'
+       const high=model.scarfB?.stance?.handovers&&(ear||id==='think')?origin[ear?'Bchin':'Bear']:0
+       const ramp=clamp((high-.30)/.55,0,1)
+       const relay=high>.30?{ear,strength:ramp*ramp*(3-2*ramp),length:Math.max(1,duration)}:null
+       const brake=[]
+       if(model.scarfB?.stance?.handovers){
+         for(const key of ['Bear','Bchin','Bshow','Bwave','Boffer','Bbrace','Bchat']){
+           const extra=(origin[key]-prior[key])/h-speed[key]
+           const room=extra>0?1-origin[key]:origin[key]
+           if(Math.abs(extra)>.01&&room>0){
+             brake.push({key,extra,time:Math.min(.25,3.4*room/Math.abs(extra))})
+           }
+         }
+       }
+       blend=instant?null:{brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id]),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
          settle,prior:prev,dt,history:[{locks:origin.locks,fabric:origin.fabric,pressure:origin.pressure,hairLoad:origin.hairLoad}],
          step:secondary({origin,prev,dt})}
        held=0;age=0

@@ -26,6 +26,14 @@ function place([x,y],[u,v],deg,scale=1){
 const about=(m,p,deg)=>mul(m,place(p,p,deg))
 const direction=([a,b],[u,v])=>Math.atan2(v-b,u-a)/rad
 const len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+// Ease into the angular stops over a short interval without shifting
+// the middle of a normal wrist swing.
+function softStop(x,lo,hi,width){
+ if(x<=lo-width||x>=hi+width)return clamp(x,lo,hi)
+ if(x<lo+width)return lo+(x-lo+width)**2/(4*width)
+ if(x>hi-width)return hi-(x-hi-width)**2/(4*width)
+ return x
+}
 function span(a,b,A,B,width=1){
  const angle=direction(a,b)*rad,rot=direction(A,B)*rad
  const cs=Math.cos(angle),sn=Math.sin(angle),x=Math.cos(rot),y=Math.sin(rot)
@@ -59,6 +67,8 @@ function retarget(model,raw){
  function arm(side,spec,weight,oldE,oldW){
    const right=side==='R',suffix=right?'':'L'
    const origin=xy(q.torso,spec.start)
+   const shoulder=right?p.clavR:p.clavL
+   origin[1]+=clamp(shoulder*(right?-1:1)*.76,-5,5)
    const body=xy(q.torso,spec.elbow)
    const e=lerp(body,oldE,weight)
    const axis=direction(spec.elbow,spec.wrist)+torsoAngle
@@ -68,8 +78,8 @@ function retarget(model,raw){
      // From the scarf, release the fingertips first and lead the outward
      // swing with the elbow. The arm under the cape stays attached.
      const arc=4*weight*(1-weight)
-     const toward=p.Bbrace/(active||1)
-     const open=p.Boffer/(active||1)
+     const toward=p.Bbrace/(p.Bwave+p.Boffer+p.Bbrace||1)
+     const open=p.Boffer/(p.Bwave+p.Boffer+p.Bbrace||1)
      e[0]+=arc*(-14+23*toward)-a*3
      e[1]+=arc*(4+8*toward)+a*1.6
      const reach=ease((weight-.38)/.62)
@@ -77,10 +87,10 @@ function retarget(model,raw){
      const joint=p.upper+p.fore+p.clavR+torsoAngle
      // Use distinct folded and outward branches. A signed atan2 would
      // jump by 360 degrees when a cut passes a horizontal forearm.
-     const end=mix(clamp(-216.03+joint,-159,-58),clamp(143.97+joint,-77,-34),toward)
+     const end=mix(softStop(-216.03+joint,-159,-58,23),-53+5*Math.tanh((joint+197)/15),toward)
      bend=mix(axis,mix(motion,end,reach),weight)-arc*(10-13*toward)-a*2
      const wa=p.upper+p.fore+p.palm+p.clavR+torsoAngle-132
-     const final=mix(clamp(wa,-89,32),clamp(wa+360,28,81),toward)
+     const final=mix(softStop(wa,-89,32,23),56+5*Math.tanh((wa+304)/16),toward)
      angle=mix(spec.tilt+torsoAngle,mix(-21-33*open+75*toward,final,reach),weight)-10*arc-4*a
      roll=ease(weight)
    }else{
@@ -97,7 +107,7 @@ function retarget(model,raw){
      angle=mix(spec.tilt+torsoAngle,wa+adjust*(ear*(-9-wa)+chin*(-29-wa)),weight)-a*9+3*p.Bwave
      roll=weight
    }
-   const depth=4*weight*(1-weight)*(right ? .14 : .21+.34*p.Bchin)
+   const depth=4*weight*(1-weight)*(right ? .14 : .16+.12*p.Bchin)
    const reach=mix(len(spec.elbow,spec.wrist),len(oldE,oldW),weight)*(1-depth)
    wrist=[e[0]+Math.cos(bend*rad)*reach,e[1]+Math.sin(bend*rad)*reach]
    // The final aim of the index and the listening palm is relative to
@@ -112,30 +122,74 @@ function retarget(model,raw){
      p[name]=mix(spec.rest[i],p[name],mix(roll,1,p.bManual||0))
    }
    if(!right)p.palmL=clamp(48+(p.palmL-48)*weight,-26,87)
+   const raised=p.Bear+p.Bchin
+   const blend=right?0:raised/(raised+p.Bshow||1)
+   const chinMix=raised?p.Bchin/raised:0
+   const swing=4*chinMix*(1-chinMix)
+   const headAngle=Math.atan2(q.head[1],q.head[0])/rad
+   const facing=headAngle-21.3+13*swing
+   if(blend)angle=mix(angle,mix(spec.tilt+torsoAngle-a*9+3*p.Bwave,facing,weight),blend)
    const transform=place(j['wrist'+side],wrist,angle-model.hand.baseAngle[side])
    const digits=hand.solve(model.hand,p,side)
-   // The hand cups the ear. Allow space for the fingers when the head
-   // leans toward the palm and let the elbow follow part of the reach.
-   if(!right&&p.Bear>.62){
-     const palm=hand.world(model,transform,digits.rotate([0,17,0]),side)
-     const ear=xy(q.head,[304,128])
-     const w=ease((p.Bear-.62)/.38)*Math.min(1,10/Math.max(.01,len(ear,palm)))
+   function move(target,amount){
      for(let i=0;i<2;i++){
-       const d=w*(ear[i]-palm[i])
-       transform[4+i]+=d
-       wrist[i]+=d
-       e[i]+=.38*d
+       const delta=amount*(target[i]-wrist[i])
+       transform[4+i]+=delta;wrist[i]+=delta
      }
    }
-   // Bowing shortens the projected torso. Pin the fingertip to the
-   // deformed cloth, then solve the cuff from that same corrected wrist.
-   if(right&&grip){
-     const index=digits.joints.find(f=>f.name==='index')
-     const tip=hand.world(model,transform,index.world[3])
-     for(let i=0;i<2;i++){
-       const d=grip*(anchor[i]-tip[i])
-       transform[4+i]+=d
-       wrist[i]+=d
+   const index=digits.joints.find(f=>f.name==='index')
+   function wristAt(pt,contact){
+     const offset=hand.world(model,transform,contact,side)
+     return [wrist[0]+pt[0]-offset[0],wrist[1]+pt[1]-offset[1]]
+   }
+   if(blend){
+     // Solve the two contact points in the moving head frame. Both
+     // arms use an elbow arc and a separate forearm rotation, including
+     // the exit from a half-finished gesture. No last-moment pinning.
+     const end=place(j.wristL,[0,0],facing-model.hand.baseAngle.L)
+     function contact(pt,v){
+       const offset=hand.world(model,end,v,'L')
+       return pt.map((x,i)=>x-offset[i])
+     }
+     const ear=contact(xy(q.head,[304,128]),digits.rotate([0,17,0]))
+     const chin=contact(xy(q.head,[250,146]),index.world[3])
+     const target=lerp(ear,chin,chinMix)
+     target[0]+=12*swing;target[1]+=17*swing
+     const arc=4*weight*(1-weight)
+     const heading=headAngle+mix(-132,-99,chinMix)+5*swing
+     const radius=mix(68,66,chinMix)-6*swing
+     const elbow=[target[0]-radius*Math.cos(heading*rad),target[1]-radius*Math.sin(heading*rad)]
+     const pivot=lerp([body[0]+4*a-2*p.Bwave,body[1]-4*a],elbow,weight)
+     pivot[0]+=arc*mix(8,-12,chinMix)
+     pivot[1]+=arc*mix(-3,10,chinMix)
+     const bearing=mix(axis-6*a+3*p.Bwave,heading,weight)*rad
+     const length=mix(len(spec.elbow,spec.wrist),radius,weight)*(1-arc*mix(.18,.31,chinMix))
+     move([pivot[0]+length*Math.cos(bearing),pivot[1]+length*Math.sin(bearing)],blend)
+     e[0]=mix(e[0],pivot[0],blend)
+     e[1]=mix(e[1],pivot[1],blend)
+   }
+   if(right){
+     // Only correct the drift of the neutral contact when bowing.
+     // Pulling a moving fingertip back onto the scarf until the very
+     // last part of a release causes a sharp stop at the cuff.
+     const pinned=1-ease(active+p.Bchat+(p.bManual||0))
+     if(pinned){
+       const neutral={...p}
+       keys.forEach((k,i)=>neutral[k==='fan'?'fanR':k]=spec.rest[i])
+       const axis=direction(spec.elbow,spec.wrist)+torsoAngle
+       const home=xy(q.torso,spec.elbow)
+       home[0]+=Math.cos(axis*rad)*len(spec.elbow,spec.wrist)
+       home[1]+=Math.sin(axis*rad)*len(spec.elbow,spec.wrist)
+       const rest=place(j.wristR,home,spec.tilt+torsoAngle-model.hand.baseAngle.R)
+       const restIndex=hand.solve(model.hand,neutral,'R').joints.find(f=>f.name==='index')
+       const tip=hand.world(model,rest,restIndex.world[3])
+       move(wrist.map((v,k)=>v+anchor[k]-tip[k]),pinned)
+     }
+     const brace=ease((p.Bbrace-.32)/.68)*ease((p.Bchin-.42)/.58)*(1-ease((p.Bwave+p.Boffer)/.55))*(1-(p.bManual||0))
+     if(brace){
+       const [x,y]=q.left[1]
+       const target=wristAt([x-3,y-5],index.world[3])
+       move(target,brace)
      }
    }
    q['under'+side]=span(pos(374,449),pos(365,545),origin,e,right ? .94 : 1.06)
@@ -145,8 +199,8 @@ function retarget(model,raw){
    const palm=hand.world(model,transform,digits.rotate([0,17,0]),side)
    return [origin,e,wrist,palm]
  }
- q.points=[...q.points.slice(0,2),...arm('R',armR,active,q.points[3],q.points[4])]
  q.left=arm('L',armL,other,q.left[1],q.left[2])
+ q.points=[...q.points.slice(0,2),...arm('R',armR,active,q.points[3],q.points[4])]
  q.pose=p
  q.hairContact=hair.solve(model,q)
  q.grip={weight:grip,targets:[anchor],digits:q.rightHand}
