@@ -8,6 +8,7 @@ const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
 const lockRig=isNode?require('./locks.js'):global.QigongLocks
+const cuffs=isNode?require('./sleeve-contact.js'):global.QigongSleeveContact
 const hand=base.handModel,xy=base.xy,rad=Math.PI/180
 const tr=(x,y)=>[1,0,0,1,x,y]
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
@@ -200,18 +201,8 @@ function retarget(model,raw){
    // the ear, chin, elbow support and scarf constraints have been solved.
    const relative=(angle-90-direction(e,wrist)+540)%360-180
    digits.cuff=clamp(relative*(right?1:-1),-38,38)
-   q['under'+side]=span(pos(374,449),pos(365,545),origin,e,right ? .94 : 1.06)
+   q['under'+side]=right?span(pos(374,449),pos(365,545),origin,e,.94):span(spec.start,spec.elbow,origin,e)
    q['sleeve'+side]=span(spec.elbow,spec.wrist,e,wrist)
-   if(right){
-     // Map the local wrist back into the sleeve atlas. The front
-     // ruffle hides the base of the hand even as the cuff foreshortens.
-     const toSleeve=inv(q.sleeveR)
-     const [x,y]=model.layers.sleeveR.box
-     const uv=(a,b)=>xy(toSleeve,hand.world(model,transform,[a,b]))
-     const o=uv(0,0),u=uv(1,0),v=uv(0,1)
-     digits.rim=[2*(o[0]-x),2*(o[1]-y),2*(u[0]-o[0]),2*(u[1]-o[1]),
-       2*(v[0]-o[0]),2*(v[1]-o[1])]
-   }
    q['hand'+suffix]=transform
    q[right?'rightHand':'leftHand']=digits
    const palm=hand.world(model,transform,digits.rotate([0,17,0]),side)
@@ -220,6 +211,20 @@ function retarget(model,raw){
  q.left=arm('L',armL,other,q.left[1],q.left[2])
  q.points=[...q.points.slice(0,2),...arm('R',armR,active,q.points[3],q.points[4])]
  q.pose=p
+ cuffs.solve(model,q)
+ // The front edge of the frill follows the deformed opening, in both
+ // renderers. Neither hand is cut against the undeformed sleeve atlas.
+ for(const side of ['R','L']){
+   if(side==='L'&&!q.sleeveContact)continue
+   const digits=side==='R'?q.rightHand:q.leftHand
+   const transform=side==='R'?q.hand:q.handL
+   const toSleeve=inv(q.sleeveContact?.[side].opening||q.sleeveR)
+   const [x,y]=model.layers['sleeve'+side].box
+   const uv=(a,b)=>xy(toSleeve,hand.world(model,transform,[a,b],side))
+   const o=uv(0,0),u=uv(1,0),v=uv(0,1)
+   digits.rim=[2*(o[0]-x),2*(o[1]-y),2*(u[0]-o[0]),2*(u[1]-o[1]),
+     2*(v[0]-o[0]),2*(v[1]-o[1])]
+ }
  q.hairContact=hair.solve(model,q)
  q.grip={weight:grip,targets:[anchor],digits:q.rightHand}
  return q

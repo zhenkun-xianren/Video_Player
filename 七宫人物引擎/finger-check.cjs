@@ -10,7 +10,7 @@ const tips=q=>[q.rightHand,q.leftHand].flatMap(h=>h.joints.map(j=>project(q,h,j.
 function checkSleeve(q){
  // Independent round trip from the hand through the sleeve texture to the stage.
  const [a,b,c,d,e,f]=q.rightHand.rim,[x,y]=meta.layers.sleeveR.box
- const [xx,xy,yx,yy,tx,ty]=q.sleeveR
+ const [xx,xy,yx,yy,tx,ty]=q.sleeveContact.R.opening
  for(const [u,v] of [[-5,-7],[0,0],[5,-7]]){
    const i=x+(a+c*u+e*v)/2,j=y+(b+d*u+f*v)/2
    const point=[xx*i+yx*j+tx,xy*i+yy*j+ty]

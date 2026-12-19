@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const {root,model:legacy}=require('./local.cjs')
 const src=path.join(root,'Art','日常立绘-B_轻扶围巾','B_轻扶围巾.png')
-const dir=path.join(root,'Models','Daily-B-v1')
+const dir=path.join(root,'Models','Daily-B-v2')
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex')
 const world=[.44,0,0,.44,10,29],point=([x,y])=>[10+.44*x,29+.44*y]
 const c=Math.cos(.098)*.503,s=Math.sin(.098)*.503
@@ -49,11 +49,24 @@ async function prepare(){
    stamp('M161 521L281 486L323 523L328 671L148 679Z')
    stamp('M222 811L358 797L331 878L380 879L394 908L403 965L210 977Z')
    stamp(tail)
+   // Only the hair and scarf belong here. Remove both fragments of
+   // embroidered hem that would otherwise stay behind as the cape rises.
+   cut('M278 484L267 500Q282 528 299 532L296 552L347 566L347 473Z')
+   cut('M642 344L700 438L735 499Q762 516 756 530L749 541L754 551L747 557L715 583L649 566Z')
+   g.save();g.globalCompositeOperation='destination-over'
+   // Continue the two hidden roots using adjacent UVs from the same locks.
+   stamp('M255 500Q288 482 318 470L323 519Q290 536 275 560L259 548Z',[1,0,0,1,56,-26])
+   stamp('M665 382Q738 492 799 520L784 575L702 533Z',[1,0,0,1,-68,-31])
+   stamp('M664 390L731 461L762 517L702 504Z',[1.1,0,0,1.45,-175,-335])
+   g.restore()
+   // Clear tiny disconnected slivers left between the original masks.
+   cut('M310 548L333 550L338 586L304 575Z')
+   cut('M750 472L807 464L808 493L761 493Z')
    cut('M624 555L690 570L780 680L862 746L867 840L720 829L630 667Z')
    stamp('M777 788Q839 748 867 675L920 720Q878 742 871 788L844 859L715 834Z',[1.4,-.43,0,2.4,-242,-918])
  })
  bind('head','head','双马尾 · 头部',[0,-14,464,340],stamp=>stamp(hair),face)
- const cape='M413 332Q393 309 431 298L449 279Q485 256 578 280Q643 282 628 322L638 352Q680 344 699 454L764 517L746 573L698 587L674 538L616 558L625 601L591 597L567 545L545 465L489 521L408 590L320 576L250 492L285 440Z'
+ const cape='M413 332Q393 309 431 298L449 279Q485 256 578 280Q643 282 628 322L638 352Q680 344 699 454L734 498L738 506Q766 522 746 537L740 541L749 547Q743 566 695 582L676 536L624 557L625 601L591 597L567 545L545 465L489 521L408 590L320 576L250 492L285 440Z'
  function sew(stamp,g,cut){
    stamp(cape)
    // UVs from the other shoulder follow the hidden gold border. The two
@@ -63,10 +76,12 @@ async function prepare(){
    // starts outside the bow's outline so it cannot duplicate the knot.
    stamp('M264 467Q276 450 300 440Q365 413 395 362L421 331L455 329L453 399L431 440L421 504L404 538L365 548L309 542L279 515Z',[-1.28,-.23,-.025,1,1252,123])
    stamp('M310 505L419 504L423 534L402 576Q348 595 318 551Z',[1.58,0,0,1.54,-302,-302])
-   stamp('M312 507L353 510L428 523L400 580Q356 573 312 546Z',[1.8,0,0,1.4,-430,-210])
+   stamp('M305 494Q350 500 384 511L428 523L400 580Q356 573 309 546Z',[1.8,0,0,1.4,-438,-210])
    stamp('M407 331L450 310L481 327L475 381L441 394L412 346Z',[-1,0,0,1,1094,-58])
    stamp('M411 335Q405 307 433 301L452 286Q489 276 513 304L511 333L472 331L451 327L435 336Z',[1.65,.06,0,1.08,-428,-65])
-   stamp('M612 554L676 529L699 585L642 601Z',[1.28,0,0,1,-275,8])
+   g.save();g.globalCompositeOperation='destination-over'
+   stamp('M608 536L686 515L704 577Q692 583 684 577Q658 590 647 581Q624 591 618 581Z',[-1.45,0,0,1,1680,15])
+   g.restore()
  }
  bind('coat','torso','领巾 · 背心 · 裙摆',[36,113,417,457],(stamp,g,cut)=>{
    stamp('M466 258L518 273L549 276L576 253L579 306L544 342L456 300Z')
@@ -82,17 +97,21 @@ async function prepare(){
  })
  // A continuous blouse surface under the cape. Its proximal end is covered,
  // but becomes visible when the elbow opens away from the torso.
- for(const side of ['R','L']){
-   bind('under'+side,'under'+side,side+' · 上袖',[145,211,64,96],stamp=>{
-     stamp('M367 436Q408 439 413 478L404 523Q386 566 357 557Q327 544 337 492Q343 458 367 436Z')
-   })
- }
+ bind('underR','underR','R · 上袖',[145,211,64,96],stamp=>{
+   stamp('M367 436Q408 439 413 478L404 523Q386 566 357 557Q327 544 337 492Q343 458 367 436Z')
+ })
+ // Keep the original continuous weave on the relaxed arm. Reuse the
+ // covered fold only above the visible opening, behind the dark lining.
+ bind('underL','underL','L · 上袖',[257,218,80,110],stamp=>{
+   stamp('M624 557L675 538Q685 583 698 606Q704 625 676 630Q645 629 624 557Z')
+   stamp('M589 453Q620 421 647 459L679 556Q660 569 625 572Z',[1.52,0,.1,1.6,-467,-509])
+ })
  bind('sleeveR','sleeveR','右前臂 · 扶巾',[135,187,79,103],(stamp,g,cut)=>{
-   stamp('M368 396Q367 387 389 390L398 409L414 415L420 398L442 415L420 449Q430 469 405 502Q413 556 368 573Q322 565 329 513L341 479Q335 456 368 430Z')
+   stamp('M368 396Q367 387 389 390L398 409L414 415L420 398L442 415L420 449Q430 469 405 502Q413 556 368 573Q349 573 331 532Q325 511 341 479Q335 456 368 430Z')
    stamp('M374 406L383 393L424 408L417 425L400 432L377 419Z',[1,0,0,1,6,-55])
  })
  bind('sleeveL','sleeveL','左前臂 · 摊手',[266,246,103,120],stamp=>{
-   stamp('M647 595Q669 576 701 597L715 609L745 626L763 646L753 674L786 679L785 705L759 705L727 742L696 744L705 710L664 701L650 660Q625 605 647 595Z')
+   stamp('M647 595Q669 576 701 597L715 609L745 626L763 646L753 674L786 679L785 705L759 705L727 738L696 740L705 710L664 701L650 660Q625 605 647 595Z')
    stamp('M702 702Q729 685 761 708L739 731L709 738Z',[1,0,0,1,8,41])
  })
  const at=order.findIndex(([k])=>k==='coat')

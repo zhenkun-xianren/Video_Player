@@ -277,10 +277,17 @@ function raster(data,scale,image){
        if(data.pose.rim&&localY<2){
          const [a,b,c,d,e,f]=data.pose.rim
          const localX=(i+.5)/scale-bx
-         const across=a+c*localX+e*localY-105
-         const seam=41.7+.3375*across+2.05*cos(.34*(across+3))-
-           2.2*ease((-across-8)/5)-2.8*ease((across-8)/6)
-         const inside=seam-(b+d*localX+f*localY)
+         const tx=a+c*localX+e*localY,ty=b+d*localX+f*localY
+         let inside
+         if(data.pose.side==='R'){
+           const across=tx-105
+           inside=41.7+.3375*across+2.05*cos(.34*(across+3))-
+             2.2*ease((-across-8)/5)-2.8*ease((across-8)/6)-ty
+         }else{
+           const along=.648*(tx-149.76)+.762*(ty-198.72)
+           const across=.762*(tx-149.76)-.648*(ty-198.72)
+           inside=along+5.6-1.65*cos(.33*across)-.013*across*across
+         }
          if(inside<-.5)continue
          fade=ease(inside+.5)
          rimShade=.68*ease(1-inside/4.5)

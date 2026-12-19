@@ -11,7 +11,8 @@ const smooth=(x,a,b)=>{
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
-const has=k=>facial(k)||['tailB','legR','legL','coat','upperR','foreR','foreL','upperL','capeL'].includes(k)
+const blouse=k=>k==='underR'||k==='underL'||k==='sleeveR'||k==='sleeveL'
+const has=k=>blouse(k)||facial(k)||['tailB','legR','legL','coat','upperR','foreR','foreL','upperL','capeL'].includes(k)
 function weights(k,x,y,joints){
  if(k==='upperL'){
    const into=smooth(y,224,265)
@@ -78,6 +79,7 @@ function weights(k,x,y,joints){
 // Rig B uses a continuous hair mesh with overlapping lock influences.
 // The atlas has different curls, so the legacy cutout masks are not reused.
 function scarfWeights(k,x,y,joints){
+ if(blouse(k))return {[k]:1}
  if(k==='head'){
    const result=portrait.weights(k,x,y)
    if(x>183&&x<302)return result
@@ -120,7 +122,7 @@ function mesh(model,k){
  const [x,y,w,h]=model.layers[k].box
  // A dense centre band follows the eyes and mouth without subdividing
  // every curl at eyelash resolution.
- const cell=k.startsWith('leg')?9:k==='foreL'||k==='upperL'||k==='capeL'?4:k==='foreR'||k==='upperR'?6:15
+ const cell=blouse(k)?5:k.startsWith('leg')?9:k==='foreL'||k==='upperL'||k==='capeL'?4:k==='foreR'||k==='upperR'?6:15
  function grid(a,d,lo,hi){
    if(portrait.bunches.has(k)){
      const steps=Math.ceil(d/4)
@@ -140,7 +142,7 @@ function mesh(model,k){
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
    const u=xs[i],v=ys[j]
    const influences=Object.entries((model.scarfB?scarfWeights:weights)(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
-   verts.push([u,v,influences])
+   verts.push([u,v,influences,model.scarfB&&(k==='coat'||k==='tailB'||blouse(k))?k:null])
    if(i&&j){
      const d=verts.length-1,c=d-1,b=d-nx-1,a=b-1
      tri.push([a,b,d],[a,d,c])
@@ -149,12 +151,13 @@ function mesh(model,k){
  cache[k]={verts,tri}
  return cache[k]
 }
-function bind([x,y,influences],q){
+function bind([x,y,influences,part],q){
  let u=0,v=0
  for(const [key,weight] of influences){
    const a=q[key]
    u+=weight*(a[0]*x+a[2]*y+a[4]);v+=weight*(a[1]*x+a[3]*y+a[5])
  }
+ if(part&&q.sleeveContact?.deform)return q.sleeveContact.deform(part,x,y,u,v)
  return [u,v]
 }
 // Material point on the actual deforming triangle. Weights are interpolated
@@ -334,7 +337,7 @@ function draw(g,model,image,k,q){
    g.restore();return
  }
  const s=surface(image,model,k)
- const anchor=facial(k)?q.head:k.startsWith('leg')?q.root:k==='upperR'?q.upper:k==='upperL'?q.upperL:k==='capeL'?q.collarL:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
+ const anchor=blouse(k)?q[k]:facial(k)?q.head:k.startsWith('leg')?q.root:k==='upperR'?q.upper:k==='upperL'?q.upperL:k==='capeL'?q.collarL:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
  const [a,b,c,d,u,v]=anchor,inv=1/(a*d-b*c)
  let change=0
  for(let i=0;i<s.verts.length;i++){
