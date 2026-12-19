@@ -208,7 +208,7 @@ function install(rig,model,lib,pack){
      }
    }
    for(let i=1;i<action.duration*20;i++)times.add(i/20)
-   let previous,peak
+   let previous,peak,avoidance
    for(const t of [...times].sort((x,y)=>x-y)){
      const q=rig.solve(next.model,engine.pose(id,t))
      for(const side of ['R','L'])for(const change of q.armLimits[side].changes){
@@ -221,6 +221,13 @@ function install(rig,model,lib,pack){
          throw Error(id+' 在 '+t.toFixed(2)+' 秒够不到 '+c.target+'。'+armLimits.describe(change)+'，请把目标移近或降低手臂抬起的角度。')
        check(c.amount<.9999||c.gap<.08,id+' 的手够不到 '+c.target+'，请调整基础姿势或锚点'+(c.spatial?'（相差 '+c.gap.toFixed(1)+' 像素）':''))
      }
+     const space=q.avoidance
+     if(space.blocked)throw Error(id+' 在 '+t.toFixed(2)+' 秒双臂的固定落点冲突。请将两个目标分开，或错开接触时间。')
+     for(const kind of ['body','pair']){
+       const amount=space[kind]
+       if(amount>.1&&(!avoidance||amount>avoidance.amount))
+         avoidance={kind,amount,time:t}
+     }
      if(action.faceLayers&&q.pose.Bbrace>.8&&q.pose.Bchin<.5)
        throw Error(id+' 的托肘缺少同步的另一侧手臂。请给两臂选择同一段思考动作和时间')
      const points=[...q.points,...q.left]
@@ -232,7 +239,8 @@ function install(rig,model,lib,pack){
      previous={t,points}
    }
    if(peak)action.protection=peak
-   checks.push({id,frames:times.size,...(peak?{peak}:{})})
+   if(avoidance)action.avoidance=avoidance
+   checks.push({id,frames:times.size,...(peak?{peak}:{}),...(avoidance?{avoidance}:{})})
  }
  return {model:next.model,lib:next.lib,engine,ids,checks}
 }

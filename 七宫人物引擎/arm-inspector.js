@@ -3,6 +3,7 @@
 ;(function(global){
 'use strict'
 const {describe}=global.QigongArmLimits
+const visible=c=>Math.round(c.before*10)!==Math.round(c.after*10)
 function setup($,id,jump){
  const root=$(id+'Joints'),summary=document.createElement('summary')
  const title=document.createElement('strong'),status=document.createElement('span')
@@ -21,28 +22,45 @@ function setup($,id,jump){
  seek.type='button';seek.hidden=true
  help.textContent='显示画面中的投影角度。* 表示前臂从身体前方交叉经过。'
  root.append(summary,grid,seek,help)
- let current,peak,last
+ const reroute=document.createElement('button'),space=document.createElement('small')
+ reroute.type='button';reroute.className='avoidSeek';space.className='armSpace'
+ root.insertBefore(space,help)
+ let current,peak,last,avoidance,info
+ reroute.onclick=()=>{if(avoidance)jump(avoidance.time)}
+ const label=kind=>kind==='pair'?'双臂让位':'躯干避让'
  function update(){
    if(!current)return
-   const rows=['R','L'].flatMap(s=>current[s].changes)
-   const msg=rows.length?'已调整 '+rows.map(describe).join(' · '):'当前姿势正常'
+   const rows=['R','L'].flatMap(s=>current[s].changes.filter(visible))
+   const active=Math.max(info.body,info.pair)>.1
+   const statusText=info.blocked?'固定落点冲突':active?label(info.pair>info.body?'pair':'body'):'当前姿势正常'
+   const msg=rows.length?'已调整 '+rows.map(describe).join(' · '):statusText
    if(last!==msg){
-     status.textContent=msg;root.dataset.active=String(!!rows.length);last=msg
+     status.textContent=msg;root.dataset.active=String(!!rows.length||active||info.blocked);last=msg
    }
    if(!root.open)return
+   const values=['body','pair'].filter(k=>info[k]>.1).map(k=>label(k)+' '+info[k].toFixed(1)+'°')
+   if(info.pair>.1&&Number.isFinite(info.gapBefore)&&Number.isFinite(info.gap))
+     values.push('轮廓间距 '+info.gapBefore.toFixed(1)+' → '+info.gap.toFixed(1)+' px')
+   space.textContent=values.join(' · ')
+   space.hidden=!values.length
    for(const side of ['R','L'])for(const [key,el]of cells[side]){
      const a=current[side],value=key==='elbow'&&a.projected&&a.elbow>180?360-a.elbow:a[key]
      const name={shoulder:'肩',elbow:'肘',wrist:'腕'}[key]
      el.textContent=name+' '+Math.round(value)+'°'+(key==='elbow'&&a.projected&&a.elbow>180?' *':'')
-     el.classList.toggle('changed',a.changes.some(c=>c.key===key))
+     el.classList.toggle('changed',a.changes.some(c=>c.key===key&&visible(c)))
    }
  }
  root.ontoggle=update
  seek.onclick=()=>{if(peak)jump(peak.time)}
  return {
-   pose(q){current=q.armLimits;update()},
+   pose(q){current=q.armLimits;info=q.avoidance;update()},
    review(check){
-     peak=check?.peak
+     avoidance=check?.avoidance
+     if(avoidance){
+       reroute.textContent='定位最大避让 · '+avoidance.time.toFixed(2)+' s · '+label(avoidance.kind)
+       root.insertBefore(reroute,space)
+     }else reroute.remove()
+     peak=check?.peak&&visible(check.peak)?check.peak:null
      seek.hidden=!peak
      seek.textContent=peak?'定位最大调整  ·  '+peak.time.toFixed(2)+' s  ·  '+describe(peak):''
    }

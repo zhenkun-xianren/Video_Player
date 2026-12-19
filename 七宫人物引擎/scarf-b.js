@@ -7,6 +7,7 @@ const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
+const avoid=isNode?require('./avoidance.js'):global.QigongAvoidance
 const limits=isNode?require('./arm-limits.js'):global.QigongArmLimits
 const spatial=isNode?require('./spatial.js'):global.QigongSpatial
 const kit=isNode?require('./action-kit.js'):global.QigongActionKit
@@ -209,8 +210,15 @@ function fitArms(model,q){
    if(plan)angle=spatial.solve(plan,model,q,side,origin,e,wrist,transform,digits,angle,kit,place,bend)
    const result=limits.solve(side,p,q.actionContacts,origin,e,wrist,angle,torsoAngle,bend,plan)
    q.armLimits[side]=result
-   if(result.changes.length){
-     angle=result.angle
+   if(result.changes.length)Object.assign(transform,place(j['wrist'+side],wrist,result.angle-model.hand.baseAngle[side]))
+   const palm=hand.world(model,transform,digits.rotate([0,17,0]),side)
+   const tips=digits.joints.map(f=>hand.world(model,transform,f.world.at(-1),side))
+   return {side,origin,e,wrist,transform,digits,result,spec,hand:[palm,...tips]}
+ }
+ function finish(chain){
+   const {side,origin,e,wrist,transform,digits,result,spec}=chain
+   const right=side==='R',suffix=right?'':'L',angle=result.angle
+   if(chain.moved||result.changes.length){
      const next=place(j['wrist'+side],wrist,angle-model.hand.baseAngle[side])
      for(let i=0;i<6;i++)transform[i]=next[i]
      for(const contact of q.actionContacts)if(contact.hand===side){
@@ -227,11 +235,15 @@ function fitArms(model,q){
    q['sleeve'+side]=span(spec.elbow,spec.wrist,e,wrist)
    q['hand'+suffix]=transform
    q[right?'rightHand':'leftHand']=digits
-   const palm=hand.world(model,transform,digits.rotate([0,17,0]),side)
-   return [origin,e,wrist,palm]
+   return [origin,e,wrist,chain.hand[0]]
  }
- q.left=arm('L',armL,other,q.left[1],q.left[2])
- q.points=[...q.points.slice(0,2),...arm('R',armR,active,q.points[3],q.points[4])]
+ const left=arm('L',armL,other,q.left[1],q.left[2])
+ // Resolve the support anchor before collecting the other arm.
+ q.left=[left.origin,left.e,left.wrist,left.hand[0]]
+ const right=arm('R',armR,active,q.points[3],q.points[4])
+ avoid.solve(q,p,right,left,B.targets)
+ q.left=finish(left)
+ q.points=[...q.points.slice(0,2),...finish(right)]
  q.pose=p
  const tip=kit.probe(model,q.hand,q.rightHand,'R','index')
  q.grip={weight:grip*kit.proximity(tip,anchor),targets:[anchor],digits:q.rightHand}

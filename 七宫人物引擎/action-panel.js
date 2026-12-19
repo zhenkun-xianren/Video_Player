@@ -32,6 +32,10 @@ function setup($,host){
        note.textContent+=' · 自动调整 '+at.time.toFixed(2)+' s'
        row.title=global.QigongArmLimits.describe(at)
      }
+     if(action.avoidance){
+       const at=action.avoidance
+       note.textContent+=' · '+(at.kind==='pair'?'双臂让位':'躯干避让')+' '+at.time.toFixed(2)+' s'
+     }
      custom||=!included.has(name)
      duration.textContent=action.duration.toFixed(2)+' s　▷'
      label.append(note);row.append(label,duration)
@@ -39,7 +43,8 @@ function setup($,host){
      list.append(row)
    }
    $('packClear').disabled=!custom
-   $('packLimits').disabled=global.QG_LIMITS.actions.some(a=>Object.hasOwn(lib.actions,a.id))
+   for(const [button,pack]of examples)
+     $(button).disabled=pack.actions.some(a=>Object.hasOwn(lib.actions,a.id))
  }
  $('extensions').onclick=()=>{
    resume=host.playing();host.pause();refresh()
@@ -59,12 +64,15 @@ function setup($,host){
    host.install(next);resume=false;refresh()
    const fixed=next.checks.filter(c=>c.peak)
    const tip=fixed.length?'其中 '+fixed.length+' 个动作已自动调整。'+global.QigongArmLimits.describe(fixed[0].peak)+'。':''
-   message('已导入 '+next.ids.length+' 个动作。'+tip+'点击名称开始预览。')
+   const count=next.checks.filter(c=>c.avoidance).length
+   const moved=count?count+' 个动作启用了空间避让。':''
+   message('已导入 '+next.ids.length+' 个动作。'+tip+moved+'点击名称开始预览。')
    list.lastElementChild?.focus()
  }
- $('packLimits').onclick=()=>{
+ const examples=[['packLimits',global.QG_LIMITS],['packAvoid',global.QG_AVOID]]
+ for(const [button,pack]of examples)$(button).onclick=()=>{
    revision++
-   try{install(global.QG_LIMITS)}
+   try{install(pack)}
    catch(error){message('载入失败，原动作库已保留。'+error.message,true)}
  }
  $('packLoad').onclick=()=>$('packFile').click()

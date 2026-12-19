@@ -61,6 +61,7 @@ function setup($,host,commit,download){
  function paint(scene,model,p,staticPose){
    const q=scene(ctx,p,{backdrop:host.background()})
    inspector.pose(q)
+   if(staticPose)draw.blocked=q.avoidance.blocked
    if($('targetGuides').checked)QigongCoordination.guides(ctx,rig,model,q)
    for(const r of rows){
      if(!r.on.checked){r.feedback.textContent='跟随原姿势';continue}
@@ -140,6 +141,7 @@ function setup($,host,commit,download){
      $('targetTotal').textContent='总长 '+a.duration.toFixed(2)+' 秒'
      const miss=rows.find(r=>r.on.checked&&r.error>=.08)
      if(miss)say(miss.title+'够不到目标，请往肩膀附近移动，或换另一只手。',true)
+     else if(draw.blocked)say('双臂的固定落点冲突，请将两个圆环分开。',true)
      else say(follow==='auto'?'拖动圆环调整目标。视线会跟随画面定点，接触脸部时保持正视。':follow==='viewer'?'身体跟随目标，眼睛看向观众。':'沿用 V0.7.13 的重心和视线处理，便于对照。')
    }catch(e){say(e.message,true)}
  }

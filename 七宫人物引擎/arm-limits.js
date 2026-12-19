@@ -54,12 +54,15 @@ function solve(side,p,contacts,shoulder,elbow,wrist,angle,torso,bend,plan){
  const extra=projected(side,p,contacts,shoulder,wrist,plan?.amount||0)
  const free=side==='R'?p.Boffer+p.Bwave:p.Bshow
  const open=smooth((free-.35)/.65)*(1-(plan?.amount||0))
- const a=stop(lift,...ranges.shoulder,2)
+ // Let a reachable pin settle exactly. Fade the braking margin on
+ // approach while keeping the actual anatomical stops at full strength.
+ const margin=1-smooth(((plan?.amount||0)-.72)/.28)
+ const a=stop(lift,...ranges.shoulder,2*margin)
  // A free forearm can arrive fast. Brake over a wider arc on the
  // folded side while retaining the small extension margin at zero.
  const width=fold>90 ? .6+13*open : .6
- const b=stop(fold,ranges.elbow[0],ranges.elbow[1]+extra-22*open,width)
- const c=stop(flex,...ranges.wrist,3)
+ const b=stop(fold,ranges.elbow[0],ranges.elbow[1]+extra-22*open,width*margin)
+ const c=stop(flex,...ranges.wrist,3*margin)
  const changes=[]
  const log=(key,before,after)=>{
    if(Math.abs(before-after)>1e-7)changes.push({side,key,before,after})
@@ -68,7 +71,7 @@ function solve(side,p,contacts,shoulder,elbow,wrist,angle,torso,bend,plan){
  const da=s*(a-lift),db=s*(b-fold),dc=s*(c-flex)
  if(da){rotate(wrist,shoulder,da);rotate(elbow,shoulder,da)}
  if(db)rotate(wrist,elbow,db)
- return {shoulder:a,elbow:b,wrist:c,angle:angle+da+db+dc,changes,projected:extra>0}
+ return {shoulder:a,elbow:b,maxElbow:ranges.elbow[1]+extra-22*open,wrist:c,angle:angle+da+db+dc,changes,projected:extra>0}
 }
 function describe(change){
  const {side,key,before,after}=change
