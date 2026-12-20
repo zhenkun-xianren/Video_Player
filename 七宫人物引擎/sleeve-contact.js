@@ -49,6 +49,11 @@ function solveSide(model,q,side){
  // A straight elbow leaves no crease. Keep the wrist ring independent.
  const turn=ux*fy-uy*fx,bend=.5*(1-ux*fx-uy*fy)
  const tuck=turn*(2.7+3*bend)
+ // A raised forearm compresses the cape at its opening. Resolve the
+ // load from the projected upper arm, with a grazing release as it
+ // approaches horizontal. An arm hanging down or behind stays covered.
+ const raised=ease(outward,12,48)*ease(upper,44,63)*ease(uy,-.08,.57)
+ const rise=raised*ease(-fy,-.56,.74)*(1-ease(q.armDepth?.[side]||0,.03,.51))
  const sleeve=q['sleeve'+side]
  const hand=right?q.rightHand:q.leftHand
  // A wrist inside a fabric ring of radius 8.5. Project both sides of
@@ -67,13 +72,13 @@ function solveSide(model,q,side){
  // the vest. The shoulder and elbow stay fixed at the ends of this bow.
  const fullness=right?16*ease(q.pose.Bbrace,.45,1)*ease(ex-sx,-21,5):0
  const ring=[wx+dx-9*(a*fx-b*fy),wy+dy-9*(b*fx+a*fy)]
- return {sign,lift,flare,press,fold,compact,tuck,bend,deflection,opening,fullness,ring,
+ return {sign,rise,lift,flare,press,fold,compact,tuck,bend,deflection,opening,fullness,ring,
    fx,fy,ux,uy,ex,ey,fore,upper}
 }
 // Damped followers at the controller's fixed rate. Position is stored
 // relative to the current input so final IK/breathing changes remain live.
 // The two free edges are slower than the gathered wrist and sleeve body.
-const modes=[[19,.77],[15,.73],[22,.70],[22,.70],[24,.68]]
+const modes=[[19,.77],[15,.73],[22,.70],[22,.70],[24,.68],[11,.94]]
 const stride=modes.length*3
 function simulator(model,hz,seed){
  const state=seed?.origin.sleeveFlow?.slice()||[]
@@ -81,7 +86,7 @@ function simulator(model,hz,seed){
    for(const [i,side] of ['R','L'].entries()){
      const d=solveSide(model,q,side)
      const [x,y]=side==='R'?q.points[4]:q.left[2]
-     const goals=[d.lift,d.flare,(d.ex+x)/2,(d.ey+y)/2,d.deflection]
+     const goals=[d.lift,d.flare,(d.ex+x)/2,(d.ey+y)/2,d.deflection,d.rise]
      for(let j=0;j<goals.length;j++){
        const k=i*stride+3*j,goal=goals[j],[w,z]=modes[j]
        const lag=(state[k]??0)+((state[k+2]??goal)-goal)
@@ -101,6 +106,10 @@ function response(d,flow,i){
  // let the outer ruffles coast, capped by the cut of the garment.
  const offset=at(0)
  const lift=offset>0?8*Math.tanh(offset/8):2.4*Math.tanh(offset/2.4)
+ // Read the integrated value, including the previous pose at a cut.
+ // The rising lining and the blouse share this single damped displacement.
+ const opening=i*stride+15
+ if(flow?.[opening+2]!==undefined)d.rise=clamp(flow[opening+2]+flow[opening])
  d.trail=lift
  d.flareLag=2.9*Math.tanh(at(1)/3.3)
  // Project the motion perpendicular to the forearm. The sleeve ends
@@ -109,7 +118,7 @@ function response(d,flow,i){
  d.frill=1.6*Math.tanh((at(4)*.56+d.sway*.37)/1.45)
 }
 function deform(k,x,y,u,v){
- if(k==='coat'||k==='tailB'){
+ if(k==='coat'||k==='bodice'||k==='tailB'){
    const d=x<240?this.R:this.L
    const across=d.sign*(x-240)
    const sail=ease(across,31,108)*(1-ease(across,87,160))*
@@ -121,7 +130,14 @@ function deform(k,x,y,u,v){
    const lining=ease(y,199,287)
    const lift=d.lift+d.trail*lining
    const out=d.flare*(1-.67*lining)+lift*(.31-.56*lining)+d.flareLag*lining
-   return [u+d.sign*sail*out,v-sail*lift*(1-.11*lining)]
+   // The neck and the centre bow stay pinned. Gather the lining
+   // towards the shoulder, leaving the outside flounce free to swing.
+   const opening=ease(across,28,72)*(1-ease(across,94,157))*
+     ease(y,152,294)*(1-ease(y,294,366))
+   // Only the upper ruffle is shared with the bodice. Leave the belt
+   // and satchel on the torso instead of hauling them up with the hem.
+   const raise=20*d.rise*opening*(k==='bodice'?1-ease(y,218,284):1)
+   return [u+d.sign*(sail*out+.08*raise),v-sail*lift*(1-.11*lining)-raise]
  }
  const d=this[k.at(-1)],dx=u-d.ex,dy=v-d.ey
  const {ux,uy,fx,fy}=d
@@ -131,7 +147,11 @@ function deform(k,x,y,u,v){
    const bell=ease(t,.25,.65)*(1-ease(t,.69,1.08))
    const shift=gather*(d.tuck*.72-n*(d.compact*.08+.16*d.bend))+
      bell*d.fullness*(.32+.68*ease(n,-12,10))
-   return [u-uy*shift,v+ux*shift]
+   // The inside of the sleeve hangs below the shoulder-to-elbow
+   // axis. Leave the elbow socket fixed under the forearm.
+   const puff=ease(t,.24,.75)*(1-ease(t,.82,1.19))
+   const fabric=d.sign*16*d.rise*puff*(.26+.74*ease(d.sign*n,-7,10))
+   return [u-uy*(shift+fabric),v+ux*(shift+fabric)]
  }
  const t=(fx*dx+fy*dy)/d.fore,n=fy*-dx+fx*dy
  const elbow=1-ease(t,0,.53),tip=ease(t,.51,.79)
@@ -159,7 +179,7 @@ function solve(model,q){
    report('cuff',side==='R'?q.points[4]:q.left[2],Math.abs(d.deflection))
  }
 }
-const api={solve,simulator}
+const api={solve,simulator,liftOpening:true}
 if(node)module.exports=api
 else global.QigongSleeveContact=api
 })(globalThis)

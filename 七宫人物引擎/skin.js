@@ -142,7 +142,7 @@ function mesh(model,k){
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
    const u=xs[i],v=ys[j]
    const influences=Object.entries((model.scarfB?scarfWeights:weights)(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
-   verts.push([u,v,influences,model.scarfB&&(k==='coat'||k==='bodice'||k==='tailB'||blouse(k))?(k==='bodice'?'coat':k):null])
+   verts.push([u,v,influences,model.scarfB&&(k==='coat'||k==='bodice'||k==='tailB'||blouse(k))?k:null])
    if(i&&j){
      const d=verts.length-1,c=d-1,b=d-nx-1,a=b-1
      tri.push([a,b,d],[a,d,c])

@@ -1,4 +1,14 @@
-# 七宫动作工坊 V0.8.0
+# 七宫动作工坊 V0.8.1
+
+双击 `D:\QigongStudio\七宫动作工坊.html`，点「五连播」。在 10 到 13 秒观察「开心起伏」，尤其是 12.60 秒时画面左侧披肩下露出的浅色上袖。也可以用「挥手」「摊手疑惑」「双手施法」观察变化，或在抬手途中点「打断并倾听」。
+
+本版使用 V0.8.0 的全部动作、立绘和关节位置。两侧披肩根据上臂抬起的幅度和前臂的方向局部收起，肘部上方的袖料随之展开。衣料惯性控制展开和回落速度。手腕、手指、腰带和挎包不参与这次位移。没有恢复手臂穿过侧发的功能。
+
+- `node sleeve-opening-check.cjs` 分别绘制披肩、上袖和前臂，检查肘部与肩部连接、上袖可见范围、腰带定位。原有的 `sleeve-motion-check.cjs`、`sleeve-contact-check.cjs` 还会检查切换平滑度、袖口接缝和网格朝向。
+- `node sleeve-opening-preview.cjs <V0.8.0 源码目录>` 从两个版本的同一时刻导出对照，逐帧核对手臂、头部、躯干和鞋的位置。本机省略参数时使用 `Work/0.8.1/source-080`。
+- 旧版工坊在 `Previews/0.8.0/七宫动作工坊.html`。日语同步模式在地址中加 `&rig=080` 切回上一版。
+
+## V0.8.0 的五个动作
 
 双击 `D:\QigongStudio\七宫动作工坊.html`。在动作库点击「五连播」，或点击右侧任一新动作。连播为 19.59 秒静音演示，动作之间直接切换。拖动进度条可回看，播放时也可以点「打断并倾听」。原有的「组合演示」和「日语播报」保留原演示内容。
 
@@ -12,7 +22,7 @@
 | bounce | 开心起伏 | 屈膝蓄力，抬跟时张开手指，始终有一脚支撑 |
 | conjure | 双手施法 | 聚拢、展开、收势，光环随掌心移动，打断时消散 |
 
-运行 `node gesture-pack-check.cjs` 检查五个动作和旧动作之间的交接、脚踝、指尖、嵌套打断以及分区移植。用 `node gesture-ui-check.cjs` 检查浏览器两种渲染路径。运行 `node gesture-preview.cjs` 生成全身和特写视频，追加 `--still` 仅导出静帧。回退可打开 `Previews/0.7.23/七宫动作工坊.html`。
+运行 `node gesture-pack-check.cjs` 检查五个动作和旧动作之间的交接、脚踝、指尖、嵌套打断以及分区移植。用 `node gesture-ui-check.cjs` 检查浏览器两种渲染路径。运行 `node gesture-preview.cjs` 生成全身和特写视频，追加 `--still` 仅导出静帧。
 
 ## V0.7.23 版本记录
 
@@ -429,7 +439,7 @@ node render.cjs --sheet
 # 仅在首次创建分层稿且输出文件不存在时运行 node openraster.cjs
 ```
 
-本地依赖使用陪伴桌面版的 Python 环境、Piper 日语模型和参考音色。可通过 QG_LIP_TOOLS 与 QG_VOICE_ROOT 指定对齐包和语音资源目录。如需复现对照，先把 Motions/v7.23 的 japanese.wav 和 japanese.json 复制到 Motions/v8.0，跳过生成台词的步骤。重新执行 japanese_demo.py 会生成新的一对文件，之后需重建网页和视频。
+本地依赖使用陪伴桌面版的 Python 环境、Piper 日语模型和参考音色。可通过 QG_LIP_TOOLS 与 QG_VOICE_ROOT 指定对齐包和语音资源目录。如需复现对照，先把 Motions/v8.0 的 japanese.wav 和 japanese.json 复制到 Motions/v8.1，跳过生成台词的步骤。重新执行 japanese_demo.py 会生成新的一对文件，之后需重建网页和视频。
 
 已有 `Originals/Program5-v1` 时跳过 snapshot。prepare 校验原始归档和共同待机帧，输出 Models/Daily-v4.5。b-assets 再编译 B 款图层。build 生成自包含 HTML 和 Motions/v7.23。环境变量 QG_STAGE 为 1 时仅生成分版预览。
 
@@ -485,7 +495,7 @@ node render.cjs --sheet
 | check.cjs | 轮廓与接缝、裁切、动作打断和快速切换 |
 | browser-test.cjs | 离线页面、手型、骨骼、接触、特写、打断、视口和 WebGL2 与软件绘制的差异 |
 
-报告位于 `Reports/0.8.0`。浏览器可通过 CHROME_PATH 指定，打开网页时加 `?cpu` 强制软件绘制。FFMPEG 环境变量用于指定支持 libx264 的可执行文件。执行 `node render.cjs --sheet` 可导出四种姿势的并排画面。执行 `node render.cjs --steps` 可导出全身与换步特写，字幕区位于鞋子下方。执行 `node render.cjs --portrait` 可生成全身和手势特写并排的带字幕视频。执行 `node compare.cjs <V0.7.23 源码目录>` 可生成同一音轨的新旧版对照。对照要求两个版本的 WAV 和音素表完全相同。加上 `--hair` 可导出 16 秒发束联动半速特写。加上 `--reentry` 可导出 13 秒打断衔接静音对照。加上 `--sustain` 可导出 16 秒长对话静音对照。加上 `--sleeves` 可导出 16 秒的披肩与袖口半速特写。加上 `--fingers` 可导出 8 秒静音半速手部特写，原片时间为 4.25 至 5.55 秒和 10 至 12.7 秒。加上 `--arc` 可导出 4.1 至 6.1 秒的双侧上半身特写。以每秒 60 次采样重新求解，按每秒 30 帧静音播放。
+报告位于 `Reports/0.8.1`。浏览器可通过 CHROME_PATH 指定，打开网页时加 `?cpu` 强制软件绘制。FFMPEG 环境变量用于指定支持 libx264 的可执行文件。执行 `node render.cjs --sheet` 可导出四种姿势的并排画面。执行 `node render.cjs --steps` 可导出全身与换步特写，字幕区位于鞋子下方。执行 `node render.cjs --portrait` 可生成全身和手势特写并排的带字幕视频。执行 `node compare.cjs <V0.8.0 源码目录>` 可生成同一音轨的新旧版对照。对照要求两个版本的 WAV 和音素表完全相同。加上 `--hair` 可导出 16 秒发束联动半速特写。加上 `--reentry` 可导出 13 秒打断衔接静音对照。加上 `--sustain` 可导出 16 秒长对话静音对照。加上 `--sleeves` 可导出 16 秒的披肩与袖口半速特写。加上 `--fingers` 可导出 8 秒静音半速手部特写，原片时间为 4.25 至 5.55 秒和 10 至 12.7 秒。加上 `--arc` 可导出 4.1 至 6.1 秒的双侧上半身特写。以每秒 60 次采样重新求解，按每秒 30 帧静音播放。
 
 ## 编辑工程和版本
 
@@ -500,4 +510,4 @@ node performance.cjs
 
 Krita 可打开 Art/Daily-v4.5 下的分层 ORA。Blender 工程在 Animation/Daily-v6.6，含 660 帧、日语音轨、两只手的形态键和内嵌纹理。Blender 使用已求解的姿势，编辑器中没有实时接触约束，轮廓采样会有差异。编辑后的图层需手动同步再构建网页。
 
-源码位于 `feature/character-system` 分支，标签为 `character-v0.8.0`。原画归档、模型、工程和视频保留在本机资源库。
+源码位于 `feature/character-system` 分支，标签为 `character-v0.8.1`。原画归档、模型、工程和视频保留在本机资源库。

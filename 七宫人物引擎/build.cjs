@@ -30,9 +30,9 @@ const html=get('index.template.html').replace('/*STYLE*/',()=>get('studio.css')+
 fs.mkdirSync(out,{recursive:true})
 // This bundle goes to the desktop chat page. It contains no demo recording.
 fs.writeFileSync(path.join(out,'daily-live.js'),[inline.replace('window.ASSETS','window.QG_DAILY'),core,get('daily-live.js')].join(';\n'))
-fs.mkdirSync(path.join(root,'Motions/v8.0'),{recursive:true})
-fs.writeFileSync(path.join(root,'Motions/v8.0/conversation.wav'),require('./conversation.js').pad(take.bytes))
-fs.writeFileSync(path.join(root,'Motions/v8.0/motions.json'),JSON.stringify(lib,null,2)+'\n')
+fs.mkdirSync(path.join(root,'Motions/v8.1'),{recursive:true})
+fs.writeFileSync(path.join(root,'Motions/v8.1/conversation.wav'),require('./conversation.js').pad(take.bytes))
+fs.writeFileSync(path.join(root,'Motions/v8.1/motions.json'),JSON.stringify(lib,null,2)+'\n')
 fs.copyFileSync(path.join(__dirname,'daily-rig.json'),path.join(model,'daily-rig.json'))
 fs.writeFileSync(path.join(out,'七宫动作工坊.html'),html)
 if(!process.env.QG_STAGE)fs.writeFileSync(path.join(root,'七宫动作工坊.html'),html)
