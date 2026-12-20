@@ -75,11 +75,12 @@ function measure(model,q,contacts){
      let brush=0
      for(const tip of tips)brush=Math.max(brush,pressure(p,palm,tip,22))
      // Combine adjacent loads without adding the same push twice.
-     const touch=1-(1-arm)*(1-ring)*(1-hand)*(1-.66*brush)
+     const near=1-Math.min(1,(q.armDepth?.[side]||0)**2)
+     const touch=near*(1-(1-arm)*(1-ring)*(1-hand)*(1-.66*brush))
      const support=1-(1-.79*shoulder)*(1-.74*scarf)
      loads.push(1-(1-touch)*(1-.86*support))
      if(contacts)for(const [type,load] of [['scarf',scarf],['shoulder',shoulder],
-         ['arm',arm],['cuff',ring],['palm',hand],['finger',brush]]){
+         ['arm',near*arm],['cuff',near*ring],['palm',near*hand],['finger',near*brush]]){
        if(load>.05)contacts.push({id:j,side,type,load})
      }
    }

@@ -7,6 +7,7 @@ const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
+const armDepth=isNode?require('./arm-depth.js'):global.QigongArmDepth
 const avoid=isNode?require('./avoidance.js'):global.QigongAvoidance
 const limits=isNode?require('./arm-limits.js'):global.QigongArmLimits
 const spatial=isNode?require('./spatial.js'):global.QigongSpatial
@@ -59,6 +60,7 @@ function fitArms(model,q){
  const grip=1-ease(5*active+p.Bchat+(p.bManual||0))
  q.actionContacts=[]
  q.armLimits={}
+ q.armDepth={R:0,L:0}
  const anchor=kit.anchor(model,q,'scarf')
  const torsoAngle=Math.atan2(q.torso[1],q.torso[0])/rad
  const baseline=mul(B.world,inv(B.face))
@@ -137,6 +139,7 @@ function fitArms(model,q){
    if(blend)angle=mix(angle,mix(spec.tilt+torsoAngle-a*9+3*p.Bwave,facing,weight),blend)
    const transform=place(j['wrist'+side],wrist,angle-model.hand.baseAngle[side])
    const plan=spatial.request(model,p,side,q,origin,kit)
+   armDepth.relax(p,side,plan)
    const detail=hand.articulate(p,side)
    if(plan?.depthPitch)detail.depthPitch=plan.depthPitch
    const digits=hand.solve(model.hand,p,side,detail)
@@ -210,10 +213,12 @@ function fitArms(model,q){
    if(plan)angle=spatial.solve(plan,model,q,side,origin,e,wrist,transform,digits,angle,kit,place,bend)
    const result=limits.solve(side,p,q.actionContacts,origin,e,wrist,angle,torsoAngle,bend,plan)
    q.armLimits[side]=result
-   if(result.changes.length)Object.assign(transform,place(j['wrist'+side],wrist,result.angle-model.hand.baseAngle[side]))
+   const depthValue=armDepth.amount(p,side)
+   q.armDepth[side]=armDepth.solve(side,depthValue,origin,e,wrist,result,torsoAngle)
+   if(depthValue||result.changes.length)Object.assign(transform,place(j['wrist'+side],wrist,result.angle-model.hand.baseAngle[side]))
    const palm=hand.world(model,transform,digits.rotate([0,17,0]),side)
    const tips=digits.joints.map(f=>hand.world(model,transform,f.world.at(-1),side))
-   return {side,origin,e,wrist,transform,digits,result,spec,hand:[palm,...tips]}
+   return {side,origin,e,wrist,transform,digits,result,spec,moved:depthValue>0,hand:[palm,...tips]}
  }
  function finish(chain){
    const {side,origin,e,wrist,transform,digits,result,spec}=chain
@@ -272,16 +277,32 @@ function draw(g,model,images,p){
  p={...p,scarfB:true}
  const q=retarget(model,p)
  if(p.wind&&p.flyaways!==false)lockRig.draw(g,model.scarfB.stance.hairSurface?surface.looseHair(model,q):base.looseHair(q),p.wind)
- if(skin.gpu(g,model,images,p,q))q.renderer='WebGL2'
- else{
+ const passes=armDepth.order(model,q)
+ if(skin.gpu(g,model,images,p,q,passes,passes?hand:null)){
+   q.renderer='WebGL2'
+   if(!passes)hand.draw(g,model,q.pose,q,images.handPaint)
+   return q
+ }
+ function paint(layers){
    q.renderer='CPU'
-   for(const [key,link]of model.layersOrder){
+   for(const {key,link,top,bottom}of layers||model.layersOrder.map(([key,link])=>({key,link}))){
      if(!skin.visible(key,p))continue
+     const clipped=top!==undefined||bottom!==undefined
+     if(clipped){
+       g.save();g.beginPath();g.rect(0,top??0,480,(bottom??720)-(top??0));g.clip()
+     }
      if(skin.has(key))skin.draw(g,model,key==='mouth1'?skin.mouthFrame(images,p):images[key],key,q)
      else{g.save();g.transform(...q[link]);g.drawImage(images[key],...model.layers[key].box);g.restore()}
+     if(clipped)g.restore()
    }
  }
- hand.draw(g,model,q.pose,q,images.handPaint)
+ if(passes)for(const pass of passes){
+   paint(pass.layers)
+   for(const side of pass.hands)hand.draw(g,model,q.pose,q,images.handPaint,0,side)
+ }else{
+   paint()
+   hand.draw(g,model,q.pose,q,images.handPaint)
+ }
  return q
 }
 // The predictor is the last consumer of the temporary skeleton. Use the

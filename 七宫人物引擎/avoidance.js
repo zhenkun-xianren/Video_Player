@@ -118,7 +118,8 @@ function solve(q,p,r,l,targets){
    a.sign=right?1:-1
    const contacts=q.actionContacts.filter(c=>c.hand===a.side)
    a.lock=clamp(contacts.reduce((w,c)=>w+c.amount,0))
-   a.free=supported*(1-smooth(a.lock))*(right?1:1-smooth(p.Bear||0))
+   const behind=q.armDepth?.[a.side]||0
+   a.free=supported*(1-smooth(a.lock))*(right?1:1-smooth(p.Bear||0))*(1-smooth(behind/.45))
    a.travel=0
    const reach=contacts.some(c=>c.spatial)?a.lock:0
    const freedom=a.free*(right?smooth((p.Bwave+p.Boffer)*1.6+reach*2):1)
@@ -136,12 +137,16 @@ function solve(q,p,r,l,targets){
  const total=Math.max(1,r.free+l.free)
  for(let i=0;i<4;i++){
    r.lift=l.lift=r.open=l.open=0
+   // Arms on opposite sides of the torso may overlap in projection.
+   const separation=Math.abs((q.armDepth?.R||0)-(q.armDepth?.L||0))
+   const coupling=1-smooth((separation-.25)/.3)
+   if(!coupling||!r.free&&!l.free&&!(r.lock&&l.lock))break
    const {amount,gap}=pressure(r,l,frame)
    if(!i)info.gapBefore=gap
    info.gap=gap
    if(!amount||!supported||i===3)break
    for(const a of [r,l]){
-     const weight=a.free/total
+     const weight=coupling*a.free/total
      const before=a.result.shoulder,fold=a.result.elbow
      swing(a,Math.min(28,a.lift)*weight,false)
      swing(a,-Math.min(28,a.open)*weight,true)

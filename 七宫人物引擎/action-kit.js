@@ -209,8 +209,17 @@ function install(rig,model,lib,pack){
    }
    for(let i=1;i<action.duration*20;i++)times.add(i/20)
    let previous,peak,avoidance
+   const depthSides=new Set()
    for(const t of [...times].sort((x,y)=>x-y)){
      const q=rig.solve(next.model,engine.pose(id,t))
+     for(const side of ['R','L']){
+       const d=q.armDepth[side]
+       if(!d)continue
+       depthSides.add(side)
+       const pin=side==='L'?Math.max(q.pose.Bear,q.pose.Bchin):q.pose.Bbrace
+       if(d>.03&&(pin>.4||q.actionContacts.some(c=>c.hand===side&&c.amount>.5)))
+         throw Error(id+' 在 '+t.toFixed(2)+' 秒，'+(side==='R'?'右':'左')+'臂后收与前方接触冲突，请错开时间或选择「沿用动作」。')
+     }
      for(const side of ['R','L'])for(const change of q.armLimits[side].changes){
        const correction=Math.abs(change.after-change.before)
        if(!peak||correction>peak.correction)peak={...change,correction,time:t}
@@ -238,6 +247,7 @@ function install(rig,model,lib,pack){
      }
      previous={t,points}
    }
+   if(depthSides.size)action.depthSides=[...depthSides]
    if(peak)action.protection=peak
    if(avoidance)action.avoidance=avoidance
    checks.push({id,frames:times.size,...(peak?{peak}:{}),...(avoidance?{avoidance}:{})})

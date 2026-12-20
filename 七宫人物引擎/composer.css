@@ -18,6 +18,13 @@
  #mixJoints[open]~#mixResult{min-height:21px}
  #mixJoints[open]~.mixButtons{margin-top:5px}
 }
+.mixMonitor .depthControls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-top:7px;margin-top:7px}
+.mixMonitor .depthControls+.mixJoin{margin-top:6px;padding-top:6px}
+.jointCheck .depthReadout:not([hidden]){display:block;margin:4px 0;color:#665192;font-size:12px}
+.jointCheck .depthReadout[hidden]{display:none}
+@media(min-width:781px) and (max-height:810px){
+ .mixMonitor .mixStage,.mixMonitor .mixTransport{max-width:260px;margin:auto}
+}
 /* Offline compositor. Keep the six time bars on one scale. */
 #packTabs{display:flex;align-items:center;gap:6px;background:#f6edf0;padding:4px;border-radius:12px;margin:14px 0}
 #packTabs button{flex:1;border-radius:9px;padding:8px;color:#705867}

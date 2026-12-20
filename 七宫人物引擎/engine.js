@@ -485,7 +485,10 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        const stepTrack=footwork.release(origin.stride,speed.stride,step?.value??landingPose.stride,touchdown)
        const crossing=clamp((-offset.fore*destination-1250)/5800,0,1)
        const remaining=resume?1-(id==='think'?Math.min(origin.Bchin,origin.Bbrace):origin.Bear):0
-       const duration=resume ? .44+.56*remaining:.30+.44*Math.min(1,travel)+.28*fold*fold*(3-2*fold)+.19*braking*(1-fold)+.42*crossing
+       const reachBack=Math.max(origin.armDepthR||0,origin.armDepthL||0)
+       const originalDuration=resume ? .44+.56*remaining:.30+.44*Math.min(1,travel)+.28*fold*fold*(3-2*fold)+.19*braking*(1-fold)+.42*crossing
+       // Return around the hip on interruption, including nested cuts.
+       const duration=Math.max(originalDuration,1.86*reachBack)
        // Constrain incoming tangent at rapid interruptions to avoid overshooting a joint stop.
        for(const k of channels){
          const [lo,hi]=model.limits[k]

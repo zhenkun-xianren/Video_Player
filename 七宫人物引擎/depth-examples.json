@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "rig": "daily-b",
+  "actions": [
+    {
+      "id": "behindBack",
+      "title": "双手背后",
+      "duration": 5.8,
+      "rhythm": "natural",
+      "tracks": {
+        "armDepthL": [
+          [0, 0],
+          [2, 1],
+          [3.35, 1],
+          [5.55, 0]
+        ],
+        "armDepthR": [
+          [0.18, 0],
+          [2.42, 1],
+          [3.44, 1],
+          [5.8, 0]
+        ],
+        "orient": [
+          [0, 0],
+          [2.3, 0.34],
+          [3.4, 0.34],
+          [5.8, 0]
+        ],
+        "incline": [
+          [0, 0],
+          [1.72, 0],
+          [2.58, 0.42],
+          [3.12, 0.42],
+          [4.16, 0],
+          [5.8, 0]
+        ]
+      }
+    },
+    {
+      "id": "halfTurn",
+      "title": "侧身收手",
+      "duration": 5.6,
+      "rhythm": "natural",
+      "tracks": {
+        "armDepthR": [
+          [0, 0],
+          [2.25, 0.92],
+          [3.38, 0.92],
+          [5.6, 0]
+        ],
+        "orient": [
+          [0, 0],
+          [2.5, -0.68],
+          [3.23, -0.68],
+          [5.6, 0]
+        ]
+      }
+    },
+    {
+      "id": "backWave",
+      "title": "背手挥手",
+      "duration": 5.5,
+      "rhythm": "natural",
+      "clips": [
+        {
+          "action": "wave",
+          "zones": [
+            "armR",
+            "face",
+            "head",
+            "body"
+          ],
+          "at": 0.7,
+          "span": 4.05
+        }
+      ],
+      "tracks": {
+        "armDepthL": [
+          [0, 0],
+          [1.95, 1],
+          [3.55, 1],
+          [5.5, 0]
+        ]
+      }
+    }
+  ]
+}

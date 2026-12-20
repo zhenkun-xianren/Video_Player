@@ -397,13 +397,13 @@ function gpuRenderer(model,images){
  let lastLid=-1,lastMouth=-1
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
- const layers=model.layersOrder.map(([key,link])=>{
+ function layer(key,link,box){
    const tex=gl.createTexture()
    gl.bindTexture(gl.TEXTURE_2D,tex)
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,images[key])
+   if(!box)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,images[key])
    for(const mode of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,mode,gl.CLAMP_TO_EDGE)
    for(const mode of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,mode,gl.LINEAR)
-   const [x,y,w,h]=model.layers[key].box
+   const [x,y,w,h]=box||model.layers[key].box
    const {verts,tri}=has(key)?mesh(model,key):{
      verts:[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(p=>[...p,[[link,1]]]),
      tri:[[0,1,2],[0,2,3]]
@@ -419,14 +419,41 @@ function gpuRenderer(model,images){
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(tri.flat()),gl.STATIC_DRAW)
    return {key,vao,tex,verts,positions,vb,count:3*tri.length}
- })
- return (g,p,q)=>{
+ }
+ const layers=model.layersOrder.map(([key,link])=>layer(key,link))
+ const lookup=new Map(layers.map(entry=>[entry.key,entry]))
+ return (g,p,q,pass,hands)=>{
+   // Insert the small articulated palm tiles into the existing draw
+   // list. Both sides of the torso can share one framebuffer resolve.
+   if(hands){
+     pass=pass.flatMap(group=>group.layers.concat(group.hands.map(side=>{
+       const key='palmTile'+side
+       if(!lookup.has(key)){
+         const {bx,by,bottom}=hands.bounds
+         lookup.set(key,layer(key,null,[-bx,-by,2*bx,by+bottom]))
+       }
+       return {key,side}
+     })))
+   }
    if(gl.isContextLost())return false
+   const h=g.canvas.id==='stage'?Math.min(1260,g.canvas.height):1260
+   if(h!==el.height){
+     el.height=h;el.width=Math.round(2*h/3)
+     gl.viewport(0,0,el.width,el.height)
+   }
    gl.clear(gl.COLOR_BUFFER_BIT)
-   for(const {key,vao,tex,verts,positions,vb,count} of layers){
+   for(const entry of pass||layers){
+     const {key,vao,tex,verts,positions,vb,count}=pass?lookup.get(entry.key):entry
      if(!visible(key,p))continue
+     const side=entry.side
+     if(side){
+       const pose=side==='R'?q.rightHand:q.leftHand
+       const tile=hands.raster(hands.build(model.hand,q.pose,pose),2,images.handPaint)
+       gl.bindTexture(gl.TEXTURE_2D,tex)
+       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tile)
+     }
      for(let i=0;i<verts.length;i++){
-       const [x,y]=bind(verts[i],q)
+       const [x,y]=side?hands.world(model,side==='R'?q.hand:q.handL,[verts[i][0],-verts[i][1]],side):bind(verts[i],q)
        positions[2*i]=x;positions[2*i+1]=y
      }
      if(key==='mouth1'&&lastMouth!==speech.index(p)){
@@ -442,13 +469,21 @@ function gpuRenderer(model,images){
      gl.bindVertexArray(vao)
      gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions)
      gl.bindTexture(gl.TEXTURE_2D,tex)
+     const clipped=entry.top!==undefined||entry.bottom!==undefined
+     if(clipped){
+       const row=y=>Math.round(y*el.height/720)
+       const top=row(entry.top??0),bottom=row(entry.bottom??720)
+       gl.enable(gl.SCISSOR_TEST)
+       gl.scissor(0,el.height-bottom,el.width,bottom-top)
+     }
      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0)
+     if(clipped)gl.disable(gl.SCISSOR_TEST)
    }
    g.drawImage(el,0,0,480,720)
    return true
  }
 }
-function gpu(g,model,images,p,q){
+function gpu(g,model,images,p,q,pass,hands){
  if(typeof document!=='object')return false
  if(!caches.has(images)){
    let render=null
@@ -457,7 +492,7 @@ function gpu(g,model,images,p,q){
    }
    caches.set(images,render)
  }
- return caches.get(images)?.(g,p,q)??false
+ return caches.get(images)?.(g,p,q,pass,hands)??false
 }
 const bundle=(model,images)=>portrait.bunches.bundle(model,images,canvas)
 const mouthFrame=(images,p)=>speech.frame(images,p,canvas)

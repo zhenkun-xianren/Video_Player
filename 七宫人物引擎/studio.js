@@ -172,7 +172,12 @@ $('dub').onclick=()=>{
 function stopCycle(){
  if(speechRamp>0)release={voice,amount:speechRamp}
 }
+function compactPreview(){
+ return !holding&&!dubbed&&!detail&&!portrait&&!!lib.actions[player.id]?.depthSides?.length
+}
+let compact=false
 function redraw(){
+ if(compact!==compactPreview())layout()
  const width=720*canvas.width/canvas.height
  const cue=sceneState(),state=config(),raw=hands.sample(cue?.raw??player.sample())
  const weight=speechRamp*speechRamp*(3-2*speechRamp)
@@ -257,7 +262,11 @@ $('side').onclick=()=>{side=side==='R'?'L':'R';focusHand(true);redraw()}
 $('detail').onclick=()=>{focusHand(!detail);redraw()}
 function layout(){
  const box=canvas.parentElement.getBoundingClientRect()
- const h=1260,w=Math.max(840,Math.round(h*box.width/box.height))
+ // Keep full resolution for close-ups and audio takes. The small silent
+ // depth preview need only supersample its actual displayed footprint.
+ compact=compactPreview()
+ const h=compact?Math.min(1260,Math.max(720,6*Math.ceil(box.height*devicePixelRatio*1.2/6))):1260
+ const w=Math.max(h*2/3,Math.round(h*box.width/box.height))
  canvas.width=w;canvas.height=h;dirty=true
 }
 new ResizeObserver(layout).observe(canvas.parentElement)
@@ -430,7 +439,10 @@ function frame(now){
       // a silent replay. Seeks and the audio-driven clock stay exact.
       const next=clock+Math.min(dt,.08)*speed
       seek(repeat?next%duration():next)
-    }else player.advance(dt*speed,repeat)
+    }else{
+      const step=lib.actions[player.id]?.depthSides?.length?Math.min(dt,.05):dt
+      player.advance(step*speed,repeat)
+    }
     if(!repeat&&current()>=duration())playback(true)
     dirty=true
  }
