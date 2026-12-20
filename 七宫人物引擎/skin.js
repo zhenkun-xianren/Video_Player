@@ -389,15 +389,15 @@ function gpuRenderer(model,images){
  uniform sampler2D image;
  uniform sampler2D curlField;
  uniform sampler2D curlColor;
- uniform float armZ;
+ uniform int armSide;
  out vec4 pixel;
  void main(){
    pixel=texture(image,uv);
-   if(armZ>0.0){
+   if(armSide!=0){
      vec4 m=texelFetch(curlField,ivec2(gl_FragCoord.xy),0);
-     float delta=armZ-m.r/max(.001,m.a);
+     float order=(armSide==1?m.r:m.g)/max(.001,m.a);
      vec4 hair=texelFetch(curlColor,ivec2(gl_FragCoord.xy),0);
-     float cover=smoothstep(.06,.94,m.a)*smoothstep(-.027,.027,delta);
+     float cover=smoothstep(.06,.94,m.a)*order;
      pixel.rgb+=cover*(hair.rgb*pixel.a-hair.a*pixel.rgb);
    }
  }`)
@@ -405,7 +405,7 @@ function gpuRenderer(model,images){
  gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
  gl.useProgram(program)
- const z=gl.getUniformLocation(program,'armZ')
+ const armSide=gl.getUniformLocation(program,'armSide')
  for(const [name,i]of [['curlField',1],['curlColor',2]]){
    gl.activeTexture(gl.TEXTURE0+i)
    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
@@ -414,7 +414,7 @@ function gpuRenderer(model,images){
    gl.uniform1i(gl.getUniformLocation(program,name),i)
  }
  gl.activeTexture(gl.TEXTURE0)
- let atlasTexture,lastLid=-1,lastMouth=-1
+ let atlasTexture,lastField,lastLid=-1,lastMouth=-1
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
  function layer(key,link,box){
@@ -469,7 +469,11 @@ function gpuRenderer(model,images){
        atlasTexture=gl.createTexture()
        gl.bindTexture(gl.TEXTURE_2D,atlasTexture)
        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+     }
+     if(lastField!==field){
+       gl.bindTexture(gl.TEXTURE_2D,atlasTexture)
        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,field)
+       lastField=field
      }
      pass.unshift({key:'head',field:1},{key:'head',field:2})
    }
@@ -502,7 +506,7 @@ function gpuRenderer(model,images){
      gl.bindTexture(gl.TEXTURE_2D,tex)
      if(entry.field===1)gl.bindTexture(gl.TEXTURE_2D,atlasTexture)
      const arm=field&&/^(under|sleeve|palmTile)[RL]$/.test(key)
-     gl.uniform1f(z,arm?q.hairDepth[key.at(-1)]:0)
+     gl.uniform1i(armSide,arm?(key.endsWith('R')?1:2):0)
      const clipped=entry.top!==undefined||entry.bottom!==undefined
      if(clipped){
        const row=y=>Math.round(y*el.height/720)

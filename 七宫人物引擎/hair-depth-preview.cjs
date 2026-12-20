@@ -34,17 +34,17 @@ async function main(){
      let depth
      for(let col=0;col<2;col++){
        const x=24+584*col
-       text(col?'现在  ·  手臂穿过发束':'之前  ·  手臂始终在发前',x+2,82,19,col?'#983256':'#775966')
+       text(col?'当前  ·  接触期间保持前后顺序':'对照  ·  手臂始终在发前',x+2,82,19,col?'#983256':'#775966')
        g.save();g.beginPath();g.rect(x,97,568,852);g.clip()
        g.translate(x,97)
        const width=284
        g.scale(568/width,568/width);g.translate(-[182,32,194][i],-14)
-       const params=col?p:{...p,hairDepthR:-1,hairDepthL:-1}
+       const params=col?p:{...p,curlOrder:null,hairDepthR:-1,hairDepthL:-1}
        depth=scene(g,params,{backdrop:'dawn'}).hairDepth[key]
        g.restore()
      }
      text('同一姿势与风场    /    '+t.toFixed(2)+' s',26,990,19,'#775966')
-     text((key==='R'?'右臂':'左臂')+'  ·  '+(depth>.68?'发后':depth>.06?'发束间':'发前'),610,990,20,'#933457')
+     text((key==='R'?'右臂':'左臂')+'目标 · '+(depth>.68?'发后':depth>.06?'发束间':'发前'),610,990,20,'#933457')
      g.fillStyle='#f0dee6';g.fillRect(765,979,334,7)
      g.fillStyle='#ad3f67';g.fillRect(765,979,334*depth,7)
      text(Math.round(depth*100)+'%',1172,990,18,'#933457','right')

@@ -127,7 +127,8 @@ export async function stage(canvas){
         : rig === '0717' ? '/daily-live-0717.js?v=0.7.17'
         : rig === '0718' ? '/daily-live-0718.js?v=0.7.18'
         : rig === '0719' ? '/daily-live-0719.js?v=0.7.19'
-        : rig === '0720' ? '/daily-live-0720.js?v=0.7.20' : '/daily-live.js?v=0.7.21';
+        : rig === '0720' ? '/daily-live-0720.js?v=0.7.20'
+        : rig === '0721' ? '/daily-live-0721.js?v=0.7.21' : '/daily-live.js?v=0.7.22';
       await import(player);
       dailyPlayer=await window.QigongLive.create(legacy);
     }catch(error){

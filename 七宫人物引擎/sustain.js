@@ -66,6 +66,7 @@ function follow(hz,tracks,first,prior,step,at){
      rows[last%4]=integrate(at(last*h))
    }
    const a=rows[i%4],b=rows[(i+1)%4]
+   if(a.curlOrder)p.curlOrder=(u>1-1e-7?b:a).curlOrder
    for(const key of tracks)p[key]=a[key].map((v,j)=>v+u*(b[key][j]-v))
    return p
  }

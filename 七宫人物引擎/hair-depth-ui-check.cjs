@@ -38,11 +38,11 @@ async function main(){
    },t)
    // Compare on the very same gesture, with only the depth control overridden.
    const probe=()=>page.evaluate(()=>{
-     const saved=QigongHairDepth.solve,input=document.getElementById('time')
+     const saved=QigongCurlOrder.resolve,input=document.getElementById('time')
      const c=document.createElement('canvas'),ctx=c.getContext('2d')
      c.width=480;c.height=720
      const sample=depth=>{
-       QigongHairDepth.solve=()=>({R:0,L:depth})
+       QigongCurlOrder.resolve=()=>({R:0,L:QigongCurlOrder.mask(depth)})
        input.value=2.68;input.dispatchEvent(new Event('input'))
        ctx.drawImage(document.getElementById('stage'),0,0,480,720)
        return ctx.getImageData(320,116,148,163).data
@@ -56,7 +56,7 @@ async function main(){
          if(Math.abs(again[j]-a[j])>24)stale++
        }
        return {covered,stale}
-     }finally{QigongHairDepth.solve=saved}
+     }finally{QigongCurlOrder.resolve=saved}
    })
    const gpuMask=await probe()
    assert(gpuMask.covered>130&&gpuMask.stale===0,JSON.stringify(gpuMask))

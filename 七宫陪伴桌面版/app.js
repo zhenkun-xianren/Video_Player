@@ -1,4 +1,4 @@
-import {stage, sample, previews, asleep} from './stage.js?v=live-0721';
+import {stage, sample, previews, asleep} from './stage.js?v=live-0722';
 import {Microphone} from './mic.js';
 
 const $=id=>document.getElementById(id);

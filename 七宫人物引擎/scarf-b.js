@@ -7,6 +7,7 @@ const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
+const order=isNode?require('./curl-order.js'):global.QigongCurlOrder
 const hairDepth=isNode?require('./hair-depth.js'):global.QigongHairDepth
 const armDepth=isNode?require('./arm-depth.js'):global.QigongArmDepth
 const avoid=isNode?require('./avoidance.js'):global.QigongAvoidance
@@ -252,6 +253,7 @@ function fitArms(model,q){
  q.points=[...q.points.slice(0,2),...finish(right)]
  q.pose=p
  q.hairDepth=hairDepth.solve(q)
+ q.curlOrder=order.resolve(q)
  const tip=kit.probe(model,q.hand,q.rightHand,'R','index')
  q.grip={weight:grip*kit.proximity(tip,anchor),targets:[anchor],digits:q.rightHand}
  return q
@@ -279,7 +281,7 @@ function draw(g,model,images,p){
  p={...p,scarfB:true}
  const q=retarget(model,p)
  if(p.wind&&p.flyaways!==false)lockRig.draw(g,model.scarfB.stance.hairSurface?surface.looseHair(model,q):base.looseHair(q),p.wind)
- const field=Math.max(q.hairDepth.R,q.hairDepth.L)>=.06?hairDepth.atlas(images.head):null
+ const field=hairDepth.masks(images.head,q.curlOrder)
  const passes=armDepth.order(model,q)||(field?[{layers:model.layersOrder.map(([key,link])=>({key,link})),hands:['R','L']}]:null)
  if(skin.gpu(g,model,images,p,q,passes,passes?hand:null,field)){
    q.renderer='WebGL2'

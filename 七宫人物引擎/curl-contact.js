@@ -3,6 +3,7 @@
 ;(function(global){
 'use strict'
 const node=typeof module==='object'
+const order=node?require('./curl-order.js'):global.QigongCurlOrder
 const {nodes,parts}=node?require('./curl-map.json'):global.QG_CURL_MAP
 const hand=node?require('./hand.js'):global.QigongHand
 const skin=node?require('./skin.js'):global.QigongSkin
@@ -60,7 +61,7 @@ function shapes(model,q){
 // Closest point on a moving capsule relative to a moving hair sample.
 // Sample additional instants only on fast crossings. Interpolate depth
 // at the same instant as XY, so a fast pass in front cannot catch a lock.
-function contact(x,y,h,z,s,prior,dx,dy){
+function contact(x,y,h,z,s,prior,dx,dy,id,guard){
  const a=s.a,b=s.b,r=s.r+h
  const ax0=prior?prior.a[0]+dx:a[0],ay0=prior?prior.a[1]+dy:a[1]
  const bx0=prior?prior.b[0]+dx:b[0],by0=prior?prior.b[1]+dy:b[1]
@@ -73,7 +74,7 @@ function contact(x,y,h,z,s,prior,dx,dy){
  const band=s.type==='finger'?.23:s.type==='palm'?.28:.32
  let best
  for(let i=0;i<count;i++){
-   const t=i/count,depth=s.depth-dz*t
+   const t=i/count,depth=order.limit(s.depth-dz*t,z,id,guard,s.side)
    const depthGap=Math.abs(depth-z)
    if(depthGap>=band)continue
    const reach=t?s.reach+(prior.reach-s.reach)*t:s.reach
@@ -96,7 +97,7 @@ function contact(x,y,h,z,s,prior,dx,dy){
 function grid(shapes,prev){
  const bins=new Map()
  for(let i=0;i<shapes.length;i++){
-   const s=shapes[i],old=prev?.[i]||s,r=s.r+16
+   const s=shapes[i],old=prev?.[i]||s,r=s.r+22
    const x0=Math.floor((Math.min(s.a[0],s.b[0],old.a[0],old.b[0])-r)/48)
    const x1=Math.floor((Math.max(s.a[0],s.b[0],old.a[0],old.b[0])+r)/48)
    const y0=Math.floor((Math.min(s.a[1],s.b[1],old.a[1],old.b[1])-r)/48)
@@ -109,9 +110,11 @@ function grid(shapes,prev){
  }
  return bins
 }
-function measure(model,q,hair,previous,report){
+function measure(model,q,hair,previous,report,route){
  const bodies=shapes(model,q),cells=grid(bodies,previous?.bodies)
  const points=hair.map(pin=>pin(q)),flow=[],load=[]
+ const guard=route?order.advance(q,order.overlap(model,q,points,bodies,cells),route.current):q.curlOrder
+ if(route)route.current=guard
  for(let i=0;i<points.length;i++){
    const [x,y]=points[i],uv=nodes[i],z=uv[5]/255
    const dx=previous?x-previous.points[i][0]:0,dy=previous?y-previous.points[i][1]:0
@@ -120,7 +123,7 @@ function measure(model,q,hair,previous,report){
    const hits=report&&new Map()
    if(list)for(const k of list){
      const shape=bodies[k]
-     const hit=contact(x,y,uv[4],z,shape,previous?.bodies[k],dx,dy)
+     const hit=contact(x,y,uv[4],z,shape,previous?.bodies[k],dx,dy,i,guard)
      if(!hit)continue
      const w=hit.load*uv[6]/255
      const f=w*w,sign=uv[0]<240?-1:1
