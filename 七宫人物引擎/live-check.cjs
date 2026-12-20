@@ -52,6 +52,7 @@ const test=async()=>{
    assert.equal((await inspect()).clip.groundedFeet,true)
    for(const {id}of require('./gesture-pack.json').actions)assert((await inspect()).clip.extensions.includes(id))
    assert.equal((await inspect()).clip.sleeveLift,true)
+   assert.equal((await inspect()).clip.capeOpening,true)
    assert.equal((await inspect()).clip.elbowProjection,true)
    // Exercise the actual worklet and UI with Chromium's fake microphone.
    // Hold the VAD decision until the previous 2.5 s gesture would have ended.
@@ -130,6 +131,10 @@ const test=async()=>{
      }
      assert(frame.face[['listen','think','wave'].indexOf(base)]>.68)
    }
+   await tab.goto(origin+'/?sync=1&rig=082#outfit=normal')
+   await tab.waitForFunction(()=>window.companion)
+   assert.equal((await inspect()).clip.elbowProjection,true)
+   assert.equal((await inspect()).clip.capeOpening,undefined)
    await tab.goto(origin+'/?sync=1&rig=081#outfit=normal')
    await tab.waitForFunction(()=>window.companion)
    assert.equal((await inspect()).clip.sleeveLift,true)
@@ -244,7 +249,7 @@ const test=async()=>{
    assert.deepEqual(errors,[])
    const dir=path.join(root,'Reports',version)
    fs.mkdirSync(dir,{recursive:true})
-   fs.writeFileSync(path.join(dir,'live-check.json'),JSON.stringify({...status,interrupted:true,rollback066:true,rollback070:true,rollback071:true,rollback072:true,rollback073:true,rollback074:true,rollback075:true,rollback076:true,rollback077:true,rollback078:true,rollback079:true,rollback0710:true,rollback0711:true,rollback0712:true,rollback0713:true,rollback0714:true,rollback0715:true,rollback0716:true,rollback0717:true,rollback0718:true,rollback0719:true,rollback0720:true,rollback0721:true,rollback081:true,rollback080:true,rollback0723:true,rollback0722:true,classic:true},null,2))
+   fs.writeFileSync(path.join(dir,'live-check.json'),JSON.stringify({...status,interrupted:true,rollback066:true,rollback070:true,rollback071:true,rollback072:true,rollback073:true,rollback074:true,rollback075:true,rollback076:true,rollback077:true,rollback078:true,rollback079:true,rollback0710:true,rollback0711:true,rollback0712:true,rollback0713:true,rollback0714:true,rollback0715:true,rollback0716:true,rollback0717:true,rollback0718:true,rollback0719:true,rollback0720:true,rollback0721:true,rollback082:true,rollback081:true,rollback080:true,rollback0723:true,rollback0722:true,classic:true},null,2))
    console.log('PASS: live audio, interrupt, old renderer')
  }finally{if(browser)await browser.close();child.kill()}
 }

@@ -12,7 +12,7 @@ const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
 const blouse=k=>k==='underR'||k==='underL'||k==='sleeveR'||k==='sleeveL'
-const has=k=>blouse(k)||facial(k)||['tailB','legR','legL','coat','bodice','upperR','foreR','foreL','upperL','capeL'].includes(k)
+const has=k=>k==='capeLining'||blouse(k)||facial(k)||['tailB','legR','legL','coat','bodice','upperR','foreR','foreL','upperL','capeL'].includes(k)
 function weights(k,x,y,joints){
  if(k==='upperL'){
    const into=smooth(y,224,265)
@@ -116,6 +116,7 @@ function scarfWeights(k,x,y,joints){
 }
 const meshes=new WeakMap()
 function mesh(model,k){
+ if(k==='capeLining')return mesh(model,'coat')
  let cache=meshes.get(model)
  if(!cache){cache={};meshes.set(model,cache)}
  if(cache[k])return cache[k]

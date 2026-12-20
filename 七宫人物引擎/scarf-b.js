@@ -8,6 +8,7 @@ const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
+const aperture=isNode?require('./cape-opening.js'):global.QigongCapeOpening
 const armDepth=isNode?require('./arm-depth.js'):global.QigongArmDepth
 const avoid=isNode?require('./avoidance.js'):global.QigongAvoidance
 const limits=isNode?require('./arm-limits.js'):global.QigongArmLimits
@@ -325,6 +326,7 @@ function draw(g,model,images,p){
  p={...p,scarfB:true}
  const q=retarget(model,p)
  if(p.wind&&p.flyaways!==false)lockRig.draw(g,model.scarfB.stance.hairSurface?surface.looseHair(model,q):base.looseHair(q),p.wind)
+ ;({model,images}=aperture.prepare(model,images))
  const passes=armDepth.order(model,q)
  if(skin.gpu(g,model,images,p,q,passes,passes?hand:null)){
    q.renderer='WebGL2'

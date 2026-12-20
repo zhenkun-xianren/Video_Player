@@ -38,7 +38,7 @@ const folder=path.join(root,'Previews',version),pack=require('./gesture-pack.jso
      }
    }
    assert.deepEqual(order,pack.actions.map(a=>a.title))
-   for(const t of [8.3,12.6]){
+   for(const t of [8.3,12.6,12.9]){
      await seek(t)
      const pixels=await page.evaluate(()=>{
        const c=document.getElementById('stage'),h=c.height/720

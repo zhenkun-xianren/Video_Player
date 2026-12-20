@@ -5,10 +5,18 @@ const fs=require('node:fs'),path=require('node:path'),skin=require('./skin.js')
 const {read,root}=require('./b-local.cjs'),version=require('./package.json').version
 async function check(){
  const {ctl,rig,meta,lib,imgs}=await read(),film=require('./gesture-pose.js').reel(ctl,lib)
+ const bind=require('./cape-opening.js').prepare,parts=bind(meta,imgs)
+ assert.equal(bind(meta,imgs),parts)
+ assert(!meta.layers.capeLining&&parts.images.coat!==imgs.coat)
+ assert.equal(skin.mesh(parts.model,'capeLining'),skin.mesh(parts.model,'coat'))
+ const keys=parts.model.layersOrder.map(([key])=>key)
+ for(const k of ['underR','underL']){
+   assert(keys.indexOf('capeLining')<keys.indexOf(k)&&keys.indexOf(k)<keys.indexOf('coat'))
+ }
  const w=480,h=259,y0=110,c=createCanvas(w,h).getContext('2d')
  c.translate(0,-y0)
- function draw(k,q){
-   c.clearRect(0,y0,w,h);skin.draw(c,meta,imgs[k],k,q)
+ function draw(k,q,images=parts.images){
+   c.clearRect(0,y0,w,h);skin.draw(c,parts.model,images[k],k,q)
    return c.getImageData(0,0,w,h).data
  }
  const stats={samples:0,armCoverage:255,visibleSpan:0,loose:0,maxGap:0,shoulderOverlap:Infinity,elbowOverlap:Infinity,clips:{},tested:[]}
@@ -18,16 +26,21 @@ async function check(){
    const covered={...q,sleeveContact:{...d,R:{...d.R,rise:0},L:{...d.L,rise:0}}}
    const base=draw('coat',covered),coat=draw('coat',q),body=draw('bodice',q)
    assert.deepEqual(belt(q),belt(covered))
+   const solid=draw('coat',q,imgs),lining=draw('capeLining',q)
    const row={id,t}
    for(const side of ['R','L']){
      const upper=draw('under'+side,q),front=draw('sleeve'+side,q),old=draw('under'+side,covered)
-     let before=0,after=0,under=0,over=0
+     let before=0,after=0,under=0,over=0,inside=0,previous=0
      for(let i=3;i<upper.length;i+=4){
        if(upper[i]>160){
          if(coat[i]>160)under++
          if(front[i]>160)over++
        }
        if(front[i]>=80||side==='L'&&body[i]>=80)continue
+       if(upper[i]>160&&solid[i]<80)previous++
+       // Count pixels where the old lining hid opaque upper-arm cloth.
+       // Require both the hidden rear material and a clear front opening.
+       if(upper[i]>160&&solid[i]>230&&lining[i]>230&&coat[i]<80)inside++
        if(old[i]>160&&base[i]<80)before++
        if(upper[i]>160&&coat[i]<80)after++
      }
@@ -56,7 +69,7 @@ async function check(){
      stats.maxGap=Math.max(gap,stats.maxGap)
      stats.shoulderOverlap=Math.min(under,stats.shoulderOverlap)
      stats.elbowOverlap=Math.min(over,stats.elbowOverlap)
-     row[side]={before,after,span,rise:d[side].rise,gap,under,over}
+     row[side]={before,after,previous,inside,span,rise:d[side].rise,gap,under,over}
    }
    stats.tested.push(row);stats.samples++
    return row
@@ -76,12 +89,18 @@ async function check(){
  }
  const timing=film.sample(8.3)
  stats.palms=inspect(ctl.decorate(timing.raw,8.3,{breeze:.5}),timing.base,8.3)
+ const raised=film.sample(12.9)
+ stats.raised=inspect(ctl.decorate(raised.raw,12.9,{breeze:.5}),raised.base,12.9)
  stats.visibleSpan=stats.palms.R.span
  const folder=path.join(root,'Reports',version)
  fs.mkdirSync(folder,{recursive:true})
  fs.writeFileSync(path.join(folder,'sleeve-opening-check.json'),JSON.stringify(stats,null,2))
  const {tested,...summary}=stats
  console.log(summary)
+ for(const r of [stats.raised,stats.palms])for(const k of ['R','L']){
+   assert(r[k].inside>100&&r[k].after>=r[k].previous+r[k].inside)
+   assert(r[k].under>100)
+ }
  assert.equal(stats.maxGap,0)
  assert(stats.armCoverage>235)
  assert(stats.palms.id==='shrug'&&stats.palms.R.after>500&&stats.palms.L.after>300)
