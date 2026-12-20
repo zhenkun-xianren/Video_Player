@@ -57,7 +57,8 @@ async function main(){
  // openings. No shift of the bones or changes to the silhouette are allowed.
  for(const [id,t,side,wind]of [['listen',1.13,'L',1],['wave',1.43,'R',1],['guide',1.28,'L',0],['twoCurls',2.35,'L',1],['twoCurls',1.57,'R',1]]){
    const p=engine.decorate(engine.pose(id,t),t,{wind,breeze:.45,air:t,articulation:[0,0,0]})
-   const frame=x=>draw({...p,hairDepthL:-1,hairDepthR:-1,['hairDepth'+side]:x})
+   // Isolate coverage from the depth-dependent collision response.
+   const frame=x=>draw({...p,hairCollision:false,hairDepthL:-1,hairDepthR:-1,['hairDepth'+side]:x})
    const {q,pix:front}=frame(-1),{pix:auto}=frame(0),{pix:middle}=frame(.32),{q:back,pix:rear}=frame(1)
    assert.deepEqual(q.points,back.points);assert.deepEqual(q.left,back.left)
    assert.deepEqual(q.hairContact,back.hairContact)

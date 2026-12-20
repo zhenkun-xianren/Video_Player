@@ -46,9 +46,15 @@ function studio(rig,model,images){
        g.fillStyle='#ffcf50';g.fill()
        g.strokeStyle='#64312a';g.lineWidth=options.detail ? .9 : 1.6;g.stroke()
      }
-     for(const {point} of q.hairContact.contacts){
-       g.beginPath();g.arc(...point,options.detail?2.25:4.2,0,2*Math.PI)
-       g.fillStyle='#45caff';g.fill()
+     // Draw only the strongest contact per hair sample. A free tip
+     // should never look attached to an arm in a different depth plane.
+     const touches=new Map()
+     for(const c of q.hairContact.contacts){
+       if(c.id===undefined||!touches.has(c.id)||touches.get(c.id).load<c.load)touches.set(c.id??c,c)
+     }
+     for(const {point,depth,type} of touches.values()){
+       g.beginPath();g.arc(...point,options.detail?2.25:depth==null?2.6:3.7,0,2*Math.PI)
+       g.fillStyle=type==='finger'||type==='palm'?'#7cffe6':'#45caff';g.fill()
        g.strokeStyle='#132d5c';g.lineWidth=options.detail ? .95 : 1.55;g.stroke()
      }
      for(const c of q.actionContacts||[]){

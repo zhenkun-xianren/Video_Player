@@ -117,7 +117,7 @@ function painter(g,model,field,q,head){
 function tracks(duration,value){
  return [[0,0],[.29*duration,value],[.71*duration,value],[duration,0]]
 }
-const api={solve,atlas,painter,tracks}
+const api={solve,atlas,painter,tracks,locks}
 if(typeof module==='object')module.exports=api
 else global.QigongHairDepth=api
 })(globalThis)

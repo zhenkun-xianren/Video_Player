@@ -15,10 +15,11 @@ async function test(){
    const [u,v,w,h]=meta.layers[layer].box
    const c=createCanvas(2*w,2*h).getContext('2d')
    c.drawImage(imgs[layer],0,0)
-   for(const [x,y]of points){
-     const pixels=c.getImageData(2*(x-u)-2,2*(y-v)-2,5,5).data
+   for(const [x,y,,,radius]of points){
+     const pad=radius<2?0:2,size=pad*2+1
+     const pixels=c.getImageData(2*(x-u)-pad,2*(y-v)-pad,size,size).data
      let alpha=0
-     for(let i=3;i<pixels.length;i+=4)alpha+=pixels[i]/25
+     for(let i=3;i<pixels.length;i+=4)alpha+=pixels[i]/(size*size)
      assert(alpha>220,layer+' empty at '+x+','+y)
      stats.minAlpha=Math.min(stats.minAlpha,alpha)
    }
@@ -109,20 +110,18 @@ async function test(){
  for(let i=0;i<240;i++)step(raised)
  const after=step(idle)
  stats.release=after[10]-rest[10]
- const idleGoal=after.map((v,i)=>{
-   // The upstream node drives part of its child's resting load.
-   return brush.nodes[i][2]<0?rest[i]:v
- })
- for(let i=0;i<300;i++)step(idle)
- const settled=step(idle)
- for(let i=0;i<settled.length;i++){
-   const parent=brush.nodes[i][2]
-   if(parent>=0)idleGoal[i]=.77*rest[i]+.23*idleGoal[parent]
-   assert(Math.abs(settled[i]-idleGoal[i])<1e-5)
- }
+ // The equilibrium now includes feedback from the displaced curl.
+ // Compare release against an independent, never-raised resting solve.
+ const calm=brush.simulator(meta,120)
+ for(let i=0;i<300;i++){step(idle);calm(idle)}
+ const settled=step(idle),idleGoal=calm(idle)
+ const flow=step.flow(),goal=calm.flow()
+ stats.restError=Math.max(...settled.map((x,i)=>Math.abs(x-idleGoal[i])))
+ stats.driftError=Math.max(...flow.map((x,i)=>Math.abs(x-goal[i])))
+ assert(stats.restError<1e-5&&stats.driftError<1e-4)
  assert(stats.release>.3&&stats.maxFaceError===0&&stats.maxCut<1e-6&&stats.rateError<1e-6)
  assert(stats.peak.every(x=>x>6&&x<23)&&stats.maxStep<6)
- for(const k of ['arm','cuff','palm','finger','shoulder','scarf'])assert(stats.types[k],k)
+ for(const k of ['arm','cuff','palm','finger','upper','shoulder','scarf'])assert(stats.types[k],k)
  const dir=path.join(root,'Reports',require('./package.json').version)
  fs.mkdirSync(dir,{recursive:true})
  fs.writeFileSync(path.join(dir,'b-hair-check.json'),JSON.stringify(stats,null,2))

@@ -251,6 +251,7 @@ function fitArms(model,q){
  q.left=finish(left)
  q.points=[...q.points.slice(0,2),...finish(right)]
  q.pose=p
+ q.hairDepth=hairDepth.solve(q)
  const tip=kit.probe(model,q.hand,q.rightHand,'R','index')
  q.grip={weight:grip*kit.proximity(tip,anchor),targets:[anchor],digits:q.rightHand}
  return q
@@ -271,7 +272,6 @@ function retarget(model,raw){
    digits.rim=[2*(o[0]-x),2*(o[1]-y),2*(u[0]-o[0]),2*(u[1]-o[1]),
      2*(v[0]-o[0]),2*(v[1]-o[1])]
  }
- q.hairDepth=hairDepth.solve(q)
  q.hairContact=(model.scarfB.stance.hairSurface?surface:hair).solve(model,q)
  return q
 }

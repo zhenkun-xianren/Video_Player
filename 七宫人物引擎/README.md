@@ -1,4 +1,15 @@
-# 七宫动作工坊 V0.7.20
+# 七宫动作工坊 V0.7.21
+
+打开 `D:\QigongStudio\七宫动作工坊.html`，选择「动作扩展」→「动作库」→「载入发束遮挡示例」。建议先看「侧发间倾听」的手腕和袖口，再看「发前挥手」收手时发梢的回落。切换到「无风跟随」可单独观察身体带动的发束。暂停后开关「发束碰撞」可在同一姿势对照。选择「固定」会冻结这部分动态。
+
+侧发碰撞与遮挡共用原画的卷发路径、局部深度和变形网格。碰撞范围覆盖上袖、前臂宽袖、袖口、手掌和每根手指的三段指节。两只手都能触碰两侧发束。接触时发束会沿着衣袖让开、随手移动，脱离后逐步回落。用户指定的腕点、触碰目标及手臂轨迹保持不变。
+
+- `curl-map.cjs` 从当前 B 款图层读取透明度，生成 `curl-map.json` 中的 138 个发束采样点和 54 个衣袖区域。更换原画或卷发路径后重新执行 `node curl-map.cjs`，然后构建工坊。增加动作时直接复用这套数据。
+- `curl-contact.js` 依据当帧网格和手指关节检查接触，快速经过时在相邻模拟步之间补查前后位置和投影。输入深度来自二维原画的分层估计。极端遮挡仍需对照画面确认。
+- `b-hair.js` 将接触力分解为横向和纵向分量。`engine.js` 以固定步长传递发束位移与速度，保持、动作打断及时间轴跳转共用同一套结果。
+- 运行 `node curl-preview.cjs` 输出无声对照。左栏读取 V0.7.20 源码，默认位置是 `Work/0.7.21/source-0720`，可用环境变量 `QG_PREVIOUS` 指定。视频下方列出当帧发生接触的部位。离线回退入口在 `Previews/0.7.20/七宫动作工坊.html`。
+
+## V0.7.20 发束遮挡
 
 打开 `D:\QigongStudio\七宫动作工坊.html`，进入「动作扩展」→「动作库」→「载入发束遮挡示例」。三个片段依次展示袖口进入侧发、手掌从发卷后挥到前面和手指穿过发梢。普通动作会根据抬臂姿态和手掌位置自动选择遮挡程度。在「分区组合」中可以分别设置两臂与侧发的位置。
 
@@ -382,9 +393,9 @@ node render.cjs --sheet
 # 仅在首次创建分层稿且输出文件不存在时运行 node openraster.cjs
 ```
 
-本地依赖使用陪伴桌面版的 Python 环境、Piper 日语模型和参考音色。可通过 QG_LIP_TOOLS 与 QG_VOICE_ROOT 指定对齐包和语音资源目录。如需复现对照，先把 Motions/v7.19 的 japanese.wav 和 japanese.json 复制到 Motions/v7.20，跳过生成台词的步骤。重新执行 japanese_demo.py 会生成新的一对文件，之后需重建网页和视频。
+本地依赖使用陪伴桌面版的 Python 环境、Piper 日语模型和参考音色。可通过 QG_LIP_TOOLS 与 QG_VOICE_ROOT 指定对齐包和语音资源目录。如需复现对照，先把 Motions/v7.20 的 japanese.wav 和 japanese.json 复制到 Motions/v7.21，跳过生成台词的步骤。重新执行 japanese_demo.py 会生成新的一对文件，之后需重建网页和视频。
 
-已有 `Originals/Program5-v1` 时跳过 snapshot。prepare 校验原始归档和共同待机帧，输出 Models/Daily-v4.5。b-assets 再编译 B 款图层。build 生成自包含 HTML 和 Motions/v7.20。环境变量 QG_STAGE 为 1 时仅生成分版预览。
+已有 `Originals/Program5-v1` 时跳过 snapshot。prepare 校验原始归档和共同待机帧，输出 Models/Daily-v4.5。b-assets 再编译 B 款图层。build 生成自包含 HTML 和 Motions/v7.21。环境变量 QG_STAGE 为 1 时仅生成分版预览。
 
 | 测试 | 检查范围 |
 |---|---|
@@ -400,6 +411,7 @@ node render.cjs --sheet
 | japanese-check.cjs | 语音时序、静音区间、五个元音、闭唇与关节一致性 |
 | facial-check.cjs | 同一视角下的眉眼和唇形像素差异、头部固定点、打断连续性、长时间保持、手肘与指尖位置 |
 | expression-check.cjs | 问候时眼睑与重音、掌心相对耳朵的位置、指尖与下巴的距离、长录音保持、快速返回和不同帧率 |
+| curl-contact-check.cjs | 采样图、五指指节、前后分离、快速掠过、回落、打断、双臂位置 |
 | hair-depth-check.cjs | 发卷空隙、手臂轮廓、双侧独立、无风、打断及进度跳转 |
 | hair-depth-ui-check.cjs | 工坊试播、左右臂导入导出和 WebGL2 与软件绘制对照 |
 | depth-check.cjs | 肩肘转向、腕点、衣物遮挡、切换前后像素、旧动作和不同播放帧率 |
@@ -436,7 +448,7 @@ node render.cjs --sheet
 | check.cjs | 轮廓与接缝、裁切、动作打断和快速切换 |
 | browser-test.cjs | 离线页面、手型、骨骼、接触、特写、打断、视口和 WebGL2 与软件绘制的差异 |
 
-报告位于 `Reports/0.7.20`。浏览器可通过 CHROME_PATH 指定，打开网页时加 `?cpu` 强制软件绘制。FFMPEG 环境变量用于指定支持 libx264 的可执行文件。执行 `node render.cjs --sheet` 可导出四种姿势的并排画面。执行 `node render.cjs --steps` 可导出全身与换步特写，字幕区位于鞋子下方。执行 `node render.cjs --portrait` 可生成全身和手势特写并排的带字幕视频。执行 `node compare.cjs <V0.7.19 源码目录>` 可生成同一音轨的新旧版对照。对照要求两个版本的 WAV 和音素表完全相同。加上 `--hair` 可导出 16 秒发束联动半速特写。加上 `--reentry` 可导出 13 秒打断衔接静音对照。加上 `--sustain` 可导出 16 秒长对话静音对照。加上 `--sleeves` 可导出 16 秒的披肩与袖口半速特写。加上 `--fingers` 可导出 8 秒静音半速手部特写，原片时间为 4.25 至 5.55 秒和 10 至 12.7 秒。加上 `--arc` 可导出 4.1 至 6.1 秒的双侧上半身特写。以每秒 60 次采样重新求解，按每秒 30 帧静音播放。
+报告位于 `Reports/0.7.21`。浏览器可通过 CHROME_PATH 指定，打开网页时加 `?cpu` 强制软件绘制。FFMPEG 环境变量用于指定支持 libx264 的可执行文件。执行 `node render.cjs --sheet` 可导出四种姿势的并排画面。执行 `node render.cjs --steps` 可导出全身与换步特写，字幕区位于鞋子下方。执行 `node render.cjs --portrait` 可生成全身和手势特写并排的带字幕视频。执行 `node compare.cjs <V0.7.20 源码目录>` 可生成同一音轨的新旧版对照。对照要求两个版本的 WAV 和音素表完全相同。加上 `--hair` 可导出 16 秒发束联动半速特写。加上 `--reentry` 可导出 13 秒打断衔接静音对照。加上 `--sustain` 可导出 16 秒长对话静音对照。加上 `--sleeves` 可导出 16 秒的披肩与袖口半速特写。加上 `--fingers` 可导出 8 秒静音半速手部特写，原片时间为 4.25 至 5.55 秒和 10 至 12.7 秒。加上 `--arc` 可导出 4.1 至 6.1 秒的双侧上半身特写。以每秒 60 次采样重新求解，按每秒 30 帧静音播放。
 
 ## 编辑工程和版本
 
@@ -451,4 +463,4 @@ node performance.cjs
 
 Krita 可打开 Art/Daily-v4.5 下的分层 ORA。Blender 工程在 Animation/Daily-v6.6，含 660 帧、日语音轨、两只手的形态键和内嵌纹理。Blender 使用已求解的姿势，编辑器中没有实时接触约束，轮廓采样会有差异。编辑后的图层需手动同步再构建网页。
 
-源码位于 `feature/character-system` 分支，标签为 `character-v0.7.20`。原画归档、模型、工程和视频保留在本机资源库。
+源码位于 `feature/character-system` 分支，标签为 `character-v0.7.21`。原画归档、模型、工程和视频保留在本机资源库。

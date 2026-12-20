@@ -159,6 +159,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  const dynamic=['hair','scarf','hem',...Object.keys(lib.response)]
  const tracks=['locks','fabric','pressure','hairLoad']
  if(sleeveSimulator)tracks.push('sleeveFlow')
+ if(surface)tracks.push('hairFlow')
  // Each sleeve mode stores relative displacement, velocity, and its
  // previous goal. Neutralize motion at loop boundaries, never the goal.
  function settleSleeves(p,amount){
@@ -195,6 +196,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        // step. Sample hair only after those final contact constraints.
        result.sleeveFlow=sleeves(free)
        result.hairLoad=compression(free)
+       result.hairFlow=compression.flow()
      }else{
        portrait.solve(free,pose,translate,mul,about)
        result.hairLoad=compression(free)
@@ -229,10 +231,11 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        x[j]+=v[j]/hz
        return (x[j]-drive[j])*fade
      }).concat(corrections)
-     const {locks,fabric,pressure,hairLoad,sleeveFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
+     const {locks,fabric,pressure,hairLoad,hairFlow,sleeveFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
      const tail=xs=>xs.map(x=>x*fade||0)
      const row={joints,locks:tail(locks),fabric:tail(fabric),pressure:tail(pressure),hairLoad:tail(hairLoad)}
      if(sleeveFlow)row.sleeveFlow=sleeveFlow
+     if(hairFlow)row.hairFlow=tail(hairFlow)
      values.push(settleSleeves(row,fade))
    }
    const last=Math.ceil(hz*d)

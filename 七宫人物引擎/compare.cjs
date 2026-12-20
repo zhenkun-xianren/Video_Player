@@ -8,9 +8,9 @@ const output=path.join(root,'Previews',require('./package.json').version)
 const font='C:/Windows/Fonts/msyh.ttc'
 if(fs.existsSync(font))GlobalFonts.registerFromPath(font,'StudioText')
 async function main(){
- if(!process.argv[2])throw Error('Provide V0.7.19 source directory')
+ if(!process.argv[2])throw Error('Provide V0.7.20 source directory')
  const old=path.resolve(process.argv[2])
- if(require(path.join(old,'package.json')).version!=='0.7.19')throw Error('Expected V0.7.19')
+ if(require(path.join(old,'package.json')).version!=='0.7.20')throw Error('Expected V0.7.20')
  const sessions=await Promise.all([require(path.join(old,'b-local.cjs')).read(),read()])
  const stages=sessions.map(({rig,meta,imgs},i)=>require(i?'./scene.js':path.join(old,'scene.js'))(rig,meta,imgs))
  const take=require('./take.cjs').take(),prior=require(path.join(old,'take.cjs')).take()
@@ -64,8 +64,8 @@ async function main(){
    for(const i of [0,1]){
      const left=i*600
      g.fillStyle=i?'#94274f':'#665167';g.textAlign='left'
-     g.font='bold 22px StudioText';g.fillText(i?'V0.7.20':'V0.7.19',left+25,41)
-     g.font='22px StudioText';g.fillText(i?'B · 发束遮挡':'B · 调整前',left+152,41)
+     g.font='bold 22px StudioText';g.fillText(i?'V0.7.21':'V0.7.20',left+25,41)
+     g.font='22px StudioText';g.fillText(i?'B · 发束碰撞':'B · 调整前',left+152,41)
      g.textAlign='right';g.font='18px StudioText';g.fillStyle='#745468'
      g.fillText(i?(sustained?phaseLabel:hair?'发梢与袖口':sleeves?'衣袖惯性':fingers?caption:s.base==='greet'?'松开围巾，抬手问候':cues[s.phase]):t.toFixed(2)+' s',left+575,40)
      g.save()
