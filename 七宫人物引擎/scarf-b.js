@@ -55,6 +55,50 @@ const armR={start:pos(417,454),elbow:pos(365,537),wrist:pos(410,380),tilt:37,
 const armL={start:pos(618,465),elbow:pos(666,618),wrist:pos(752,719),tilt:132,
   rest:[3,1,.09,.12,.08,.12,.16,.22,.15]}
 const keys=['palmTurn','palmPitch','cup','thumbBend','indexBend','middleBend','ringBend','littleBend','fan']
+// Both upper sleeves use the single uninterrupted blouse fold. The
+// left source is two cut-outs with a straight boundary through the bend.
+// Bind the continuous weave in the left panel's own socket coordinates.
+// The stored layers and the independent cuff/forearm artwork stay intact.
+function linkSleeves(model,images){
+ const src=images.underR,ref=images.underL
+ if(!model.scarfB||!src||!ref||skin.panels.has(ref))return
+ const patch=skin.canvas(ref.width,ref.height),g=patch.getContext('2d')
+ const [x,y,w,h]=model.layers.underL.box
+ const a=pos(374,449),b=pos(365,545)
+ const right=span(a,b,[0,0],[len(a,b),0])
+ const left=span([0,0],[len(a,b),0],armL.start,armL.elbow,.95)
+ g.scale(ref.width/w,ref.height/h)
+ g.translate(-x,-y)
+ g.transform(...mul(left,mul([1,0,0,-1,0,0],right)))
+ g.drawImage(src,...model.layers.underR.box)
+ skin.panels.set(ref,patch)
+}
+// A sideways palm can leave too much of the upper arm foreshortened
+// beneath the cape. Recover its projection along the shoulder ray while
+// the wrist and fingertips stay where the reach solver placed them.
+function projectElbow(side,p,o,e,w,j,plan){
+ const sign=side==='R'?-1:1
+ const ax=e[0]-o[0],ay=e[1]-o[1],bx=w[0]-e[0],by=w[1]-e[1]
+ const upper=Math.hypot(ax,ay),fore=Math.hypot(bx,by)
+ if(upper<1||fore<1)return
+ const ramp=(v,a,b)=>ease((v-a)/(b-a))
+ const open=ramp(sign*bx/fore,-.08,.78)*ramp(ay/upper,.04,.62)
+ const lifted=ramp(-by/fore,-.5,.12)*ramp(sign*ax,10,35)
+ const room=ramp(upper,43,63)*ramp(fore,41,58)*(1-ramp(upper,66,84))
+ const free=(1-ramp(Math.abs(j.wrist),20,38))*(1-ramp(j.elbow,117,146))
+ const extended=Math.max(p['poseArm'+side]||0,side==='R'?p.Boffer+p.Bwave:p.Bshow)
+ const active=ramp(extended,0,.95)*(1-ramp(plan?.amount||0,0,.8))*
+    (1-ramp(p['armDepth'+side]||0,0,.4))
+ if(!(open*lifted*room*free*active>0))return
+ // The angle swept at the locked wrist is bounded by asin(shift / fore).
+ // Keep a reserve at both mechanical stops, even during interrupted reaches.
+ const reserve=clamp(Math.min(j.maxElbow-j.elbow,42-Math.abs(j.wrist)),0,32)
+ const shift=Math.min(17,fore*Math.sin(reserve*rad))*open*lifted*room*free*active
+ const dx=ax*shift/upper,dy=ay*shift/upper
+ const delta=-sign*Math.atan2(by*dx-bx*dy,bx*(bx-dx)+by*(by-dy))/rad
+ e[0]+=dx;e[1]+=dy
+ j.elbow+=delta;j.wrist-=delta
+}
 function fitArms(model,q){
  const p={...q.pose},j=model.joints,B=model.scarfB
  const active=clamp(p.Bwave+p.Boffer+p.Bbrace),other=clamp(p.Bshow+p.Bear+p.Bchin)
@@ -214,6 +258,7 @@ function fitArms(model,q){
    if(plan)angle=spatial.solve(plan,model,q,side,origin,e,wrist,transform,digits,angle,kit,place,bend)
    const result=limits.solve(side,p,q.actionContacts,origin,e,wrist,angle,torsoAngle,bend,plan)
    const steered=gesture.apply(side,p,origin,e,wrist,result,torsoAngle,plan)
+   projectElbow(side,p,origin,e,wrist,result,plan)
    q.armLimits[side]=result
    const depthValue=armDepth.amount(p,side)
    q.armDepth[side]=armDepth.solve(side,depthValue,origin,e,wrist,result,torsoAngle)
@@ -276,6 +321,7 @@ function retarget(model,raw){
  return q
 }
 function draw(g,model,images,p){
+ linkSleeves(model,images)
  p={...p,scarfB:true}
  const q=retarget(model,p)
  if(p.wind&&p.flyaways!==false)lockRig.draw(g,model.scarfB.stance.hairSurface?surface.looseHair(model,q):base.looseHair(q),p.wind)
@@ -324,7 +370,7 @@ function create(model,lib){
    }
  },model.scarfB.stance.hairSurface?surface:null)
 }
-const api={...base,create,solve:retarget,draw}
+const api={...base,create,solve:retarget,draw,linkSleeves,projectElbow}
 if(isNode)module.exports=api
 else global.Qigong=api
 })(globalThis)

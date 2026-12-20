@@ -4,7 +4,7 @@ const {root}=require('./b-local.cjs'),version=require('./package.json').version
 const folder=path.join(root,'Previews',version),pack=require('./gesture-pack.json')
 ;(async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--enable-unsafe-swiftshader','--mute-audio']})
- const errors=[],results=[]
+ const errors=[],results=[],elbows=[]
  try{
   const page=await browser.newPage({viewport:{width:1366,height:820}})
   page.on('pageerror',e=>{console.error(e.stack);errors.push(e.message)})
@@ -23,6 +23,8 @@ const folder=path.join(root,'Previews',version),pack=require('./gesture-pack.jso
      assert.equal(s.raw.poseArmL,1);assert.equal(s.raw.poseArmR,1)
    }
    await click('reset')
+   // Start both clocks at the same idle breath, independent of page speed.
+   await seek(0)
    await click('showcase')
    const order=[]
    for(const t of [1.8,5.1,9.46,11.9,17.3]){
@@ -36,6 +38,22 @@ const folder=path.join(root,'Previews',version),pack=require('./gesture-pack.jso
      }
    }
    assert.deepEqual(order,pack.actions.map(a=>a.title))
+   for(const t of [8.3,12.6]){
+     await seek(t)
+     const pixels=await page.evaluate(()=>{
+       const c=document.getElementById('stage'),h=c.height/720
+       const x=Math.floor(c.width/2-158*h),y=Math.floor(208*h)
+       return Array.from(c.getContext('2d').getImageData(x,y,Math.floor(316*h),Math.floor(121*h)).data)
+     })
+     if(!cpu)elbows.push(pixels)
+     else{
+       const prior=elbows.shift()
+       assert.equal(pixels.length,prior.length)
+       const difference=pixels.reduce((n,v,i)=>n+Math.abs(prior[i]-v),0)/pixels.length
+       console.log('Elbows',t,difference)
+       assert(difference<5,'CPU/WebGL elbow mismatch')
+     }
+   }
    const first=await seek(5.1);await seek(1.1)
    assert.deepEqual((await seek(5.1)).raw,first.raw)
    await seek(17.3);await click('cut')

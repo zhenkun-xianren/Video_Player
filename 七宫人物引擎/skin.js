@@ -275,6 +275,33 @@ function eyeFrame(model,image,q){
  cache.set(key,layer)
  return layer
 }
+// Joint-local material. Only the part of the forearm backed by the
+// upper sleeve can soften. The silhouette and the gathered cuff stay
+// opaque. Sample the same two attributes in both rasterizers.
+function elbowMaterial(k,x,y,d,out,i){
+ out[i]=0;out[i+1]=0
+ if(!d)return
+ const dx=x-d.ex,dy=y-d.ey
+ const along=-(dx*d.ux+dy*d.uy),n=d.sign*(dy*d.ux-dx*d.uy)
+ const front=dx*d.fx+dy*d.fy
+ const open=smooth(d.rise,.04,.61)*smooth(d.uy,-.04,.52)
+ if(!open)return
+ if(k.startsWith('under')){
+   // Shade the inside of the fold and the portion under the cape.
+   const lip=smooth(along,18,44)
+   const gather=1-smooth(n,-11,6)
+   out[i]=open*(.01-.19*lip-.115*gather)
+ }else{
+   const join=smooth(along,-2,15)*(1-smooth(along,23,34))
+   // Restrict the edge to the centre of the supporting panel, leaving
+   // a vertex-wide reserve on both sides during a bend.
+   const inner=smooth(n,-3,2)*(1-smooth(n,5,10))*smooth(along,0,7)
+   const cuff=1-smooth(front/d.fore,.22,.45)
+   out[i+1]=.94*open*join*inner*cuff
+   out[i]=(.015+.038*(1-inner))*open*join*cuff
+ }
+}
+const panels=new WeakMap()
 const surfaces=new WeakMap()
 function surface(img,model,k){
  const old=surfaces.get(img)
@@ -310,6 +337,12 @@ function fill(s,a,b,c){
  if(area<=0)throw Error('骨骼网格翻折')
  const ux=((b[2]-u)*cy-(c[2]-u)*by)/area,uy=((c[2]-u)*bx-(b[2]-u)*cx)/area
  const vx=((b[3]-v)*cy-(c[3]-v)*by)/area,vy=((c[3]-v)*bx-(b[3]-v)*cx)/area
+ const material=a.length>4
+ const shade=material?a[4]:0,fade=material?a[5]:0
+ const sx=material?((b[4]-shade)*cy-(c[4]-shade)*by)/area:0
+ const sy=material?((c[4]-shade)*bx-(b[4]-shade)*cx)/area:0
+ const ax=material?((b[5]-fade)*cy-(c[5]-fade)*by)/area:0
+ const ay=material?((c[5]-fade)*bx-(b[5]-fade)*cx)/area:0
  if(b[1]<a[1]){const t=a;a=b;b=t}
  if(c[1]<b[1]){const t=b;b=c;c=t}
  if(b[1]<a[1]){const t=a;a=b;b=t}
@@ -333,6 +366,13 @@ function fill(s,a,b,c){
      const red=((p&255)*w1+(q&255)*w2+(r&255)*w3+(t&255)*w4)/alpha+.5
      const green=(((p>>8)&255)*w1+((q>>8)&255)*w2+((r>>8)&255)*w3+((t>>8)&255)*w4)/alpha+.5
      const blue=(((p>>16)&255)*w1+((q>>16)&255)*w2+((r>>16)&255)*w3+((t>>16)&255)*w4)/alpha+.5
+     if(material){
+       const gain=1+shade+sx*(i+.5-x)+sy*(h-y)
+       const opacity=1-fade-ax*(i+.5-x)-ay*(h-y)
+       dst[j*tw+i]=Math.min(255,red*gain)|(Math.min(255,green*gain)<<8)|
+         (Math.min(255,blue*gain)<<16)|((alpha*opacity+.5)<<24)
+       continue
+     }
      dst[j*tw+i]=(red|0)|(green<<8)|(blue<<16)|((alpha+.5)<<24)
    }
  }
@@ -343,19 +383,22 @@ function draw(g,model,image,k,q){
    g.drawImage(eyeFrame(model,image,q),...model.layers.blink.box)
    g.restore();return
  }
+ if(k==='underL')image=panels.get(image)||image
  const s=surface(image,model,k)
  const anchor=blouse(k)?q[k]:facial(k)?q.head:k.startsWith('leg')?q.root:k==='upperR'?q.upper:k==='upperL'?q.upperL:k==='capeL'?q.collarL:k==='foreR'?q.fore:k==='foreL'?q.foreL:q.torso
  const [a,b,c,d,u,v]=anchor,inv=1/(a*d-b*c)
+ const sleeve=blouse(k),cloth=sleeve&&q.sleeveContact?.[k.at(-1)]
  let change=0
  for(let i=0;i<s.verts.length;i++){
    const [wx,wy]=bind(s.verts[i],q),pt=s.pts[i]
+   if(sleeve)elbowMaterial(k,wx,wy,cloth,pt,4)
    const x=(d*(wx-u)-c*(wy-v))*inv,y=(a*(wy-v)-b*(wx-u))*inv
    pt[0]=Math.round((x-s.x)*s.scale*65536)/65536+s.pad
    pt[1]=Math.round((y-s.y)*s.scale*65536)/65536+s.pad
    change=Math.max(change,Math.abs(pt[0]-pt[2]-s.pad),Math.abs(pt[1]-pt[3]-s.pad))
  }
  g.save();g.transform(...anchor)
- if(change<1e-6)g.drawImage(image,...model.layers[k].box)
+ if(change<1e-6&&!cloth?.rise)g.drawImage(image,...model.layers[k].box)
  else{
    s.dst.fill(0)
    for(const [i,j,k] of s.faces)fill(s,s.pts[i],s.pts[j],s.pts[k])
@@ -378,18 +421,25 @@ function gpuRenderer(model,images){
  const vs=shader(gl.VERTEX_SHADER,`#version 300 es
  layout(location=0) in vec2 dest;
  layout(location=1) in vec2 source;
+ layout(location=2) in vec2 cloth;
+ out vec2 fabric;
  out vec2 uv;
  void main(){
    gl_Position=vec4(dest.x/240.0-1.0,1.0-dest.y/360.0,0.0,1.0);
-   uv=source;
+   uv=source;fabric=cloth;
  }`)
  const fs=shader(gl.FRAGMENT_SHADER,`#version 300 es
  precision highp float;
  in vec2 uv;
+ in vec2 fabric;
  uniform sampler2D image;
 
  out vec4 pixel;
- void main(){pixel=texture(image,uv);}`)
+ void main(){
+   pixel=texture(image,uv);
+   pixel.rgb=min(pixel.rgb*(1.0+fabric.x),vec3(pixel.a));
+   pixel*=1.0-fabric.y;
+ }`)
  const program=gl.createProgram()
  gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
@@ -400,7 +450,7 @@ function gpuRenderer(model,images){
  function layer(key,link,box){
    const tex=gl.createTexture()
    gl.bindTexture(gl.TEXTURE_2D,tex)
-   if(!box)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,images[key])
+   if(!box)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,panels.get(images[key])||images[key])
    for(const mode of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,mode,gl.CLAMP_TO_EDGE)
    for(const mode of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,mode,gl.LINEAR)
    const [x,y,w,h]=box||model.layers[key].box
@@ -409,16 +459,18 @@ function gpuRenderer(model,images){
      tri:[[0,1,2],[0,2,3]]
    }
    const vao=gl.createVertexArray();gl.bindVertexArray(vao)
-   const positions=new Float32Array(verts.length*2)
+   const stride=blouse(key)?4:2
+   const positions=new Float32Array(verts.length*stride)
    const vb=gl.createBuffer()
    gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,positions.byteLength,gl.DYNAMIC_DRAW)
-   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0)
+   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,4*stride,0)
+   if(stride===4){gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,16,8)}
    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts.flatMap(([a,b])=>[(a-x)/w,(b-y)/h])),gl.STATIC_DRAW)
    gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,0,0)
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(tri.flat()),gl.STATIC_DRAW)
-   return {key,vao,tex,verts,positions,vb,count:3*tri.length}
+   return {key,vao,tex,verts,positions,vb,stride,count:3*tri.length}
  }
  const layers=model.layersOrder.map(([key,link])=>layer(key,link))
  const lookup=new Map(layers.map(entry=>[entry.key,entry]))
@@ -443,7 +495,7 @@ function gpuRenderer(model,images){
    }
    gl.clear(gl.COLOR_BUFFER_BIT)
    for(const entry of pass||layers){
-     const {key,vao,tex,verts,positions,vb,count}=pass?lookup.get(entry.key):entry
+     const {key,vao,tex,verts,positions,vb,stride,count}=pass?lookup.get(entry.key):entry
      if(!visible(key,p))continue
      const side=entry.side
      if(side){
@@ -454,7 +506,8 @@ function gpuRenderer(model,images){
      }
      for(let i=0;i<verts.length;i++){
        const [x,y]=side?hands.world(model,side==='R'?q.hand:q.handL,[verts[i][0],-verts[i][1]],side):bind(verts[i],q)
-       positions[2*i]=x;positions[2*i+1]=y
+       positions[stride*i]=x;positions[stride*i+1]=y
+       if(stride===4)elbowMaterial(key,x,y,q.sleeveContact?.[key.at(-1)],positions,4*i+2)
      }
      if(key==='mouth1'&&lastMouth!==speech.index(p)){
        lastMouth=speech.index(p)
@@ -501,7 +554,7 @@ function visible(key,p){
  if(key.startsWith('mouth'))return key==='mouth1'&&speech.index(p)>0
  return true
 }
-const api={canvas,eyeFrame,eyeIndex,mouthFrame,mouthIndex:speech.index,visible,lidIndex,lidSteps,lidFrame,mesh,bind,pin,draw,has,gpu,bundle}
+const api={panels,canvas,eyeFrame,eyeIndex,mouthFrame,mouthIndex:speech.index,visible,lidIndex,lidSteps,lidFrame,mesh,bind,pin,draw,has,gpu,bundle}
 if(typeof module==='object')module.exports=api
 else global.QigongSkin=api
 })(globalThis)

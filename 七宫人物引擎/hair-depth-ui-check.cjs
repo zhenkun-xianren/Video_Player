@@ -46,6 +46,8 @@ async function main(){
      assert.equal(await page.locator('#mixDepthR,#mixDepthL,#packDepth,#hairCollision').count(),4)
      await page.setInputFiles('#packFile',{name:'legacy.json',mimeType:'application/json',
        buffer:Buffer.from(JSON.stringify({...pack,actions:[...pack.actions,...clean.actions]}))})
+     // FileReader completes after setInputFiles, especially during video export.
+     await page.waitForSelector('#packResult[data-error]',{state:'attached'})
      assert.equal(await page.getAttribute('#packResult','data-error'),'false',await page.innerText('#packResult'))
      const snap=async (id,t)=>{
        await page.click('[data-action="'+id+'"]')

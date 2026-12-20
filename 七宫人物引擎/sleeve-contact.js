@@ -136,7 +136,7 @@ function deform(k,x,y,u,v){
      ease(y,152,294)*(1-ease(y,294,366))
    // Only the upper ruffle is shared with the bodice. Leave the belt
    // and satchel on the torso instead of hauling them up with the hem.
-   const raise=20*d.rise*opening*(k==='bodice'?1-ease(y,218,284):1)
+   const raise=23*d.rise*opening*(k==='bodice'?1-ease(y,218,284):1)
    return [u+d.sign*(sail*out+.08*raise),v-sail*lift*(1-.11*lining)-raise]
  }
  const d=this[k.at(-1)],dx=u-d.ex,dy=v-d.ey
@@ -151,7 +151,10 @@ function deform(k,x,y,u,v){
    // axis. Leave the elbow socket fixed under the forearm.
    const puff=ease(t,.24,.75)*(1-ease(t,.82,1.19))
    const fabric=d.sign*16*d.rise*puff*(.26+.74*ease(d.sign*n,-7,10))
-   return [u-uy*(shift+fabric),v+ux*(shift+fabric)]
+   // Taper the underside into the elbow instead of projecting beyond it.
+   const amount=ease(d.rise,.04,.66)*ease(uy,.01,.52)
+   const along=-.32*d.upper*positive(t-.92,.08)*amount
+   return [u-uy*(shift+fabric)+ux*along,v+ux*(shift+fabric)+uy*along]
  }
  const t=(fx*dx+fy*dy)/d.fore,n=fy*-dx+fx*dy
  const elbow=1-ease(t,0,.53),tip=ease(t,.51,.79)

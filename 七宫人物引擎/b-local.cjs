@@ -27,6 +27,7 @@ async function read(){
  const {loadImage}=require('@napi-rs/canvas')
  const result=bind(),imgs={}
  await Promise.all(Object.keys(result.meta.layers).map(async k=>imgs[k]=await loadImage(path.join(model,k+'.png'))))
+ rig.linkSleeves(result.meta,imgs)
  return {...result,imgs}
 }
 module.exports={read,bind,model,root}
