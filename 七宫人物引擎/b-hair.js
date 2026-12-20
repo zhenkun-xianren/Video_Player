@@ -48,9 +48,9 @@ function pressure([x,y],[a,b],[c,d],r){
  const u=x-a-t*dx,v=y-b-t*dy
  return Math.max(0,1-(u*u+v*v)/(r*r))**2
 }
-function sample(model,q,contacts,prior,route){
+function sample(model,q,contacts,prior){
  const {hair,cloth}=bind(model)
- const state=curl.measure(model,q,hair,prior,contacts,route)
+ const state=curl.measure(model,q,hair,prior,contacts)
  const edge=cloth.map(line=>line.map(fn=>fn(q)))
  const scale=Math.hypot(q.head[0],q.head[1]),c=q.head[0]/scale,s=q.head[1]/scale
  for(let j=0;j<nodes.length;j++){
@@ -89,12 +89,11 @@ function simulator(model,hz,seed){
  const v=x.map((a,i)=>seed?(a-seed.prev.hairLoad[i])/seed.dt:0)
  const speed=y.map((a,i)=>seed?.prev.hairFlow?(a-seed.prev.hairFlow[i])/seed.dt:0)
  let prior
- const route={current:seed?.origin.curlOrder}
  function step(q){
    // Predict at the previous deflection, without writing into a shared
    // pose. Keep the contact force stable at a resting fingertip.
    const free={...q,hairContact:{offsets:offsets(q,y,.55)}}
-   const state=sample(model,free,null,prior,route)
+   const state=sample(model,free,null,prior)
    prior=state
    for(let i=0;i<nodes.length;i++){
      const [,,parent,w]=nodes[i]
@@ -109,7 +108,6 @@ function simulator(model,hz,seed){
    }
    return x.slice()
  }
- step.order=()=>route.current
  step.flow=()=>y.slice()
  return step
 }

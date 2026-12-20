@@ -19,6 +19,18 @@ function balance(model,p){
  const swing=rest.transfer?feet.swing(u):0
  // Separate the support from the direction of a gesture. The
  // travelling foot cannot carry the pelvis until it has landed.
+ if(rest.footPlant){
+   const {push,hold,bias,rest:quiet}=feet.support(p)
+   // Prepare the supporting side during the heel roll. Hold most of
+   // the load there through swing, then settle onto both feet.
+   const prepare=2.5*push+2.05*quiet
+   const toward=(-6.55*sign-shift)*(.8*hold)+(1-hold)*prepare
+   const weight=rest.hip+shift+toward
+   const neck=rest.neck+.56*(p.weight+p.lean)+.32*toward
+   const yieldKnee=.68*push*push+.41*quiet*quiet
+   const drop=p.drop+swing*(3.5-4.35*swing)+yieldKnee*(1-hold)
+   return {weight,lean:neck-weight,drop,roll:p.roll+.94*bias}
+ }
  const toward=(-6.5*sign-shift)*(.80*swing)
  const weight=rest.hip+shift+toward
  const neck=rest.neck+.56*(p.weight+p.lean)+.36*toward

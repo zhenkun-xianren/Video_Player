@@ -142,8 +142,9 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
 .portraitBar{display:grid;grid-template-columns:.87fr 1.12fr 1.08fr;gap:12px;margin-top:10px}
 .portraitBar label{display:flex;align-items:center;gap:6px;color:#533343;font-weight:600;font-size:13px}
 .portraitBar select{flex:1;min-width:0;font-size:12px;color:#772c4a;border:1px solid #ead9e0;background-color:#fcf7f9;padding:5px 6px;border-radius:9px}
-#portrait{position:absolute;top:16px;right:126px;background:#fffaf6f2;color:#75233f;padding:6px 11px;min-height:32px;border-radius:22px;box-shadow:0 2px 10px #3f1c4621;border:1px solid #fff9;font-size:12px}
-#portrait[aria-pressed=true]{background:#882947ee;color:white}
+#footView,#portrait{position:absolute;top:16px;right:126px;background:#fffaf6f2;color:#75233f;padding:6px 11px;min-height:32px;border-radius:22px;box-shadow:0 2px 10px #3f1c4621;border:1px solid #fff9;font-size:12px}
+#footView{right:208px}
+#footView[aria-pressed=true],#portrait[aria-pressed=true]{background:#882947ee;color:white}
 @media (max-height:825px) and (min-width:831px){
  .portraitBar{margin-top:6px}.portraitBar select{padding:3px 7px}
  .panel{gap:8px}.options,.backgrounds{padding-top:8px}
@@ -156,8 +157,8 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
 }
 @media (max-width:500px){
  #tag{top:13px;left:10px;padding:6px 8px;font-size:11px}
- #portrait,#detail{top:12px;right:9px;min-height:29px;font-size:11px;padding:5px 7px}
- #portrait{right:102px}.portraitBar{gap:12px}.portraitBar label{gap:7px}
+ #footView,#portrait,#detail{top:12px;right:9px;min-height:29px;font-size:11px;padding:5px 7px}
+ #footView{right:169px} #portrait{right:102px}.portraitBar{gap:12px}.portraitBar label{gap:7px}
 }
 
 .faceState{display:flex;align-items:center;gap:6px;color:#533343;font-weight:600;font-size:13px}
@@ -203,6 +204,15 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
 #subtitle strong,#subtitle span{display:block;font-size:14px;line-height:1.5}
 #subtitle span{font-size:12px;color:#f7dbe4}
 #side:not([hidden])~#subtitle{bottom:60px}
+#footView[aria-pressed=true]~#subtitle{top:58px;bottom:auto}
+.picture{container-type:inline-size}
+@container (width < 400px){
+ #footView,#portrait,#detail{top:12px;min-height:29px;font-size:11px;padding:5px 7px}
+ #detail{right:9px}#portrait{right:102px}#footView{right:169px}
+ #tag{top:12px;left:9px;padding:6px 8px;font-size:11px;max-width:calc(100% - 250px)}
+ #active{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+}
+@container (width < 325px){#tag{top:48px;max-width:calc(100% - 20px)}#footView[aria-pressed=true]~#subtitle{top:84px}}
 #portrait[aria-pressed=true]~#subtitle{bottom:calc(var(--portrait-gap,40%) + 10px)}
 @media(max-width:475px){#dub{font-size:12px;padding:7px 10px;gap:4px}.headinfo{gap:3px}#subtitle strong{font-size:13px}#subtitle span{font-size:11px}}
 .faceState output::before{content:"";height:6px;width:6px;border-radius:50%;background:#ae5974;margin-right:8px}

@@ -210,11 +210,10 @@ function install(rig,model,lib,pack){
    }
    for(let i=1;i<action.duration*20;i++)times.add(i/20)
    let previous,peak,avoidance
-   const depthSides=new Set(),hairSides=new Set()
+   const depthSides=new Set()
    for(const t of [...times].sort((x,y)=>x-y)){
      const q=rig.solve(next.model,engine.pose(id,t))
      for(const side of ['R','L']){
-       if(q.pose['hairDepth'+side])hairSides.add(side)
        const d=q.armDepth[side]
        if(!d)continue
        depthSides.add(side)
@@ -249,7 +248,6 @@ function install(rig,model,lib,pack){
      }
      previous={t,points}
    }
-   if(hairSides.size)action.hairSides=[...hairSides]
    if(depthSides.size)action.depthSides=[...depthSides]
    if(peak)action.protection=peak
    if(avoidance)action.avoidance=avoidance

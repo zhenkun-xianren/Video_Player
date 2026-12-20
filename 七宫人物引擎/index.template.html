@@ -6,7 +6,7 @@
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 46 46" width="40" height="40" fill="none"><rect x="1" y="1" width="44" height="44" rx="14" fill="#992f57"/><path d="M23 6C25 18 28 21 40 23Q25 25 23 40C21 28 18 25 6 23Q21 21 23 6" fill="#ffedc5"/><path d="M11 13Q9 29 33 35M13 11Q32 12 35 32" stroke="#f8c3be" stroke-width="1.55" stroke-linecap="round"/><circle cx="11" cy="12" r="2.5" fill="#fff"/><circle cx="35" cy="34" r="2.5" fill="#fff"/></svg>
-<h1>七宫动作工坊</h1><b>v0.7.22</b></div>
+<h1>七宫动作工坊</h1><b>v0.7.23</b></div>
 <div class="headinfo"><button id="extensions" aria-haspopup="dialog">动作扩展</button><button id="dub" aria-pressed="false" title="从头播放带日语配音的组合演示"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg><span>日语播报</span></button><i></i><button id="full" title="全屏显示" aria-label="全屏显示" data-icon="full"></button></div></header>
 <dialog id="packDialog" aria-labelledby="packTitle">
   <div class="packHeading"><h2 id="packTitle">动作扩展</h2><button id="packClose" aria-label="关闭动作扩展">×</button></div>
@@ -56,10 +56,6 @@
       <label>右臂去向<select id="mixDepthR"><option value="0">沿用动作</option><option value="0.5">垂到身侧</option><option value="0.74">收至腰后</option><option value="1">背到身后</option></select></label>
       <label>左臂去向<select id="mixDepthL"><option value="0">沿用动作</option><option value="0.5">垂到身侧</option><option value="0.74">收至腰后</option><option value="1">背到身后</option></select></label>
     </div>
-    <div class="mixJoin depthControls">
-      <label>右臂与侧发<select id="mixHairR"><option value="0">沿用动作</option><option value="-1">发前</option><option value="0.38">发束间</option><option value="1">发后</option></select></label>
-      <label>左臂与侧发<select id="mixHairL"><option value="0">沿用动作</option><option value="-1">发前</option><option value="0.38">发束间</option><option value="1">发后</option></select></label>
-    </div>
     <div class="mixJoin">
       <label>衔接预览<select id="mixFrom"><option value="">仅播放本动作</option></select></label>
       <label>切换点 (秒)<input id="mixCut" type="number" min="0" step=".01" value="1.28" disabled></label>
@@ -85,7 +81,7 @@
   <div id="packList"></div>
   <div class="packTools">
     <button id="packLoad">导入 JSON</button><button id="packTemplate">下载模板</button>
-    <button id="packHair">载入发束遮挡示例</button><button id="packDepth">载入前后遮挡示例</button><button id="packAvoid">载入避让示例</button><button id="packLimits">载入关节示例</button><button id="packClear" disabled>清除导入</button>
+    <button id="packDepth">载入前后遮挡示例</button><button id="packAvoid">载入避让示例</button><button id="packLimits">载入关节示例</button><button id="packClear" disabled>清除导入</button>
     <input type="file" id="packFile" accept=".json,application/json" hidden>
   </div>
   <output id="packResult" role="status">可用已有动作、关节关键帧和接触目标组合新动作。</output>
@@ -96,6 +92,7 @@
   <div class="picture">
    <canvas width="864" height="1296" id="stage" aria-label="七宫人物预览"></canvas>
    <span id="tag"><span class="glint">✦</span> <span id="active">待机</span></span>
+   <button id="footView" aria-pressed="false" title="放大查看换重心和落脚，显示骨骼时可对照地面标记">脚步特写</button>
    <button id="portrait" aria-pressed="false" title="查看表情、刘海和两侧发束">头部特写</button>
    <button id="detail" aria-pressed="false" title="放大查看手掌和指节"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="M15 15l6 6M7 10h6M10 7v6"/></svg><span>手部特写</span></button>
    <button id="side" hidden aria-label="切换手部特写">查看画面右手</button>
@@ -132,7 +129,7 @@
    </div>
   </div>
   <div class="options">
-   <div class="row fabric-tools"><h3 id="overlayTitle">叠加控制</h3><span id="contactHint" hidden><b>蓝点发束</b> · 绿点手部 · 金点衣料</span><label style="gap:9px" title="按实际前后位置检测五指、手掌、袖口、前臂、上袖与侧发的接触。暂停可切换对照，发丝固定时停用">发束碰撞<input id="hairCollision" type="checkbox" checked></label><label title="抬手后，花边和宽袖会稍晚停住。暂停切换可对照同一帧，需开启衣料碰撞。">衣袖惯性<input id="sleeveMotion" type="checkbox" checked></label><button id="reset" data-icon="restart">恢复默认</button></div>
+   <div class="row fabric-tools"><h3 id="overlayTitle">叠加控制</h3><span id="contactHint" hidden><b>蓝点发束</b> · 绿点手部 · 金点衣料</span><label style="gap:9px" title="手臂保持在发前，发束可轻微跟随接触动作。暂停可切换对照，发丝固定时停用">发束碰撞<input id="hairCollision" type="checkbox" checked></label><label title="抬手后，花边和宽袖会稍晚停住。暂停切换可对照同一帧，需开启衣料碰撞。">衣袖惯性<input id="sleeveMotion" type="checkbox" checked></label><button id="reset" data-icon="restart">恢复默认</button></div>
    <div id="switches">
    <label>自然呼吸<input type="checkbox" id="breath" checked></label>
    <label>自动眨眼<input type="checkbox" id="blink" checked></label>

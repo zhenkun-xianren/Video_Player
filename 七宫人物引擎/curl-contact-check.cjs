@@ -73,13 +73,13 @@ async function main(){
      if(i%6===0){
        const clear=solve(id,t,{hairCollision:false})
        stat.maxJointChange=Math.max(stat.maxJointChange,difference(q.points.flat(),clear.points.flat()),difference(q.left.flat(),clear.left.flat()))
-       assert.deepEqual(q.hairDepth,clear.hairDepth)
+       assert(!q.curlOrder&&!q.hairDepth)
        assert(!touch(clear).length)
        const front=solve(id,t,{curlOrder:null,hairDepthR:-1,hairDepthL:-1})
-       assert(!touch(front).length)
+       assert.deepEqual(touch(front),contacts)
        stat.front++
        const rear=solve(id,t,{curlOrder:null,hairDepthR:1,hairDepthL:1})
-       assert(touch(rear).every(c=>c.strandDepth>.68))
+       assert.deepEqual(touch(rear),contacts)
        stat.back++
        const frozen=solve(id,t,{wind:0})
        assert(!frozen.hairContact.contacts.length)
@@ -104,23 +104,11 @@ async function main(){
    stat.cuts++
  }
  assert(stat.cutJump<1e-7)
- // Changing depth alone must not pull an occupied curl through the hand.
- // Move clear, then revisit exactly the same pose on the requested side
- // and compare against an independently settled run.
+ // A cue ends with the arm clear of the hair. A legacy depth field
+ // alone must not change the resting shape of the current character.
  const step=brush.simulator(model,120),calm=brush.simulator(model,120)
- const free=solve('listen',1.15,{curlOrder:null,hairCollision:false,hairDepthL:-1})
+ const free=solve('idle',.31,{hairCollision:false})
  for(let i=0;i<240;i++){step(reach);calm(free)}
- const entered=step.order().L
- assert(entered&16)
- for(let i=0;i<400;i++){
-   step(free)
-   assert(step.order().L&16,'outer curl changed sides inside the sleeve')
- }
- stat.blockedDifference=difference(step.flow(),calm.flow())
- assert(stat.blockedDifference>1)
- const rest=solve('idle',.31,{hairCollision:false})
- for(let i=0;i<48;i++)step(rest)
- assert.equal(step.order().L,0)
  const loaded=step.flow()
  step(free)
  stat.release=difference(step.flow(),calm.flow())

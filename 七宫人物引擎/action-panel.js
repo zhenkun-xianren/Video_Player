@@ -36,7 +36,6 @@ function setup($,host){
        const at=action.avoidance
        note.textContent+=' · '+(at.kind==='pair'?'双臂让位':'躯干避让')+' '+at.time.toFixed(2)+' s'
      }
-     if(action.hairSides?.length)note.textContent+=' · 发束遮挡'
      if(action.depthSides?.length)note.textContent+=' · '+action.depthSides.map(side=>side==='R'?'右臂':'左臂').join('、')+'后收'
      custom||=!included.has(name)
      duration.textContent=action.duration.toFixed(2)+' s　▷'
@@ -71,7 +70,7 @@ function setup($,host){
    message('已导入 '+next.ids.length+' 个动作。'+tip+moved+'点击名称开始预览。')
    list.lastElementChild?.focus()
  }
- const examples=[['packHair',global.QG_HAIR],['packDepth',global.QG_DEPTH],['packLimits',global.QG_LIMITS],['packAvoid',global.QG_AVOID]]
+ const examples=[['packDepth',global.QG_DEPTH],['packLimits',global.QG_LIMITS],['packAvoid',global.QG_AVOID]]
  for(const [button,pack]of examples)$(button).onclick=()=>{
    revision++
    try{install(pack)}

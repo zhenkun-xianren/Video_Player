@@ -51,16 +51,33 @@ function transit({from,v,via,target,land,span,arrival,touchdown},t,goal){
  if(!first&&span>touchdown&&t>touchdown)return x+(goal-target)*ease((t-touchdown)/(span-touchdown))
  return x
 }
+// Signed projected support. The loaded leg is opposite the heel
+// rolling off the floor. The feet remain pinned during a quiet shift.
+function support(p){
+ const u=unit(Math.abs(p.stride||0)),direction=Math.sign(p.stride||0)
+ const heel=Math.tanh(3.65*((p.heelR||0)-(p.heelL||0)))
+ const rest=(p.stanceSway||0)*(1-.85*u)*(1-.86*heel*heel)
+ const push=heel*(1-.82*u)
+ const transfer=swing(u)
+ const hold=transfer*(1+.08*(1-transfer))
+ return {rest,push,hold,bias:(.65*rest+.86*push)*(1-hold)-direction*hold}
+}
 function placement(model,p,side){
    const phase=p.stride||0
    const sign=side==='R'?-1:1,u=unit(sign*phase)
    const curved=model.scarfB?.stance?.transfer
    const flight=curved?swing(u):Math.sin(Math.PI*u)**2,air=flight*(1.04-.08*u)
-   const place=ease((u-.055)/.89)
+   // Toe roll and toe-off precede horizontal travel. End horizontal
+   // travel above the floor, then put the toe back on its exact mark.
+   const plant=model.scarfB?.stance?.footPlant
+   const place=plant?ease((u-.13)/.74):ease((u-.055)/.89)
    // Bank onto the ball of the foot first. The opposite heel stays
    // down during the entire swing, including an interrupted return.
    const other=unit(-sign*phase),both=1-(curved?swing(other):Math.sin(Math.PI*other)**2)
-   const heel=unit(p['heel'+side]||0)*both*(1-flight)
+   const otherHeel=p[side==='R'?'heelL':'heelR']||0
+   const planted=1-ease(other/.33)*ease((1-other)/.30)
+   const heel=plant?unit((p['heel'+side]||0)-otherHeel)*planted*(1-flight):
+     unit(p['heel'+side]||0)*both*(1-flight)
    const rest=model.scarfB?.stance?.[side]
    const dx=sign*place*(rest?.travel??(side==='R'?22:19))
    const floor=sign*place*(side==='R'?5:6)
@@ -71,8 +88,9 @@ function placement(model,p,side){
 // strongest at contact and moves towards the toe when the heel rises.
 function shadows(g,model,p){
  for(const side of ['R','L']){
-   const [x,y]=model.joints['foot'+side],{dx,offset,floor,heel,lift,sign}=placement(model,p,side)
-   g.save();g.translate(x+offset+dx+sign*5*heel,y+floor-5)
+   const plant=model.scarfB?.stance?.footPlant
+   const [x,y]=model.joints[(plant?'toe':'foot')+side],{dx,offset,floor,heel,lift,sign}=placement(model,p,side)
+   g.save();g.translate(x+offset+dx+(plant?0:sign*5*heel),y+floor-(plant?4:5))
    g.scale(1+.012*lift,.26+.003*lift)
    const shadow=g.createRadialGradient(0,0,0,0,0,47)
    shadow.addColorStop(0,'rgba(44,15,37,'+(.55-.022*lift-.1*heel)+')')
@@ -82,6 +100,7 @@ function shadows(g,model,p){
 }
 function solve(model,p,stance,translate,mul,about){
  const j=model.joints,out={}
+ const stabilizer=model.scarfB?.stance?.footPlant?support(p):null
  const x0=stance.knees[4],y0=stance.knees[5],load=Math.tanh(p.weight/6)
  for(const side of ['R','L']){
    const {sign,u,air,dx,offset,floor,lift,place,heel}=placement(model,p,side)
@@ -96,8 +115,13 @@ function solve(model,p,stance,translate,mul,about){
    const grounded=model.scarfB?.stance?.transfer?swing(unit(-sign*p.stride)):0
    const link=p.support
    const flex=link?link.flex*(1-.30*sign*link.bias):0
-   const kneeX=(link?1.65*link.bias+sign*1.88*flex:0)+x0+.30*dx+sign*(1.5*air-3.6*heel+3.1*free+1.15*grounded)+.52*load
-   const kneeY=(link?sign*1.1*link.bias-2.2*flex:0)+y0+sign*load*1.6+.22*floor-6.1*heel-5.2*air-4.1*free+1.0*grounded
+   // As pressure transfers, bend the unloaded knee towards the
+   // other leg, and let the weight-bearing knee absorb the landing.
+   const light=stabilizer?unit(-sign*stabilizer.bias*(1-.47*stabilizer.hold)):0
+   const tuck=light*light*(3-2*light)
+   const correction=stabilizer?1.35*stabilizer.rest-sign*tuck:0
+   const kneeX=correction+(link?1.65*link.bias+sign*1.88*flex:0)+x0+.30*dx+sign*(1.5*air-3.6*heel+3.1*free+1.15*grounded)+.52*load
+   const kneeY=-.9*tuck+(link?sign*1.1*link.bias-2.2*flex:0)+y0+sign*load*1.6+.22*floor-6.1*heel-5.2*air-4.1*free+1.0*grounded
    out['shin'+side]=segment(j['knee'+side],j['ankle'+side],kneeX,kneeY,shoe)
    out['shoe'+side]=shoe
    out['knee'+side]=translate(kneeX,kneeY)
@@ -136,7 +160,7 @@ function advance(track,t,goal){
  if(continuing)x+=(goal-end)*ease((u-.66)/.34)
  return Math.max(-1,Math.min(1,x))
 }
-const api={swing,shadows,solve,release,advance}
+const api={swing,shadows,solve,release,advance,support,placement}
 if(typeof module==='object')module.exports=api
 else global.QigongFootwork=api
 })(globalThis)

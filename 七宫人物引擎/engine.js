@@ -197,7 +197,6 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        result.sleeveFlow=sleeves(free)
        result.hairLoad=compression(free)
        result.hairFlow=compression.flow()
-       result.curlOrder=compression.order()
      }else{
        portrait.solve(free,pose,translate,mul,about)
        result.hairLoad=compression(free)
@@ -232,12 +231,11 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        x[j]+=v[j]/hz
        return (x[j]-drive[j])*fade
      }).concat(corrections)
-     const {locks,fabric,pressure,hairLoad,hairFlow,curlOrder,sleeveFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
+     const {locks,fabric,pressure,hairLoad,hairFlow,sleeveFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
      const tail=xs=>xs.map(x=>x*fade||0)
      const row={joints,locks:tail(locks),fabric:tail(fabric),pressure:tail(pressure),hairLoad:tail(hairLoad)}
      if(sleeveFlow)row.sleeveFlow=sleeveFlow
      if(hairFlow)row.hairFlow=tail(hairFlow)
-     if(curlOrder)row.curlOrder=curlOrder
      values.push(settleSleeves(row,fade))
    }
    const last=Math.ceil(hz*d)
@@ -279,9 +277,6 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    p.face=source.id==='demo'&&phase<2.1?faceRig.welcome(phase,2.1):faceRig.at(source.action,source.t)
    p.feeling=portrait.expression(source.action,source.t,lib)
    p.focus=gaze.at(source.action,source.t)
-   // Snap only the discrete order at a floating-point tick boundary.
-   // 30 and 60 Hz accumulation can land on opposite sides by one ulp.
-   if(surface)p.curlOrder=(u>1-1e-7?right:left).curlOrder
    for(const key of tracks)p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
    return p
  }
@@ -381,17 +376,13 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    // a cut. Cache only the short transition; scrubbing remains stateless.
    function integrated(t){
      const p=body(t)
-     if(!blend||!surface&&t>=blend.settle)return p
+     if(!blend||t>=blend.settle)return p
      const {history,step,settle,followUntil:duration}=blend
      const frame=t*hz,i=Math.floor(frame),u=frame-i
      while(history.length<=i+1){
        const at=history.length/hz
        history.push(step(body(at)))
      }
-     // An interrupted reach may have entered a lock on the opposite
-     // side from the stock clip. Never tween or reset that relationship.
-     if(surface)p.curlOrder=history[u>1-1e-7?i+1:i].curlOrder
-     if(t>=settle)return p
      const z=clamp((t-duration)/(settle-duration),0,1)
      const mix=z*z*z*(10+z*(-15+6*z))
      for(const key of tracks)p[key]=history[i][key].map((v,j)=>{
@@ -539,7 +530,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        const tail=continuous&&clip.extension&&!clip.hold&&length<unfinished?
          {start:length*.32,length:length*.68}:null
        blend=instant?null:{tail,route:path,followUntil,resume,incoming,brake,relay,stepTrack,origin,offset,speed,duration,bridge,crossing,landing:crossing?keyed(id,duration):null,toFace:faceRig.incoming(lib.actions[id])||!!lib.actions[id].faceLayers?.some(w=>faceRig.incoming(lib.actions[w.source])),end:Math.max(duration+.12*free,bridge ? .86:0),free,pin,
-         settle,prior:prev,dt,history:[{...Object.fromEntries(tracks.map(key=>[key,origin[key]])),curlOrder:origin.curlOrder}],
+         settle,prior:prev,dt,history:[Object.fromEntries(tracks.map(key=>[key,origin[key]]))],
          step:secondary({origin,prev,dt})}
        held=0;age=0;trail=null;reference=null
      },
@@ -548,7 +539,16 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  }
  function decorate(raw,t,settings={}){
    const p={...raw}
-   if(settings.breath!==false)cloth.breathe(p,t,model.limits)
+   if(settings.breath!==false){
+     cloth.breathe(p,t,model.limits)
+     if(model.scarfB?.stance?.footPlant){
+       // Quiet counterbalance on the same clock as breathing. Blend out
+       // under a reach or a step, including when the user scrubs.
+       const phase=t%16*Math.PI/8
+       const quiet=1/(1+(p.weight/4)**2+(p.lean/7)**2+(p.stride*3)**2)
+       p.stanceSway=quiet*(.74*Math.sin(2*phase)+.26*Math.sin(phase))
+     }
+   }
    p.collision=settings.collision!==false
    if(sleeveSimulator)p.sleeveMotion=settings.sleeveMotion!==false
    p.hairCollision=settings.hairCollision!==false

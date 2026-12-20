@@ -29,7 +29,7 @@ await Promise.all(Object.entries(data).map(async([k,v])=>{
 }))
 let engine=Qigong.create(model,lib),player=engine.player('idle')
 let hands=engine.hands()
-let portrait=false,wind=1,windTarget=1,breeze=1,breezeTarget=1
+let footView=false,footSupport="",portrait=false,wind=1,windTarget=1,breeze=1,breezeTarget=1
 const canvas=$('stage'),g=canvas.getContext('2d')
 let scene=sceneFactory(Qigong,model,images)
 let actionContacts=[]
@@ -173,7 +173,7 @@ function stopCycle(){
  if(speechRamp>0)release={voice,amount:speechRamp}
 }
 function compactPreview(){
- return !holding&&!dubbed&&!detail&&!portrait&&!!lib.actions[player.id]?.depthSides?.length
+ return !holding&&!dubbed&&!detail&&!portrait&&!footView&&!!lib.actions[player.id]?.depthSides?.length
 }
 let compact=false
 function redraw(){
@@ -192,7 +192,11 @@ function redraw(){
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
  const split=Math.min(492,Math.max(393,width*.677+85))
  if(dubbed)$('subtitle').style.setProperty('--portrait-gap',(100-split/7.2)+'%')
- if(portrait){
+ if(footView){
+    // A fixed camera keeps the floor still when the hips shift.
+    const zoom=Math.min(1.89,width/235)
+    g.translate(240,720);g.scale(zoom,zoom);g.translate(-240,-720)
+ }else if(portrait){
     const zoom=Math.min(width/448,(split-70)/283)
     g.translate(240,(split+62)*.5);g.scale(zoom,zoom);g.translate(-241,-137)
  }else if(detail){
@@ -219,6 +223,8 @@ function redraw(){
    g.restore()
  }
  renderer=frame.renderer;grip=frame.grip.weight
+ const {groundR:r,groundL:l}=frame
+ footSupport=r.lift>.05||r.heel>.08?'左脚支撑':l.lift>.05||l.heel>.08?'右脚支撑':'双脚着地'
  actionContacts=frame.actionContacts
  contacts=frame.clothContact.contacts
  hairContacts=frame.hairContact.contacts
@@ -232,10 +238,18 @@ function redraw(){
  const expression=dialogue.names[cue?.phase]||engine.expressionLabel(cue?.base??player.id,cue?.age??player.age)
  if($('expression').value!==expression)$('expression').value=expression
  const a=lib.actions[player.id],last=a.markers?.findLast(m=>t>=m[0])
- $('active').textContent=state.bones?(grip>.99?'轻扶围巾':grip>.01?'松手 / 回位':'自由活动'):cue?(holding==='reentry'?dialogue.reentryLabel(cue):holding&&cue.phase==='reply'?'挥手问候':dialogue.labels[cue.phase]):(last?last[1]:a.title)
+ $('active').textContent=footView?footSupport:state.bones?(grip>.99?'轻扶围巾':grip>.01?'松手 / 回位':'自由活动'):cue?(holding==='reentry'?dialogue.reentryLabel(cue):holding&&cue.phase==='reply'?'挥手问候':dialogue.labels[cue.phase]):(last?last[1]:a.title)
  dirty=false
 }
+function focusFeet(active){
+ footView=active
+ $('footView').setAttribute('aria-pressed',String(active))
+ $('footView').textContent=active?'返回全身':'脚步特写'
+ dirty=true
+}
+$('footView').onclick=()=>{focusHand(false);focusFace(false);focusFeet(!footView);redraw()}
 function focusFace(active){
+ if(active)focusFeet(false)
  portrait=active
  $('portrait').setAttribute('aria-pressed',String(active))
  $('portrait').textContent=active?'返回全身':'头部特写'
@@ -249,7 +263,7 @@ $('wind').onchange=()=>{
  dirty=true
 }
 function focusHand(active){
- if(active)focusFace(false)
+ if(active){focusFace(false);focusFeet(false)}
  detail=active
  if(!active)side='R'
  $('side').hidden=!active
@@ -352,7 +366,7 @@ $('reset').onclick=()=>{
  delivery=null;tailStart=0;deliveryMix=1;$('delivery').checked=true
  $('gaze').value='action';canvas.dataset.look='action';pointer=null;tracking.reset()
  speed=1;$('speed').value='1';repeat=true;$('repeat').setAttribute('aria-pressed','true')
- $('wind').value='1';wind=windTarget=breeze=breezeTarget=1;focusFace(false)
+ $('wind').value='1';wind=windTarget=breeze=breezeTarget=1;focusFace(false);focusFeet(false)
  focusHand(false);setHand('auto',true);changeView('dawn');player.seek(0);choose('idle',true)
 }
 // All preview paths must see the same new channel list. Recreate the
@@ -449,7 +463,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({variant:model.scarfB?'B':'A',renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,actionContacts,hairContacts,detail,portrait,wind,breeze,expression:$('expression').value,side,grip,id:holding||(rehearsing?'conversation':player.id),held:sceneState()?.held??player.held,phase:sceneState()?.phase,age:current(),duration:duration(),paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(sceneState()?.raw??player.sample()),...config()})
+window.inspectPose=()=>({variant:model.scarfB?'B':'A',renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,actionContacts,hairContacts,detail,portrait,footView,footSupport,wind,breeze,expression:$('expression').value,side,grip,id:holding||(rehearsing?'conversation':player.id),held:sceneState()?.held??player.held,phase:sceneState()?.phase,age:current(),duration:duration(),paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(sceneState()?.raw??player.sample()),...config()})
 layout();changeView('dawn');choose('idle',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

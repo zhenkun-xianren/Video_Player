@@ -6,9 +6,12 @@ function tracks(meta,lib){
  meta.scarfB.targets=structuredClone(require('./b-anchors.json'))
  meta.scarfB.bindings=[]
  const j=meta.joints
+ // Centres of the lowest opaque contact strips of Daily-B-v3.
+ // Both the rigid shoe and the contact shadow pivot about these anchors.
+ j.toeR=[233.25,698.25];j.toeL=[279.25,675.75]
  j.hip=[(j.hipR[0]+j.hipL[0])/2,j.hip[1]]
  meta.scarfB.stance={
-   transfer:true,handovers:true,fingers:true,sleeves:true,sleeveFlow:true,sustain:true,reentry:true,hairSurface:true,
+   transfer:true,footPlant:true,handovers:true,fingers:true,sleeves:true,sleeveFlow:true,sustain:true,reentry:true,hairSurface:true,
    hip:240-j.hip[0],neck:248-j.neck[0],
    knees:237-(j.kneeR[0]+j.kneeL[0])/2,
    R:{ankle:217-j.ankleR[0],travel:16},
@@ -21,6 +24,7 @@ function tracks(meta,lib){
  for(const side of ['R','L']){
    const k='armDepth'+side
    lib.channels.push(k);meta.limits[k]=[0,1]
+   // Legacy packs keep their data, but these channels no longer affect the rig.
    const hair="hairDepth"+side
    lib.channels.push(hair);meta.limits[hair]=[-1,1]
  }

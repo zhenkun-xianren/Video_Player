@@ -35,6 +35,13 @@ function studio(rig,model,images){
      const hip=rig.xy(q.pelvis,model.joints.hip)
      for(const side of ['R','L']){
        const j=model.joints,shoe=q['shoe'+side]
+       if(model.scarfB?.stance?.footPlant){
+         const foot=q['ground'+side],toe=j['toe'+side]
+         const x=toe[0]+foot.dx,y=toe[1]+foot.floor+3
+         g.beginPath();g.moveTo(x-15,y);g.lineTo(x+15,y)
+         g.strokeStyle='#26192dcc';g.lineWidth=4;g.stroke()
+         g.strokeStyle=foot.lift>.05?'#ffd673':'#79ffd4';g.lineWidth=2;g.stroke()
+       }
        line([rig.xy(shoe,j['toe'+side]),rig.xy(shoe,j['ankle'+side]),
          side==='R'?kneeR(q):kneeL(q),rig.xy(q.pelvis,j['hip'+side]),hip],'#c1ceff')
      }

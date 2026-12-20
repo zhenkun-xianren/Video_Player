@@ -3,7 +3,6 @@
 ;(function(global){
 'use strict'
 const node=typeof module==='object'
-const order=node?require('./curl-order.js'):global.QigongCurlOrder
 const {nodes,parts}=node?require('./curl-map.json'):global.QG_CURL_MAP
 const hand=node?require('./hand.js'):global.QigongHand
 const skin=node?require('./skin.js'):global.QigongSkin
@@ -26,9 +25,9 @@ function shapes(model,q){
    const [,elbow,wrist,palm]=right?q.points.slice(2):q.left
    const transform=right?q.hand:q.handL
    const world=v=>hand.world(model,transform,v,side)
-   // Negative values deliberately bring the arm out of reach of even
-   // the front tips. An arm behind the torso cannot pull the side hair.
-   const depth=q.hairDepth[side]+.34*Math.min(0,q.pose['hairDepth'+side]||0)
+   // All limbs stay in front of side hair. A brush can still move the
+   // nearest curls, without a route into the hair or per-arm masks.
+   const depth=.09
    const reach=1-ease((q.armDepth[side]-.45)/.48)
    function add(type,a,b,r,digit,segment){
      result.push({type,side,a,b,r,depth,reach,digit,segment})
@@ -61,7 +60,7 @@ function shapes(model,q){
 // Closest point on a moving capsule relative to a moving hair sample.
 // Sample additional instants only on fast crossings. Interpolate depth
 // at the same instant as XY, so a fast pass in front cannot catch a lock.
-function contact(x,y,h,z,s,prior,dx,dy,id,guard){
+function contact(x,y,h,z,s,prior,dx,dy){
  const a=s.a,b=s.b,r=s.r+h
  const ax0=prior?prior.a[0]+dx:a[0],ay0=prior?prior.a[1]+dy:a[1]
  const bx0=prior?prior.b[0]+dx:b[0],by0=prior?prior.b[1]+dy:b[1]
@@ -74,7 +73,7 @@ function contact(x,y,h,z,s,prior,dx,dy,id,guard){
  const band=s.type==='finger'?.23:s.type==='palm'?.28:.32
  let best
  for(let i=0;i<count;i++){
-   const t=i/count,depth=order.limit(s.depth-dz*t,z,id,guard,s.side)
+   const t=i/count,depth=s.depth-dz*t
    const depthGap=Math.abs(depth-z)
    if(depthGap>=band)continue
    const reach=t?s.reach+(prior.reach-s.reach)*t:s.reach
@@ -97,7 +96,7 @@ function contact(x,y,h,z,s,prior,dx,dy,id,guard){
 function grid(shapes,prev){
  const bins=new Map()
  for(let i=0;i<shapes.length;i++){
-   const s=shapes[i],old=prev?.[i]||s,r=s.r+22
+   const s=shapes[i],old=prev?.[i]||s,r=s.r+16
    const x0=Math.floor((Math.min(s.a[0],s.b[0],old.a[0],old.b[0])-r)/48)
    const x1=Math.floor((Math.max(s.a[0],s.b[0],old.a[0],old.b[0])+r)/48)
    const y0=Math.floor((Math.min(s.a[1],s.b[1],old.a[1],old.b[1])-r)/48)
@@ -110,11 +109,9 @@ function grid(shapes,prev){
  }
  return bins
 }
-function measure(model,q,hair,previous,report,route){
+function measure(model,q,hair,previous,report){
  const bodies=shapes(model,q),cells=grid(bodies,previous?.bodies)
  const points=hair.map(pin=>pin(q)),flow=[],load=[]
- const guard=route?order.advance(q,order.overlap(model,q,points,bodies,cells),route.current):q.curlOrder
- if(route)route.current=guard
  for(let i=0;i<points.length;i++){
    const [x,y]=points[i],uv=nodes[i],z=uv[5]/255
    const dx=previous?x-previous.points[i][0]:0,dy=previous?y-previous.points[i][1]:0
@@ -123,15 +120,15 @@ function measure(model,q,hair,previous,report,route){
    const hits=report&&new Map()
    if(list)for(const k of list){
      const shape=bodies[k]
-     const hit=contact(x,y,uv[4],z,shape,previous?.bodies[k],dx,dy,i,guard)
+     const hit=contact(x,y,uv[4],z,shape,previous?.bodies[k],dx,dy)
      if(!hit)continue
      const w=hit.load*uv[6]/255
      const f=w*w,sign=uv[0]<240?-1:1
-     // Slide along the object, drag in its direction of travel and
-     // lift when a hand passes behind the curl. Do not move the hand.
-     const lift=2.5+4.5*ease((hit.depth-z+.14)/.28)
-     const drag=9/Math.sqrt(.74+hit.vx*hit.vx+hit.vy*hit.vy)
-     hx+=f*(sign*3.4+hit.nx*11+hit.vx*drag)
+     // Front brushes displace the hair laterally. Only a moving hand
+     // carries hair upward, never a hidden change of drawing order.
+     const lift=4+Math.min(2,Math.max(0,-hit.vy))
+     const drag=10/Math.sqrt(.74+hit.vx*hit.vx+hit.vy*hit.vy)
+     hx+=f*(sign*3.8+hit.nx*12+hit.vx*drag)
      hy+=f*(-lift+hit.ny*8+hit.vy*drag)
      sum+=f;peak=Math.max(peak,w)
      if(hits&&w>.055){
