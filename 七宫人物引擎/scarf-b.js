@@ -3,6 +3,7 @@
 ;(function(global){
 'use strict'
 const isNode=typeof module==='object'
+const gesture=isNode?require('./gesture-pose.js'):global.QigongGesturePose
 const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
@@ -57,7 +58,7 @@ const keys=['palmTurn','palmPitch','cup','thumbBend','indexBend','middleBend','r
 function fitArms(model,q){
  const p={...q.pose},j=model.joints,B=model.scarfB
  const active=clamp(p.Bwave+p.Boffer+p.Bbrace),other=clamp(p.Bshow+p.Bear+p.Bchin)
- const grip=1-ease(5*active+p.Bchat+(p.bManual||0))
+ const grip=1-ease(5*(p.poseArmR||0)+5*active+p.Bchat+(p.bManual||0))
  q.actionContacts=[]
  q.armLimits={}
  q.armDepth={R:0,L:0}
@@ -127,7 +128,7 @@ function fitArms(model,q){
      // The launch curve already decelerates at each end. Easing it
      // twice compressed a 130-degree palm turn into just a few frames.
      const turn=right&&key==='palmTurn'?mix(weight,roll,ease(p.Bbrace/.30)):roll
-     p[name]=mix(spec.rest[i],p[name],mix(turn,1,p.bManual||0))
+     p[name]=mix(spec.rest[i],p[name],mix(Math.max(turn,p['poseArm'+side]||0),1,p.bManual||0))
    }
    if(!right)p.palmL=clamp(48+(p.palmL-48)*weight,-26,87)
    const raised=p.Bear+p.Bchin
@@ -212,10 +213,11 @@ function fitArms(model,q){
    if(B.bindings.length)kit.reach(model,q,p,side,origin,e,wrist,transform,digits,move)
    if(plan)angle=spatial.solve(plan,model,q,side,origin,e,wrist,transform,digits,angle,kit,place,bend)
    const result=limits.solve(side,p,q.actionContacts,origin,e,wrist,angle,torsoAngle,bend,plan)
+   const steered=gesture.apply(side,p,origin,e,wrist,result,torsoAngle,plan)
    q.armLimits[side]=result
    const depthValue=armDepth.amount(p,side)
    q.armDepth[side]=armDepth.solve(side,depthValue,origin,e,wrist,result,torsoAngle)
-   if(depthValue||result.changes.length)Object.assign(transform,place(j['wrist'+side],wrist,result.angle-model.hand.baseAngle[side]))
+   if(steered||depthValue||result.changes.length)Object.assign(transform,place(j['wrist'+side],wrist,result.angle-model.hand.baseAngle[side]))
    const palm=hand.world(model,transform,digits.rotate([0,17,0]),side)
    const tips=digits.joints.map(f=>hand.world(model,transform,f.world.at(-1),side))
    return {side,origin,e,wrist,transform,digits,result,spec,moved:depthValue>0,hand:[palm,...tips]}
@@ -281,6 +283,7 @@ function draw(g,model,images,p){
  if(skin.gpu(g,model,images,p,q,passes,passes?hand:null)){
    q.renderer='WebGL2'
    if(!passes)hand.draw(g,model,q.pose,q,images.handPaint)
+   gesture.paint(g,q)
    return q
  }
  function paint(layers){
@@ -303,6 +306,7 @@ function draw(g,model,images,p){
    paint()
    hand.draw(g,model,q.pose,q,images.handPaint)
  }
+ gesture.paint(g,q)
  return q
 }
 // The predictor is the last consumer of the temporary skeleton. Use the

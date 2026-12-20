@@ -6,7 +6,7 @@
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 46 46" width="40" height="40" fill="none"><rect x="1" y="1" width="44" height="44" rx="14" fill="#992f57"/><path d="M23 6C25 18 28 21 40 23Q25 25 23 40C21 28 18 25 6 23Q21 21 23 6" fill="#ffedc5"/><path d="M11 13Q9 29 33 35M13 11Q32 12 35 32" stroke="#f8c3be" stroke-width="1.55" stroke-linecap="round"/><circle cx="11" cy="12" r="2.5" fill="#fff"/><circle cx="35" cy="34" r="2.5" fill="#fff"/></svg>
-<h1>七宫动作工坊</h1><b>v0.7.23</b></div>
+<h1>七宫动作工坊</h1><b>v0.8.0</b></div>
 <div class="headinfo"><button id="extensions" aria-haspopup="dialog">动作扩展</button><button id="dub" aria-pressed="false" title="从头播放带日语配音的组合演示"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg><span>日语播报</span></button><i></i><button id="full" title="全屏显示" aria-label="全屏显示" data-icon="full"></button></div></header>
 <dialog id="packDialog" aria-labelledby="packTitle">
   <div class="packHeading"><h2 id="packTitle">动作扩展</h2><button id="packClose" aria-label="关闭动作扩展">×</button></div>
@@ -116,6 +116,7 @@
   <div class="actions">
    <div class="row"><h3>动作库</h3><div class="quick"><button id="act-think" data-icon="tilt" aria-pressed="false">思考</button><button id="sustain" aria-pressed="false" title="16 秒静音预览持续倾听、思考和挥手中途回到倾听">长对话</button><button id="reentry" aria-pressed="false" title="13 秒静音预览，手臂回落时再次倾听或思考，挥手中途打断">打断衔接</button><button id="conversation" data-icon="ear" aria-pressed="false" title="22 秒有声对话，前 6 秒演示倾听和思考，随后播放日语，可随时打断">有声对话</button></div></div>
    <button id="demo" class="demo" aria-pressed="true"><span class="disc" data-icon="movie"></span><span class="demoTitle">组合演示<small>双手摊开 · 挥手 · 抬指 · 收势</small></span><b>16 s</b></button>
+   <div id="newGestures" role="group" aria-label="V0.8 五个新动作"><button id="showcase" aria-pressed="false" title="五个动作连续播放，可拖动进度条或中途切换">五连播</button></div>
    <div id="buttons"></div>
    <div class="handBar"><h3>手型</h3><div id="hands" role="group" aria-label="手型预设"></div></div>
    <div class="portraitBar">

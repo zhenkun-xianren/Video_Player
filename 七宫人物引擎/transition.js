@@ -11,7 +11,7 @@ const reach={R:['Bwave','Boffer','Bbrace'],L:['Bear','Bchin','Bshow']}
 function index(model,lib,keyed){
  const contacts=model.scarfB.bindings.map(b=>b.channel)
  const spatial=model.scarfB.bindings.filter(b=>b.spatial)
- const cues=new Set([...reach.R,...reach.L,...contacts,'stride'])
+ const cues=new Set([...reach.R,...reach.L,...contacts,'stride','poseArmR','poseArmL'])
  const cache=new Map()
  function inspect(id){
    if(cache.has(id))return cache.get(id)
@@ -94,8 +94,24 @@ function index(model,lib,keyed){
      if(next&&!active.includes(next))matches.push({key:next.channel,at,strength:1})
      end=Math.max(end,at)
    }
+   // A pose owns all the joints in its arm. Sample the destination once
+   // near the first accent instead of folding through the bind pose on
+   // every change. The other arm may continue following a regular clip.
+   const gestures=[]
+   for(const side of ['R','L']){
+     const drive='poseArm'+side,entry=first.get(drive)
+     const incoming=entry&&entry.start<.55
+     if(!(origin[drive]>0||incoming))continue
+     const keys=layers.zones['arm'+side]
+     const travel=reach[side].reduce((sum,k)=>sum+origin[k],0)
+     if(!origin[drive]&&travel<.02)continue
+     const at=Math.min(1.34,lib.actions[id].duration*.64)
+     const target=keyed(id,at)
+     gestures.push({side,drive,keys,incoming,at,target})
+     end=Math.max(end,at)
+   }
    const foot=first.get('stride')
-   return {arms,matches,releases,end,origin,velocity,foot:foot?.start<=.55?foot:null}
+   return {arms,gestures,matches,releases,end,origin,velocity,foot:foot?.start<=.55?foot:null}
  }
 }
 // Carry the measured launch velocity briefly, then follow the destination
@@ -124,6 +140,23 @@ function apply(plan,p,live,t,limits){
      // the raised-hand weights, without flattening the foreshortening.
      const elbow=k==='upperL'||k==='foreL'||k==='reachDepthL'||k==='clavL'
      guide(k,target[k],at,strength*(elbow?1-clearance:1),controls.includes(k))
+   }
+ }
+ for(const {side,drive,keys,incoming,at,target} of plan.gestures){
+   if(t>=at)continue
+   const u=t/at
+   for(const k of keys){
+     const pose=/^(poseArm|raiseArm|foldArm|bendHand|upperSpan|lowerSpan|inward)/.test(k)
+     if(!incoming&&!pose)continue
+     const old=/^(B|upper[L]?$|fore|palm[L]?$|reachDepth|pin)/.test(k)
+     const [lo,hi]=limits[k]
+     const v=clamp(velocity[k],8*(lo-origin[k])/.34,8*(hi-origin[k])/.34)
+     const from=origin[k]+v*t*Math.max(0,1-t/.34)**3
+     // Retain the old hinge until the overlay has taken its weight.
+     const enter=old?ease((u-.55)/.45):ease(u)
+     const goal=target[k]+(live[k]-target[k])*ease((u-.53)/.47)
+     const weight=!incoming&&k!==drive?ease((u-.62)/.38):enter
+     p[k]=clamp(from+(goal-from)*weight,lo,hi)
    }
  }
  for(const {key,at,delay}of plan.releases){

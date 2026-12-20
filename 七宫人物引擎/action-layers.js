@@ -11,6 +11,8 @@ const zones={
  feet:['stride','heelR','heelL'],
  face:[]
 }
+for(const side of ['R','L'])for(const key of ['poseArm','raiseArm','foldArm','bendHand','upperSpan','lowerSpan','inward'])zones['arm'+side].push(key+side)
+zones.body.push('halo','orbit')
 const labels={head:'头颈',body:'躯干和重心',armR:'右臂和手',armL:'左臂和手',feet:'脚步',face:'表情和视线'}
 const region=new Map(Object.entries(zones).flatMap(([id,keys])=>keys.map(key=>[key,id])))
 function zoneOf(curve,channel){
@@ -24,7 +26,7 @@ function available(lib,action){
    const curve=lib.curves[key]
    for(const k of curve.tracks)result.add(zoneOf(curve,k))
  }
- if(action.faceLayers? action.faceLayers.length : action.parts.some(([,k])=>!k.startsWith('kit_')))result.add('face')
+ if(action.expression||(action.faceLayers? action.faceLayers.length : action.parts.some(([,k])=>!k.startsWith('kit_'))))result.add('face')
  return result
 }
 const round=t=>Math.round(t*1e9)/1e9
@@ -65,13 +67,13 @@ function project(lib,id,clip,child,append,faces,claims,serial){
  // Keep a separate face clock. Copy the leaf timing, not another actor
  // or cached pose. Nested combinations therefore have no replay chain.
  if(selected.has('face')){
-   const windows=child.faceLayers??[{source:clip.action,at:0,span:child.duration}]
+   const windows=(child.expression?null:child.faceLayers)??[{source:clip.action,at:0,span:child.duration}]
    for(const w of windows)faces.push({source:w.source,at:round(start+w.at*scale),span:round(w.span*scale)})
  }
 }
 function faceAt(lib,id,t){
  const action=lib.actions[id]
- if(!action.faceLayers)return {id,action,t,scale:1}
+ if(action.expression||!action.faceLayers)return {id,action,t,scale:1}
  const window=action.faceLayers.find(w=>t>=w.at&&t<w.at+w.span)
  if(!window)return {id:'idle',action:lib.actions.idle,t:0,scale:1}
  const source=lib.actions[window.source],scale=window.span/source.duration

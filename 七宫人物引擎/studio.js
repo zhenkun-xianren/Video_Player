@@ -78,7 +78,7 @@ const bytes=Uint8Array.from(atob(take.wav),ch=>ch.charCodeAt(0))
 const driver=QigongJapanese.demo(bytes,take.track)
 const dialogue=QigongConversation
 let script=dialogue.rehearsal(engine,model,lib,driver)
-let previews={sustain:dialogue.holdPreview(engine,model,lib),reentry:dialogue.reentryPreview(engine,model,lib)}
+let previews={showcase:QigongGesturePose.reel(engine,lib),sustain:dialogue.holdPreview(engine,model,lib),reentry:dialogue.reentryPreview(engine,model,lib)}
 let holding=null
 const activeScript=()=>holding?previews[holding]:script
 const wavURL=data=>URL.createObjectURL(new Blob([data],{type:'audio/wav'}))
@@ -152,6 +152,11 @@ function startDub(conversation){
 }
 for(const id of Object.keys(previews))$(id).onclick=()=>{
  if(holding===id){choose('idle');return}
+ if(id==='showcase'){
+   const cue=sceneState(),snapshot=cue?{raw:cue.raw,prior:activeScript().sample(clock-1/120).raw,elapsed:cue.elapsed}:player.snapshot()
+   previews.showcase=QigongGesturePose.reel(engine,lib,snapshot)
+   setHand('auto',true)
+ }
  $('speaking').checked=false;speechRamp=0;release=null
  choose('idle',true)
  holding=id;rehearsing=true;clock=0;tailStart=0;delivery=null
@@ -238,7 +243,7 @@ function redraw(){
  const expression=dialogue.names[cue?.phase]||engine.expressionLabel(cue?.base??player.id,cue?.age??player.age)
  if($('expression').value!==expression)$('expression').value=expression
  const a=lib.actions[player.id],last=a.markers?.findLast(m=>t>=m[0])
- $('active').textContent=footView?footSupport:state.bones?(grip>.99?'轻扶围巾':grip>.01?'松手 / 回位':'自由活动'):cue?(holding==='reentry'?dialogue.reentryLabel(cue):holding&&cue.phase==='reply'?'挥手问候':dialogue.labels[cue.phase]):(last?last[1]:a.title)
+ $('active').textContent=footView?footSupport:state.bones?(grip>.99?'轻扶围巾':grip>.01?'松手 / 回位':'自由活动'):cue?(holding==='showcase'?lib.actions[cue.base].title:holding==='reentry'?dialogue.reentryLabel(cue):holding&&cue.phase==='reply'?'挥手问候':dialogue.labels[cue.phase]):(last?last[1]:a.title)
  dirty=false
 }
 function focusFeet(active){
@@ -294,6 +299,10 @@ function playback(stop){
  $('play').innerHTML=icon(stop?'play':'pause');$('play').title=str;$('play').setAttribute('aria-label',str)
 }
 const buttons={demo:$('demo')}
+for(const id of ['akimbo','bashful','shrug','bounce','conjure']){
+ const b=document.createElement('button');b.id='act-'+id;b.textContent=lib.actions[id].title
+ $('newGestures').append(b);buttons[id]=b
+}
 const order=['both','left','guide','idle','nod','tilt','lift','wave','listen','talk','greet','confirm']
 for(const id of order){
  const b=document.createElement('button');b.innerHTML=icon(id==='listen'?'ear':id)+lib.actions[id].title;b.id='act-'+id
@@ -378,7 +387,7 @@ function useLibrary(candidate,nextId){
  const sample=cue?{raw:cue.raw,prior:activeScript().sample(Math.max(0,clock-1/120)).raw,elapsed:cue.elapsed}:player.snapshot()
  const {engine:next,model:atlas,lib:library}=candidate
  const rehearsal=dialogue.rehearsal(next,atlas,library,driver)
- const silent={sustain:dialogue.holdPreview(next,atlas,library),reentry:dialogue.reentryPreview(next,atlas,library)}
+ const silent={showcase:QigongGesturePose.reel(next,library),sustain:dialogue.holdPreview(next,atlas,library),reentry:dialogue.reentryPreview(next,atlas,library)}
  const nextScene=sceneFactory(Qigong,atlas,images)
  setDub(false)
  engine=next;player=engine.player('idle');hands=engine.hands()
@@ -452,9 +461,13 @@ function frame(now){
       // A stalled paint must not skip the whole reversal. Only slow down
       // a silent replay. Seeks and the audio-driven clock stay exact.
       const next=clock+Math.min(dt,.08)*speed
+      if(holding==='showcase'&&repeat&&next>=duration()){
+        const s=activeScript(),end=s.sample(s.duration)
+        previews.showcase=QigongGesturePose.reel(engine,lib,{raw:end.raw,prior:s.sample(s.duration-1/120).raw,elapsed:end.elapsed})
+      }
       seek(repeat?next%duration():next)
     }else{
-      const step=lib.actions[player.id]?.depthSides?.length?Math.min(dt,.05):dt
+      const step=lib.actions[player.id]?.extension?Math.min(dt,.05):dt
       player.advance(step*speed,repeat)
     }
     if(!repeat&&current()>=duration())playback(true)

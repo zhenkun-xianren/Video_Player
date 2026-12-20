@@ -98,11 +98,22 @@ function compile(model,lib,pack){
  }
  const defs=new Map(),pending=new Set(),added=[]
  for(const a of pack.actions){
-   fields(a,['id','title','duration','clips','tracks','contacts','rhythm'],'动作')
+   fields(a,['id','title','duration','clips','tracks','contacts','rhythm','expression'],'动作')
    check(a.rhythm===undefined||typeof a.rhythm==='string'&&rhythm.valid(a.rhythm),a.id+' 动作节奏无效')
    check(validName(a.id)&&!defs.has(a.id)&&!own(lib.actions,a.id),'动作编号重复或无效 '+a.id)
    check(typeof a.title==='string'&&a.title.trim()&&a.title.length<=48,a.id+' 需要动作名称')
    check(Number.isFinite(a.duration)&&a.duration>=.15&&a.duration<=60,a.id+' 时长无效')
+   if(a.expression!==undefined){
+     const exp=a.expression
+     fields(exp,['title','keys'],a.id+' 表情')
+     check(typeof exp.title==='string'&&exp.title.length>0&&exp.title.length<=16&&Array.isArray(exp.keys)&&exp.keys.length>=2&&exp.keys.length<=256,a.id+' 表情格式错误')
+     let last=-1
+     for(const row of exp.keys){
+       check(Array.isArray(row)&&row.length===9&&row.every(Number.isFinite)&&row[0]>last&&row[0]<=a.duration&&row.slice(1).every(v=>Math.abs(v)<=1),a.id+' 表情关键帧错误')
+       last=row[0]
+     }
+     check(exp.keys[0][0]===0&&last===a.duration&&[exp.keys[0],exp.keys.at(-1)].every(row=>row.slice(1).every(v=>v===0)),a.id+' 表情须回到自然状态')
+   }
    defs.set(a.id,a)
  }
  function add(id){
@@ -181,6 +192,7 @@ function compile(model,lib,pack){
    pending.delete(id)
    added.push(id)
    return lib.actions[id]={title:a.title,duration,parts,extension:true,recipe:a,
+     ...(a.expression?{expression:a.expression}:{}),
      ...(a.rhythm?{rhythm:a.rhythm}:{}),
      ...(layered?{faceLayers:faces}:{} )}
  }
@@ -256,6 +268,6 @@ function install(rig,model,lib,pack){
  return {model:next.model,lib:next.lib,engine,ids,checks}
 }
 const api={install,anchor,probe,reach,proximity}
-if(node)module.exports=api
+if(node)module.exports={...api,compile}
 else global.QigongActionKit=api
 })(globalThis)

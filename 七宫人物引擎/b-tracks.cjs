@@ -3,6 +3,7 @@
 function tracks(meta,lib){
  // Calibrate the rest pose in B's own atlas coordinates. The earlier
  // neutral hip was 19.52 units to the right of these two thigh sockets.
+ require('./gesture-pose.js').register(meta,lib)
  meta.scarfB.targets=structuredClone(require('./b-anchors.json'))
  meta.scarfB.bindings=[]
  const j=meta.joints

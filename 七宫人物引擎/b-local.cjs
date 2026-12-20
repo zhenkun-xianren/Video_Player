@@ -1,10 +1,17 @@
 const {dir:model}=require('./b-assets.cjs')
 const {root}=require('./local.cjs')
 const path=require('path'),fs=require('fs'),rig=require('./scarf-b.js')
-function bind(){
+function bind({baseOnly=false,verify=false}={}){
  let meta=JSON.parse(fs.readFileSync(path.join(model,'model.json')))
  let lib=JSON.parse(fs.readFileSync(path.join(__dirname,'motions.json')))
  require('./b-tracks.cjs')(meta,lib)
+ if(!baseOnly){
+   const kit=require('./action-kit.js'),pack=require('./gesture-pack.json')
+   if(verify){
+     const result=kit.install(rig,meta,lib,pack)
+     meta=result.model;lib=result.lib
+   }else kit.compile(meta,lib,structuredClone(pack))
+ }
  const dir=path.join(root,'Actions','Enabled')
  if(fs.existsSync(dir))for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.json')).sort()){
    try{

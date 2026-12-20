@@ -277,6 +277,13 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    p.face=source.id==='demo'&&phase<2.1?faceRig.welcome(phase,2.1):faceRig.at(source.action,source.t)
    p.feeling=portrait.expression(source.action,source.t,lib)
    p.focus=gaze.at(source.action,source.t)
+   if(source.action.expression){
+     const {keys}=source.action.expression
+     const m=p.feeling=Array.from({length:8},(_,i)=>interpolate(keys,source.t,i+1))
+     p.focus=[0,0,0,m[4],m[5]]
+     p.face=[0,0,Math.max(0,m[0]*.8),Math.max(0,m[2]),Math.abs(m[1]),Math.max(0,m[7])]
+     m[7]=0 // Catchlight is independent of deliberate eyelid closure.
+   }
    for(const key of tracks)p[key]=left[key].map((x,k)=>(x*(1-u)+u*right[key][k])||0)
    return p
  }
@@ -317,6 +324,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
      // A planted foot needs the original step curve. Sampling the held
      // footprint here would skip take-off when the return has just ended.
      const stride=blend?.resume&&t<stop?keyed(id,t).stride:p.stride
+     const targetHalo=p.halo
      const live=blend?.route&&t<blend.route.end?{...p}:null
      if(blend&&t<.52)faceRig.transition(p,blend,t)
      if(blend&&t<blend.end){
@@ -366,6 +374,13 @@ function create(model,lib,sleeveSimulator=null,surface=null){
      // motion at once. Brake the remaining velocity over a short arc.
      if(blend?.brake)for(const {key,extra,time}of blend.brake){
        if(t<time)p[key]=clamp(p[key]+extra*t*(1-t/time)**3,0,1)
+     }
+     // Dissipate a departing spell at its current spin. A normal channel
+     // blend would rewind the whole ring as the arms leave the spell.
+     if(blend?.origin.halo>0&&t<blend.end){
+       const u=clamp(t/.36,0,1),out=(1-u)**2*(1+2*u)
+       p.halo=blend.origin.halo*out+targetHalo*(1-out)
+       if(out>0)p.orbit=clamp(blend.origin.orbit+.12*blend.speed.orbit*(1-(1-u)**3),0,1)
      }
      if(blend)rhythm.transfer(p,blend,t)
      if(live)transition.apply(blend.route,p,live,t,model.limits)
@@ -491,7 +506,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        const reachBack=Math.max(origin.armDepthR||0,origin.armDepthL||0)
        const originalDuration=resume ? .44+.56*remaining:.30+.44*Math.min(1,travel)+.28*fold*fold*(3-2*fold)+.19*braking*(1-fold)+.42*crossing
        // Return around the hip on interruption, including nested cuts.
-       const duration=Math.max(originalDuration,1.86*reachBack)
+       const duration=Math.max(originalDuration,1.86*reachBack,1.18*Math.max(origin.poseArmR||0,origin.poseArmL||0))
        // Constrain incoming tangent at rapid interruptions to avoid overshooting a joint stop.
        for(const k of channels){
          const [lo,hi]=model.limits[k]
@@ -628,7 +643,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  return {pose,player,decorate,hands,lip,expressions:portrait.override,
    expressionLabel:(id,t)=>{
      const source=layers.faceAt(lib,Object.hasOwn(lib.actions,id)?id:'idle',t)
-     return portrait.expressionLabel(source.action,source.t)
+     return source.action.expression?.title||portrait.expressionLabel(source.action,source.t)
    }}
 }
 const translate=(x,y)=>[1,0,0,1,x,y]
@@ -665,6 +680,9 @@ function skeleton(model,raw,predict=false){
  const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
  const stance=posture.stance(model,p,torso,translate,mul,about,load)
  Object.assign(stance,footwork.solve(model,p,stance,translate,mul,about))
+ // Release the legacy collar pin as the new pose takes ownership.
+ // Otherwise an approaching finger can reattach during a crossfade.
+ if(p.poseArmL>0)p={...p,pinL:p.pinL*(1-p.poseArmL)**2}
  const grip=predict?null:motion.contact(model,p,{...stance,torso,pelvis,collarR,collarL,skirt:about(pelvis,j.hip,p.hem)})
  if(grip)p=grip.pose
  function project(matrix){

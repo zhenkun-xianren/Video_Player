@@ -123,7 +123,8 @@ function solve(q,p,r,l,targets){
    a.travel=0
    const reach=contacts.some(c=>c.spatial)?a.lock:0
    const freedom=a.free*(right?smooth((p.Bwave+p.Boffer)*1.6+reach*2):1)
-   const angle=freedom?body(a,frame)*freedom:0
+   const across=clamp(4*(p['inward'+a.side]||0)*(p['poseArm'+a.side]||0))
+   const angle=freedom?body(a,frame)*freedom*(1-smooth(across)):0
    const initial=a.result.shoulder
    swing(a,angle,false)
    const shift=a.result.shoulder-initial

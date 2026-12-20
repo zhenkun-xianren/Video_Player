@@ -45,7 +45,7 @@ function welcome(age,duration){
  const a=ramp(age,0,.24)*(1-ramp(age,duration-.34,duration))
  return [0,0,.84*ramp(age,.01,.32)*a,.76*a,.63*a,.78*a]
 }
-function incoming(action){return action.parts.some(([,key])=>['listen','ponder','waveBody'].includes(key))}
+function incoming(action){return !!action.expression||action.parts.some(([,key])=>['listen','ponder','waveBody'].includes(key))}
 // Source velocity at an interruption is measured on the same step used by
 // the body solver. Stop the eyes a little earlier than the mouth.
 function transition(p,blend,t){

@@ -216,3 +216,18 @@ header{height:65px}.panel{padding:18px 24px;gap:13px}.options,.backgrounds{paddi
 #portrait[aria-pressed=true]~#subtitle{bottom:calc(var(--portrait-gap,40%) + 10px)}
 @media(max-width:475px){#dub{font-size:12px;padding:7px 10px;gap:4px}.headinfo{gap:3px}#subtitle strong{font-size:13px}#subtitle span{font-size:11px}}
 .faceState output::before{content:"";height:6px;width:6px;border-radius:50%;background:#ae5974;margin-right:8px}
+
+#newGestures{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:7px;background:#faebed;border:1px solid #f0d5dc;border-radius:13px;margin-top:9px}
+#newGestures button{font-size:13px;min-height:32px;background:#fffaf9;color:#863758;border:1px solid transparent;border-radius:8px}
+#newGestures button:hover{border-color:#bf698a}
+#newGestures #showcase{background:#893251;color:#fff;font-weight:600;gap:6px}
+#showcase:before{content:"▶";font-size:10px}
+#newGestures button[aria-pressed=true],#newGestures #showcase[aria-pressed=true]{background:#aa4268;color:white;box-shadow:0 2px 6px #ac45662e}
+@media(min-width:831px){
+ #buttons{grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+ #buttons button{font-size:12px;padding:8px 0;gap:5px}
+ #buttons svg{width:15px}
+ #newGestures{grid-template-columns:repeat(6,1fr);padding:4px;gap:3px}
+ #newGestures button{font-size:12px;min-height:31px;padding:2px}
+}
+@media(min-width:831px) and (max-height:777px){#buttons button{padding:5px 0}#newGestures{margin-top:5px}}
