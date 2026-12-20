@@ -21,6 +21,8 @@ function tracks(meta,lib){
  for(const side of ['R','L']){
    const k='armDepth'+side
    lib.channels.push(k);meta.limits[k]=[0,1]
+   const hair="hairDepth"+side
+   lib.channels.push(hair);meta.limits[hair]=[-1,1]
  }
  for(const k of ['orient','incline']){
    lib.channels.push(k)

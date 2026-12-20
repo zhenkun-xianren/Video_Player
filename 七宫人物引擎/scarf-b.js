@@ -7,6 +7,7 @@ const base=isNode?require('./engine.js'):global.Qigong
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
+const hairDepth=isNode?require('./hair-depth.js'):global.QigongHairDepth
 const armDepth=isNode?require('./arm-depth.js'):global.QigongArmDepth
 const avoid=isNode?require('./avoidance.js'):global.QigongAvoidance
 const limits=isNode?require('./arm-limits.js'):global.QigongArmLimits
@@ -270,6 +271,7 @@ function retarget(model,raw){
    digits.rim=[2*(o[0]-x),2*(o[1]-y),2*(u[0]-o[0]),2*(u[1]-o[1]),
      2*(v[0]-o[0]),2*(v[1]-o[1])]
  }
+ q.hairDepth=hairDepth.solve(q)
  q.hairContact=(model.scarfB.stance.hairSurface?surface:hair).solve(model,q)
  return q
 }
@@ -277,12 +279,14 @@ function draw(g,model,images,p){
  p={...p,scarfB:true}
  const q=retarget(model,p)
  if(p.wind&&p.flyaways!==false)lockRig.draw(g,model.scarfB.stance.hairSurface?surface.looseHair(model,q):base.looseHair(q),p.wind)
- const passes=armDepth.order(model,q)
- if(skin.gpu(g,model,images,p,q,passes,passes?hand:null)){
+ const field=Math.max(q.hairDepth.R,q.hairDepth.L)>=.06?hairDepth.atlas(images.head):null
+ const passes=armDepth.order(model,q)||(field?[{layers:model.layersOrder.map(([key,link])=>({key,link})),hands:['R','L']}]:null)
+ if(skin.gpu(g,model,images,p,q,passes,passes?hand:null,field)){
    q.renderer='WebGL2'
    if(!passes)hand.draw(g,model,q.pose,q,images.handPaint)
    return q
  }
+ const limb=field?hairDepth.painter(g,model,field,q,images.head):(_,draw)=>draw(g)
  function paint(layers){
    q.renderer='CPU'
    for(const {key,link,top,bottom}of layers||model.layersOrder.map(([key,link])=>({key,link}))){
@@ -291,14 +295,18 @@ function draw(g,model,images,p){
      if(clipped){
        g.save();g.beginPath();g.rect(0,top??0,480,(bottom??720)-(top??0));g.clip()
      }
-     if(skin.has(key))skin.draw(g,model,key==='mouth1'?skin.mouthFrame(images,p):images[key],key,q)
-     else{g.save();g.transform(...q[link]);g.drawImage(images[key],...model.layers[key].box);g.restore()}
+     const draw=ctx=>{
+       if(skin.has(key))skin.draw(ctx,model,key==='mouth1'?skin.mouthFrame(images,p):images[key],key,q)
+       else{ctx.save();ctx.transform(...q[link]);ctx.drawImage(images[key],...model.layers[key].box);ctx.restore()}
+     }
+     if(/^(under|sleeve)[RL]$/.test(key))limb(key.at(-1),draw)
+     else draw(g)
      if(clipped)g.restore()
    }
  }
  if(passes)for(const pass of passes){
    paint(pass.layers)
-   for(const side of pass.hands)hand.draw(g,model,q.pose,q,images.handPaint,0,side)
+   for(const side of pass.hands)limb(side,ctx=>hand.draw(ctx,model,q.pose,q,images.handPaint,0,side))
  }else{
    paint()
    hand.draw(g,model,q.pose,q,images.handPaint)

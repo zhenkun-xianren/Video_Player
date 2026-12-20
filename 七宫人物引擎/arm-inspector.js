@@ -28,7 +28,9 @@ function setup($,id,jump){
  const readout=document.createElement('small')
  readout.className='depthReadout';readout.hidden=true
  root.insertBefore(readout,space)
- let current,peak,last,avoidance,info,depth
+ const hair=document.createElement('small')
+ hair.className='hairReadout';hair.hidden=true;root.insertBefore(hair,space)
+ let current,peak,last,avoidance,info,depth,curls
  reroute.onclick=()=>{if(avoidance)jump(avoidance.time)}
  const label=kind=>kind==='pair'?'双臂让位':'躯干避让'
  function update(){
@@ -44,6 +46,8 @@ function setup($,id,jump){
    const state=x=>x>=.75?'身后':x>=.55?'绕向背后':x>=.29?'身侧':'身前'
    readout.hidden=!depth.R&&!depth.L
    if(!readout.hidden)readout.textContent=['R','L'].map(k=>(k==='R'?'右臂':'左臂')+' · '+state(depth[k])+' '+Math.round(100*depth[k])+'%').join('　')
+   hair.hidden=!curls
+   if(curls)hair.textContent=['R','L'].map(k=>(k==='R'?'右臂':'左臂')+' · '+(curls[k]<.06?'发前':curls[k]>.68?'发后':'发束间')+' '+Math.round(100*curls[k])+'%').join('　')
    const values=['body','pair'].filter(k=>info[k]>.1).map(k=>label(k)+' '+info[k].toFixed(1)+'°')
    if(info.pair>.1&&Number.isFinite(info.gapBefore)&&Number.isFinite(info.gap))
      values.push('轮廓间距 '+info.gapBefore.toFixed(1)+' → '+info.gap.toFixed(1)+' px')
@@ -59,7 +63,7 @@ function setup($,id,jump){
  root.ontoggle=update
  seek.onclick=()=>{if(peak)jump(peak.time)}
  return {
-   pose(q){current=q.armLimits;info=q.avoidance;depth=q.armDepth;update()},
+   pose(q){current=q.armLimits;info=q.avoidance;depth=q.armDepth;curls=q.hairDepth;update()},
    review(check){
      avoidance=check?.avoidance
      if(avoidance){

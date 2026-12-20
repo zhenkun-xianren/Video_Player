@@ -143,6 +143,7 @@ function compile(model,lib,pack){
      let prev=-1
      for(const pair of keys){
        check(Array.isArray(pair)&&pair.length===2&&pair.every(Number.isFinite)&&pair[0]>=0&&pair[0]>prev&&pair[0]<=duration,id+' 关键帧时间无效 '+channel)
+       if(/^hairDepth[RL]$/.test(channel))check(Math.abs(pair[1])<=1,id+' 发束遮挡值应在 -1 到 1 之间')
        prev=pair[0]
      }
      const start=keys[0][0],key='kit_'+id+'_'+parts.length
@@ -209,10 +210,11 @@ function install(rig,model,lib,pack){
    }
    for(let i=1;i<action.duration*20;i++)times.add(i/20)
    let previous,peak,avoidance
-   const depthSides=new Set()
+   const depthSides=new Set(),hairSides=new Set()
    for(const t of [...times].sort((x,y)=>x-y)){
      const q=rig.solve(next.model,engine.pose(id,t))
      for(const side of ['R','L']){
+       if(q.pose['hairDepth'+side])hairSides.add(side)
        const d=q.armDepth[side]
        if(!d)continue
        depthSides.add(side)
@@ -247,6 +249,7 @@ function install(rig,model,lib,pack){
      }
      previous={t,points}
    }
+   if(hairSides.size)action.hairSides=[...hairSides]
    if(depthSides.size)action.depthSides=[...depthSides]
    if(peak)action.protection=peak
    if(avoidance)action.avoidance=avoidance

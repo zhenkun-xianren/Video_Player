@@ -387,14 +387,34 @@ function gpuRenderer(model,images){
  precision highp float;
  in vec2 uv;
  uniform sampler2D image;
-
+ uniform sampler2D curlField;
+ uniform sampler2D curlColor;
+ uniform float armZ;
  out vec4 pixel;
- void main(){pixel=texture(image,uv);}`)
+ void main(){
+   pixel=texture(image,uv);
+   if(armZ>0.0){
+     vec4 m=texelFetch(curlField,ivec2(gl_FragCoord.xy),0);
+     float delta=armZ-m.r/max(.001,m.a);
+     vec4 hair=texelFetch(curlColor,ivec2(gl_FragCoord.xy),0);
+     float cover=smoothstep(.06,.94,m.a)*smoothstep(-.027,.027,delta);
+     pixel.rgb+=cover*(hair.rgb*pixel.a-hair.a*pixel.rgb);
+   }
+ }`)
  const program=gl.createProgram()
  gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
  gl.useProgram(program)
- let lastLid=-1,lastMouth=-1
+ const z=gl.getUniformLocation(program,'armZ')
+ for(const [name,i]of [['curlField',1],['curlColor',2]]){
+   gl.activeTexture(gl.TEXTURE0+i)
+   gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+   gl.uniform1i(gl.getUniformLocation(program,name),i)
+ }
+ gl.activeTexture(gl.TEXTURE0)
+ let atlasTexture,lastLid=-1,lastMouth=-1
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
  function layer(key,link,box){
@@ -422,7 +442,7 @@ function gpuRenderer(model,images){
  }
  const layers=model.layersOrder.map(([key,link])=>layer(key,link))
  const lookup=new Map(layers.map(entry=>[entry.key,entry]))
- return (g,p,q,pass,hands)=>{
+ return (g,p,q,pass,hands,field)=>{
    // Insert the small articulated palm tiles into the existing draw
    // list. Both sides of the torso can share one framebuffer resolve.
    if(hands){
@@ -442,6 +462,17 @@ function gpuRenderer(model,images){
      gl.viewport(0,0,el.width,el.height)
    }
    gl.clear(gl.COLOR_BUFFER_BIT)
+   // Draw the field and its colors on the original head vertices first.
+   // Screen-space lookup uses the exact same texels, even on a resize.
+   if(field){
+     if(!atlasTexture){
+       atlasTexture=gl.createTexture()
+       gl.bindTexture(gl.TEXTURE_2D,atlasTexture)
+       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,field)
+     }
+     pass.unshift({key:'head',field:1},{key:'head',field:2})
+   }
    for(const entry of pass||layers){
      const {key,vao,tex,verts,positions,vb,count}=pass?lookup.get(entry.key):entry
      if(!visible(key,p))continue
@@ -469,6 +500,9 @@ function gpuRenderer(model,images){
      gl.bindVertexArray(vao)
      gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions)
      gl.bindTexture(gl.TEXTURE_2D,tex)
+     if(entry.field===1)gl.bindTexture(gl.TEXTURE_2D,atlasTexture)
+     const arm=field&&/^(under|sleeve|palmTile)[RL]$/.test(key)
+     gl.uniform1f(z,arm?q.hairDepth[key.at(-1)]:0)
      const clipped=entry.top!==undefined||entry.bottom!==undefined
      if(clipped){
        const row=y=>Math.round(y*el.height/720)
@@ -478,12 +512,18 @@ function gpuRenderer(model,images){
      }
      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0)
      if(clipped)gl.disable(gl.SCISSOR_TEST)
+     if(entry.field){
+       gl.activeTexture(gl.TEXTURE0+entry.field)
+       gl.copyTexImage2D(gl.TEXTURE_2D,0,gl.RGBA,0,0,el.width,el.height,0)
+       gl.activeTexture(gl.TEXTURE0)
+       gl.clear(gl.COLOR_BUFFER_BIT)
+     }
    }
    g.drawImage(el,0,0,480,720)
    return true
  }
 }
-function gpu(g,model,images,p,q,pass,hands){
+function gpu(g,model,images,p,q,pass,hands,field){
  if(typeof document!=='object')return false
  if(!caches.has(images)){
    let render=null
@@ -492,7 +532,7 @@ function gpu(g,model,images,p,q,pass,hands){
    }
    caches.set(images,render)
  }
- return caches.get(images)?.(g,p,q,pass,hands)??false
+ return caches.get(images)?.(g,p,q,pass,hands,field)??false
 }
 const bundle=(model,images)=>portrait.bunches.bundle(model,images,canvas)
 const mouthFrame=(images,p)=>speech.frame(images,p,canvas)
@@ -501,7 +541,7 @@ function visible(key,p){
  if(key.startsWith('mouth'))return key==='mouth1'&&speech.index(p)>0
  return true
 }
-const api={eyeFrame,eyeIndex,mouthFrame,mouthIndex:speech.index,visible,lidIndex,lidSteps,lidFrame,mesh,bind,pin,draw,has,gpu,bundle}
+const api={canvas,eyeFrame,eyeIndex,mouthFrame,mouthIndex:speech.index,visible,lidIndex,lidSteps,lidFrame,mesh,bind,pin,draw,has,gpu,bundle}
 if(typeof module==='object')module.exports=api
 else global.QigongSkin=api
 })(globalThis)
