@@ -5,7 +5,7 @@ const {read,root}=require('./b-local.cjs'),version=require('./package.json').ver
 const spine=require('./spine.js')
 const overlay=require('./shoulder-girdle.js').overlay
 async function run(){
- const src=path.resolve(process.argv[2]||path.join(root,'Work',version,'source-085'))
+ const src=path.resolve(process.argv[2]||path.join(root,'Work','0.8.6','source-085'))
  const prev=require(path.join(src,'b-local.cjs')),out=process.env.QG_PREVIEW||path.join(root,'Previews',version)
  assert.equal(require(path.join(src,'package.json')).version,'0.8.5')
  const models=await Promise.all([prev.read(),read()])
@@ -32,12 +32,16 @@ async function run(){
      text('肩膀、胸椎与腰胯联动',24,46,28)
      text(title,768,44,24,'#973855','center')
      text((i/30).toFixed(2)+' s    /    11.20 s',1510,43,20,'#836075','right')
-     let baseline,frame
+     let baseline,frame,stride
      for(const [j,{ctl,rig,meta,imgs}] of models.entries()){
        const pl=players[j]
        if(i)pl.advance(1/30)
        if(i===start)pl.play(id)
        const pose=ctl.decorate(pl.sample(),pl.elapsed,{wind:1,breeze:.5,air:i/30})
+       // Match feet in this isolated upper-body comparison. The foot
+       // preview below the workshop uses each release's own step clock.
+       if(j===0)stride=pose.stride
+       else pose.stride=stride
        const x=24+502*j
        g.save();g.beginPath();g.rect(x,68,484,556);g.clip()
        g.translate(x,68);g.scale(484/401,484/401);g.translate(-39.5,-4)

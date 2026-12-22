@@ -3,6 +3,7 @@
 // Heel pitch is a separate toe-planted motion, independent of lateral travel.
 ;(function(global){
 'use strict'
+const chain=typeof module==='object'?require('./leg-chain.js'):global.QigongLegChain
 const unit=x=>Math.max(0,Math.min(1,x))
 const ease=x=>(x=unit(x),x*x*(3-2*x))
 // Solve the projected shin between the actual knee and ankle, keeping
@@ -40,7 +41,12 @@ function transit({from,v,via,target,land,span,arrival,touchdown},t,goal){
  const first=t<land
  const start=first?from:via,end=first?via:target
  const duration=first?land:arrival-land
- const u=unit((first?t:t-land)/duration)
+ const phase=unit((first?t:t-land)/duration)
+ // Crossing from one footprint to the other is fastest near the centre.
+ // Redistribute time within the same interval, retaining endpoint times
+ // and derivatives, including the velocity of a mid-step interruption.
+ const reverse=first?0:ease(-via*target)
+ const u=phase+.84*reverse*phase*phase*(1-phase)**2*(1-2*phase)
  const velocity=first||!land?v:0
  const tangent=velocity*duration
  // The cubic's first control point must remain between the outer
@@ -98,7 +104,7 @@ function shadows(g,model,p){
    g.fillStyle=shadow;g.fillRect(-47,-47,94,94);g.restore()
  }
 }
-function solve(model,p,stance,translate,mul,about){
+function solve(model,p,stance,translate,mul,about,pelvis){
  const j=model.joints,out={}
  const stabilizer=model.scarfB?.stance?.footPlant?support(p):null
  const x0=stance.knees[4],y0=stance.knees[5],load=Math.tanh(p.weight/6)
@@ -122,11 +128,12 @@ function solve(model,p,stance,translate,mul,about){
    const correction=stabilizer?1.35*stabilizer.rest-sign*tuck:0
    const kneeX=correction+(link?1.65*link.bias+sign*1.88*flex:0)+x0+.30*dx+sign*(1.5*air-3.6*heel+3.1*free+1.15*grounded)+.52*load
    const kneeY=-.9*tuck+(link?sign*1.1*link.bias-2.2*flex:0)+y0+sign*load*1.6+.22*floor-6.1*heel-5.2*air-4.1*free+1.0*grounded
-   out['shin'+side]=segment(j['knee'+side],j['ankle'+side],kneeX,kneeY,shoe)
+   if(!stabilizer||!pelvis)out['shin'+side]=segment(j['knee'+side],j['ankle'+side],kneeX,kneeY,shoe)
    out['shoe'+side]=shoe
    out['knee'+side]=translate(kneeX,kneeY)
-   out['ground'+side]={dx:offset+dx,floor,heel,lift,place}
+   out['ground'+side]={air,dx:offset+dx,floor,heel,lift,place}
  }
+ if(stabilizer&&pelvis)chain.solve(model,pelvis,out,translate,segment)
  return out
 }
 // Keep the landing clock independent of long or short arm transitions.

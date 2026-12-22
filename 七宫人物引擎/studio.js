@@ -233,6 +233,11 @@ function redraw(){
    const angles=k=>['R','L'].map(side=>(side==='R'?'右  ':'左  ')+frame.girdle[side][k].toFixed(1)+'°').join('      ')
    $('clavicleAngles').textContent=angles('elevation')
    $('scapulaAngles').textContent=angles('rotation')
+   if(frame.legs){
+     const {R,L}=frame.legs,r=Math.round(100*R.weight)
+     $('kneeAngles').textContent='右  '+R.flex.toFixed(1)+'°      左  '+L.flex.toFixed(1)+'°'
+     $('legLoads').textContent='右  '+r+'%      左  '+(100-r)+'%'
+   }
    if(frame.spine){
      const {chest,flex,lumbar,roll}=frame.spine
      const fmt=x=>(Math.abs(x)<.05?0:x).toFixed(1)

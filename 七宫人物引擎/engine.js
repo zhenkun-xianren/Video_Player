@@ -705,7 +705,7 @@ function skeleton(model,raw,predict=false){
    stance.waist=mul(link.lower,stance.waist)
    stance.spine=link.state
  }
- Object.assign(stance,footwork.solve(model,p,stance,translate,mul,about))
+ Object.assign(stance,footwork.solve(model,p,stance,translate,mul,about,pelvis))
  // Release the legacy collar pin as the new pose takes ownership.
  // Otherwise an approaching finger can reattach during a crossfade.
  if(p.poseArmL>0)p={...p,pinL:p.pinL*(1-p.poseArmL)**2}

@@ -41,11 +41,24 @@ function studio(rig,model,images){
          const foot=q['ground'+side],toe=j['toe'+side]
          const x=toe[0]+foot.dx,y=toe[1]+foot.floor+3
          g.beginPath();g.moveTo(x-15,y);g.lineTo(x+15,y)
+         const load=q.legs?.[side].weight
          g.strokeStyle='#26192dcc';g.lineWidth=4;g.stroke()
-         g.strokeStyle=foot.lift>.05?'#ffd673':'#79ffd4';g.lineWidth=2;g.stroke()
+         g.strokeStyle=foot.lift>.05?'#ffd673':load==null?'#79ffd4':'#7e999d';g.lineWidth=2;g.stroke()
+         if(load>0){
+           g.beginPath();g.moveTo(x-15*load,y);g.lineTo(x+15*load,y)
+           g.strokeStyle='#79ffd4';g.lineWidth=3;g.stroke()
+         }
        }
        line([rig.xy(shoe,j['toe'+side]),rig.xy(shoe,j['ankle'+side]),
          side==='R'?kneeR(q):kneeL(q),rig.xy(q.pelvis,j['hip'+side]),hip],'#c1ceff')
+       const leg=q.legs?.[side]
+       if(leg){
+         const [x,y]=leg.knee
+         g.beginPath();g.arc(x,y,6.5,0,2*Math.PI)
+         g.lineWidth=1.65;g.strokeStyle='#38263c';g.stroke()
+         g.beginPath();g.arc(x,y,6.5,-Math.PI/2,2*Math.PI*leg.weight-Math.PI/2)
+         g.strokeStyle='#79ffd4';g.stroke()
+       }
      }
      if(q.spine){
        spine.overlay(g,q,rig.xy,model)

@@ -156,6 +156,14 @@ function mesh(model,k){
    const u=xs[i],v=ys[j]
    const influences=Object.entries((model.scarfB?scarfWeights:weights)(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
    verts.push([u,v,influences,model.scarfB&&(k==='coat'||k==='bodice'||k==='tailB'||blouse(k))?k:null])
+   // Use the calibrated neutral position of each painted thigh point.
+   // Keep the hem and the knee crease smoothly bound to their neighbours.
+   if(model.scarfB?.stance?.footPlant&&(k==='legR'||k==='legL')){
+     const s=k.at(-1),rest=model.scarfB.stance,j=model.joints
+     const knee=j['knee'+s][1],hip=j['hip'+s][1]
+     const w=smooth(v,hip+5,hip+35)*(1-smooth(v,knee-38,knee-18))
+     if(w>0)verts.at(-1)[5]=[s,w,u+rest.hip+(rest.knees-rest.hip)*smooth(v,396,knee)]
+   }
    if(i&&j){
      const d=verts.length-1,c=d-1,b=d-nx-1,a=b-1
      tri.push([a,b,d],[a,d,c])
@@ -164,11 +172,16 @@ function mesh(model,k){
  cache[k]={verts,tri}
  return cache[k]
 }
-function bind([x,y,influences,part,patch],q){
+function bind([x,y,influences,part,patch,thigh],q){
  let u=0,v=0
  for(const [key,weight] of influences){
    const a=q[key]
    u+=weight*(a[0]*x+a[2]*y+a[4]);v+=weight*(a[1]*x+a[3]*y+a[5])
+ }
+ if(thigh&&q.legs?.[thigh[0]]?.thigh){
+   const [s,w,tx]=thigh,m=q.legs[s].thigh
+   u+=w*(m[0]*tx+m[2]*y+m[4]-u)
+   v+=w*(m[1]*tx+m[3]*y+m[5]-v)
  }
  if(patch&&q.hairContact?.offsets){
    const field=q.hairContact.offsets
