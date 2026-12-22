@@ -8,34 +8,53 @@ const ease=x=>(x=clamp(x),x*x*(3-2*x))
 // The B rig uses one normalized mix per arm. A supported elbow and
 // an outward reach on the right use different forearm branches.
 const reach={R:['Bwave','Boffer','Bbrace'],L:['Bear','Bchin','Bshow']}
+// Convert a channel key to the same clock used by engine.keyed, including
+// the local delay after a layer was moved or stretched.
+function cueTime(c,k,lib,t){
+ const lag=c.delays?.[k]??lib.delays[k]??0
+ if(!lag||!t)return t
+ const d=c.keys.at(-1)[0]
+ // Stable positive root of t = x - 4*lag*(x/d)*(1-x/d).
+ const b=1-4*lag/d
+ return 2*t/(b+Math.sqrt(b*b+16*lag*t/(d*d)))
+}
+// A preparatory toe tap must not inherit the landing of a later step.
+// Look at the first actual excursion, including waits inside a curve.
+function firstStep(lib,a){
+ let found=null
+ for(const [at,key]of a.parts){
+   const c=lib.curves[key],col=c.tracks.indexOf('stride')+1
+   if(!col)continue
+   const i=c.keys.findIndex(row=>row[col]!==0)
+   if(i<=0)continue
+   const time=j=>at+cueTime(c,'stride',lib,c.keys[j][0])
+   const start=time(i-1)
+   if(start>=(a.hold??a.duration)||found&&start>=found.start)continue
+   const sign=Math.sign(c.keys[i][col])
+   let j=i
+   while(j+1<c.keys.length&&sign*(c.keys[j+1][col]-c.keys[j][col])>0)j++
+   const end=time(j)
+   const full=Math.abs(c.keys[j][col])===1&&end<=(a.hold??a.duration)
+   found={start,at:end,side:full?sign:0}
+ }
+ return found
+}
 function index(model,lib,keyed){
  const contacts=model.scarfB.bindings.map(b=>b.channel)
  const spatial=model.scarfB.bindings.filter(b=>b.spatial)
- const cues=new Set([...reach.R,...reach.L,...contacts,'stride','poseArmR','poseArmL'])
+ const cues=new Set([...reach.R,...reach.L,...contacts,'poseArmR','poseArmL'])
  const cache=new Map()
  function inspect(id){
    if(cache.has(id))return cache.get(id)
    const a=lib.actions[id],first=new Map()
    for(const [start,name]of a.parts){
-     const c=lib.curves[name],duration=c.keys.at(-1)[0]
+     const c=lib.curves[name]
      if(start>1.65)continue
      c.tracks.forEach((k,i)=>{
        if(!cues.has(k))return
        const full=c.keys.find(row=>Math.abs(row[i+1])>=.99999)
        if(!full)return
-       // Invert the same delay warp used by the pose sampler.
-       const lag=c.delays?.[k]??lib.delays[k]??0
-       let t=full[0]
-       if(lag){
-         let lo=0,hi=duration
-         for(let j=0;j<24;j++){
-           const mid=(lo+hi)/2,u=mid/duration
-           if(mid-4*lag*u*(1-u)<t)lo=mid
-           else hi=mid
-         }
-         t=hi
-       }
-       const at=start+t
+       const at=start+cueTime(c,k,lib,full[0])
        if(at>1.65||at>(a.hold??a.duration)||first.get(k)?.at<=at)return
        first.set(k,{at,value:full[i+1],start})
      })
@@ -110,8 +129,7 @@ function index(model,lib,keyed){
      gestures.push({side,drive,keys,incoming,at,target})
      end=Math.max(end,at)
    }
-   const foot=first.get('stride')
-   return {arms,gestures,matches,releases,end,origin,velocity,foot:foot?.start<=.55?foot:null}
+   return {arms,gestures,matches,releases,end,origin,velocity}
  }
 }
 // Carry the measured launch velocity briefly, then follow the destination
@@ -179,7 +197,7 @@ function preview(engine,from,at,to){
    return t<lead?engine.pose(from,at+(t-lead)):player.sample(t-lead)
  }}
 }
-const api={index,apply,preview}
+const api={index,apply,preview,firstStep}
 if(typeof module==='object')module.exports=api
 else global.QigongTransition=api
 })(globalThis)

@@ -37,7 +37,7 @@ function transfer(from,speed,next,touchdown){
  const arrival=land+move
  return {from,v,target,via,land,arrival,touchdown,span:Math.max(touchdown,arrival)}
 }
-function transit({from,v,via,target,land,span,arrival,touchdown},t,goal){
+function transit({from,v,via,target,land,span,arrival,touchdown,overlay=0},t,goal){
  const first=t<land
  const start=first?from:via,end=first?via:target
  const duration=first?land:arrival-land
@@ -54,7 +54,10 @@ function transit({from,v,via,target,land,span,arrival,touchdown},t,goal){
  const slope=Math.max(-3*(1+start),Math.min(3*(1-start),tangent))
  const x=start+(end-start)*ease(u)+slope*u*(1-u)**2
  // Merge back into the incoming clip only after its natural touchdown.
- if(!first&&span>touchdown&&t>touchdown)return x+(goal-target)*ease((t-touchdown)/(span-touchdown))
+ if(!first&&span>touchdown&&t>touchdown){
+   const fade=ease((t-touchdown)/(span-touchdown))
+   return x+(goal-target)*(overlay+(1-overlay)*fade)
+ }
  return x
 }
 // Signed projected support. The loaded leg is opposite the heel
@@ -136,10 +139,36 @@ function solve(model,p,stance,translate,mul,about,pelvis){
  if(stabilizer&&pelvis)chain.solve(model,pelvis,out,translate,segment)
  return out
 }
+// Bridge from a live stride to the first excursion of the new phrase.
+// When a rest is written into the motion, finish the old step, release
+// the load, then let all authored channels take over together.
+function handoff(from,speed,step){
+ if(!from&&!speed)return {from,span:0}
+ const home=transfer(from,speed,0,0)
+ // A nearly stationary foot has no return stroke to wait for. Blend
+ // only its small residual displacement, not the whole incoming step.
+ home.overlay=1-ease(Math.abs(from)/.18)
+ if(!step?.side||step.start>=home.arrival)return home
+ // A small overlap is safe: the old foot is already in its final roll.
+ // Rejoin the new curve over that overlap instead of skipping the pause.
+ if(step.start>=.5&&home.arrival-step.start<=.16){
+   home.touchdown=step.start
+   return home
+ }
+ const travel=transfer(from,speed,step.side,step.at)
+ if(travel.target*travel.via<0&&step.at>travel.arrival){
+   travel.arrival=Math.min(step.at,travel.arrival+.38)
+ }
+ // At the instant of take-off tiny differences in input time must not
+ // switch an entire leg from the keyed curve to a full transfer.
+ const mix=1-home.overlay
+ if(mix===1)return travel
+ if(!mix)return home
+ return {from,home,travel,mix,span:Math.max(home.span,travel.span)}
+}
 // Keep the landing clock independent of long or short arm transitions.
 // Clamp the tangent so reversing direction never drags an already planted shoe.
-function release(from,speed,next,touchdown){
- if(touchdown!==undefined&&from)return transfer(from,speed,next,touchdown)
+function release(from,speed,next){
  const opposite=from*next<0,continuing=from*next>0
  const v=Math.max(-2.3,Math.min(2.3,speed))
  // An interruption past mid-swing still needs a touchdown. A new
@@ -152,7 +181,11 @@ function release(from,speed,next,touchdown){
 }
 function advance(track,t,goal){
  if(!track||t>=track.span)return goal
- if(track.via!==undefined)return transit(track,t,goal)
+ if(track.home){
+   const a=advance(track.home,t,goal),b=advance(track.travel,t,goal)
+   return a+(b-a)*track.mix
+ }
+ if(track.via!==undefined)return Math.max(-1,Math.min(1,transit(track,t,goal)))
  const {from,span,v,opposite,continuing,land,plant}=track
  if(land&&t<land){
    const h=t/land
@@ -167,7 +200,7 @@ function advance(track,t,goal){
  if(continuing)x+=(goal-end)*ease((u-.66)/.34)
  return Math.max(-1,Math.min(1,x))
 }
-const api={swing,shadows,solve,release,advance,support,placement}
+const api={swing,shadows,solve,handoff,release,advance,support,placement}
 if(typeof module==='object')module.exports=api
 else global.QigongFootwork=api
 })(globalThis)

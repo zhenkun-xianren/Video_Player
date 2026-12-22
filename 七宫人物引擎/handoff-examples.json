@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "rig": "daily-b",
+  "actions": [
+    {
+      "id": "pauseListen",
+      "title": "站稳再倾听",
+      "duration": 3.12,
+      "clips": [
+        {
+          "action": "listen",
+          "at": 0.61
+        }
+      ]
+    },
+    {
+      "id": "pauseWave",
+      "title": "站稳再挥手",
+      "duration": 4.1,
+      "clips": [
+        {
+          "action": "wave",
+          "at": 0.59
+        }
+      ]
+    },
+    {
+      "id": "nodThenStep",
+      "title": "先点头再侧移",
+      "duration": 4,
+      "clips": [
+        {
+          "action": "nod",
+          "at": 0,
+          "span": 1.32,
+          "zones": [
+            "head",
+            "face"
+          ]
+        },
+        {
+          "action": "wave",
+          "at": 0.53,
+          "span": 3.3,
+          "zones": [
+            "feet",
+            "body",
+            "armL",
+            "armR"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -138,23 +138,13 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  }
  // Cache a prefix of each fixed-clock track. Starting an action only needs
  // its first sample. Every seek integrates the same sequence exactly once.
- // Use the landing key from the destination clip. A composite action
- // may start its step later than the same gesture played by itself.
  const continuous=!!model.scarfB?.stance?.sustain
  const reentry=continuous&&!!model.scarfB.stance.reentry
  const route=model.scarfB?.stance?.handovers?transition.index(model,lib,keyed):null
  const transfers=model.scarfB?.stance?.transfer
- const landings=new Map()
- if(transfers)for(const [name,action] of Object.entries(lib.actions)){
-   const times=[]
-   for(const [start,key] of action.parts){
-     const curve=lib.curves[key],i=curve.tracks.indexOf('stride')
-     if(i<0)continue
-     const end=curve.keys.find(frame=>Math.abs(frame[i+1])===1)
-     if(end)times.push(start+end[0])
-   }
-   if(times.length)landings.set(name,Math.min(...times))
- }
+ const steps=new Map()
+ if(transfers)for(const [name,action] of Object.entries(lib.actions))
+   steps.set(name,transition.firstStep(lib,action))
  const inertia=new Map(),hz=120
  const response=Object.entries(lib.response)
  const dynamic=['hair','scarf','hem',...Object.keys(lib.response)]
@@ -514,9 +504,8 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        // directions. Budget the full arc rather than adding both speeds.
        const landingPose=keyed(id,.96),destination=landingPose.fore
        const path=!instant&&!resume&&route?route(id,origin,incoming||{...speed}):null
-       const step=path?.foot
-       const touchdown=transfers?(step?.at??(landingPose.stride?landings.get(id):0)):undefined
-       const stepTrack=footwork.release(origin.stride,speed.stride,step?.value??landingPose.stride,touchdown)
+       const stepTrack=transfers?footwork.handoff(origin.stride,speed.stride,steps.get(id))
+         :footwork.release(origin.stride,speed.stride,landingPose.stride)
        const crossing=clamp((-offset.fore*destination-1250)/5800,0,1)
        const remaining=resume?1-(id==='think'?Math.min(origin.Bchin,origin.Bbrace):origin.Bear):0
        const reachBack=Math.max(origin.armDepthR||0,origin.armDepthL||0)
