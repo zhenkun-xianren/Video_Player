@@ -30,7 +30,8 @@ from detector import Detectors
 import wardrobe
 import backdrop
 
-LIVE_PLAYER = Path(os.environ.get("QG_STUDIO", "D:/QigongStudio")) / "Previews/0.8.5/daily-live.js"
+LIVE_PLAYER = Path(os.environ.get("QG_STUDIO", "D:/QigongStudio")) / "Previews/0.8.6/daily-live.js"
+SHOULDER_B_PLAYER = LIVE_PLAYER.parents[1] / "0.8.5/daily-live.js"
 NECK_B_PLAYER = LIVE_PLAYER.parents[1] / "0.8.4/daily-live.js"
 CAPE_B_PLAYER = LIVE_PLAYER.parents[1] / "0.8.3/daily-live.js"
 ELBOW_B_PLAYER = LIVE_PLAYER.parents[1] / "0.8.2/daily-live.js"
@@ -474,6 +475,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         player = {
             "/daily-live.js": LIVE_PLAYER,
+            "/daily-live-085.js": SHOULDER_B_PLAYER,
             "/daily-live-084.js": NECK_B_PLAYER,
             "/daily-live-083.js": CAPE_B_PLAYER,
             "/daily-live-082.js": ELBOW_B_PLAYER,

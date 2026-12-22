@@ -6,6 +6,7 @@ const prosody=typeof module==='object'?require('./prosody.js'):global.QigongPros
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const footwork=typeof module==='object'?require('./footwork.js'):global.QigongFootwork
 const sustain=typeof module==='object'?require('./sustain.js'):global.QigongSustain
+const spine=typeof module==='object'?require('./spine.js'):global.QigongSpine
 const posture=typeof module==='object'?require('./posture.js'):global.QigongPosture
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
 const handModel=typeof module==='object'?require('./hand.js'):global.QigongHand
@@ -160,6 +161,8 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  const tracks=['locks','fabric','pressure','hairLoad']
  if(sleeveSimulator)tracks.push('sleeveFlow')
  if(surface)tracks.push('hairFlow')
+ const linked=surface&&sleeveSimulator&&model.scarfB?.stance?.footPlant
+ if(linked)tracks.push('spineFlow')
  // Each sleeve mode stores relative displacement, velocity, and its
  // previous goal. Neutralize motion at loop boundaries, never the goal.
  function settleSleeves(p,amount){
@@ -168,20 +171,31 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  }
  function secondary(seed){
    const sleeves=sleeveSimulator?.(model,hz,seed)
+   const trunk=linked?spine.simulator(hz,seed):null
    // The hair and cloth springs need the displacement of the solved
    // torso. Subtract the rest calibration, including on the first
    // sample after interruption, to keep the inertia continuous.
    function moving(p){
      if(!transfers)return p
      p=spatial.prepare(model,p)
-     const {weight,lean,roll,drop}=posture.balance(model,p)
+     const load=posture.balance(model,p)
+     let {weight,lean,roll,drop}=load
      const rest=model.scarfB.stance
+     if(trunk&&p.spineFlow){
+       const original=trunkMatrix(model,p,load)
+       const {state,torso}=spine.project(model,p,load,original,translate,mul,about,xy)
+       const neck=xy(torso,model.joints.neck),base=xy(original,model.joints.neck)
+       weight+=state.dx;roll+=state.roll
+       lean+=neck[0]-base[0]-state.dx
+       drop+=neck[1]-base[1]
+     }
      return {...p,weight:weight-rest.hip,lean:lean+rest.hip-rest.neck,roll,drop}
    }
    const bodySeed=seed&&transfers?{...seed,origin:moving(seed.origin),prev:moving(seed.prev)}:seed
    const hair=portrait.simulator(model.joints,hz,bodySeed),fabric=cloth.simulator(hz,bodySeed)
    const contact=collision.simulator(model,hz,seed),compression=(surface||hairContact).simulator(model,hz,seed)
    return p=>{
+     if(trunk)p={...p,spineFlow:trunk.state}
      const body=moving(p),locks=hair(body),angles=fabric(body)
      // Estimate contacts without the user-controlled breeze. The final
      // pass samples the real hair, collar and scarf positions again.
@@ -195,6 +209,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        // B calibrates the head and fits both hands during the sleeve
        // step. Sample hair only after those final contact constraints.
        result.sleeveFlow=sleeves(free)
+       if(trunk)result.spineFlow=trunk.step(free.girdle)
        result.hairLoad=compression(free)
        result.hairFlow=compression.flow()
      }else{
@@ -231,11 +246,12 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        x[j]+=v[j]/hz
        return (x[j]-drive[j])*fade
      }).concat(corrections)
-     const {locks,fabric,pressure,hairLoad,hairFlow,sleeveFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
+     const {locks,fabric,pressure,hairLoad,hairFlow,sleeveFlow,spineFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
      const tail=xs=>xs.map(x=>x*fade||0)
      const row={joints,locks:tail(locks),fabric:tail(fabric),pressure:tail(pressure),hairLoad:tail(hairLoad)}
      if(sleeveFlow)row.sleeveFlow=sleeveFlow
      if(hairFlow)row.hairFlow=tail(hairFlow)
+     if(spineFlow)row.spineFlow=tail(spineFlow)
      values.push(settleSleeves(row,fade))
    }
    const last=Math.ceil(hz*d)
@@ -656,17 +672,22 @@ function about(parent,[x,y],deg){
  return mul(parent,[c,s,-s,c,x-c*x+s*y,y-s*x-c*y])
 }
 const xy=([a,b,c,d,e,f],[x,y])=>[a*x+c*y+e,b*x+d*y+f]
+function trunkMatrix(model,p,{weight,lean,drop}){
+ const [hx,hy]=model.joints.hip,len=hy-model.joints.neck[1]
+ const angle=Math.atan2(lean,len-p.bow),length=Math.hypot(lean,len-p.bow)/len
+ const c=Math.cos(angle),s=Math.sin(angle)
+ return mul(mul(translate(hx+weight,hy+drop),[c,s,-s*length,c*length,0,0]),translate(-hx,-hy))
+}
 // The pressure predictor only needs the moving sleeve, legs and coat. The
 // final pass also solves the opposite hand's contact with the bow.
 function skeleton(model,raw,predict=false){
  let p=spatial.prepare(model,raw)
- const j=model.joints,[hx,hy]=j.hip,[nx,ny]=j.neck
- const load=posture.balance(model,p),{weight,lean,drop,roll}=load
- const len=hy-ny,angle=Math.atan2(lean,len-p.bow),length=Math.hypot(lean,len-p.bow)/len
- const c=Math.cos(angle),s=Math.sin(angle)
- const base=translate(weight,drop)
- const pelvis=about(base,j.hip,roll)
- const torso=mul(mul(translate(hx+weight,hy+drop),[c,s,-s*length,c*length,0,0]),translate(-hx,-hy))
+ const j=model.joints,[nx,ny]=j.neck
+ const load=posture.balance(model,p),original=trunkMatrix(model,p,load)
+ const link=p.spineFlow&&model.scarfB?.stance?.footPlant?
+   spine.project(model,p,load,original,translate,mul,about,xy):null
+ const pelvis=link?.pelvis||about(translate(load.weight,load.drop),j.hip,load.roll)
+ const torso=link?.torso||original
  const neck=xy(torso,j.neck)
  const head=about(translate(neck[0]-nx,neck[1]-ny),j.neck,p.tilt)
  // The near shoulder opens towards the viewer while the opposite one recedes.
@@ -678,7 +699,12 @@ function skeleton(model,raw,predict=false){
    return mul(mat,[size,0,0,size,x*(1-size),y*(1-size)])
  }
  const collarR=shoulder(-1,p.clavR),collarL=shoulder(1,p.clavL)
- const stance=posture.stance(model,p,torso,translate,mul,about,load)
+ const legs=link?{...load,weight:load.weight+link.state.dx,roll:load.roll+link.state.roll}:load
+ const stance=posture.stance(model,p,original,translate,mul,about,legs)
+ if(link){
+   stance.waist=mul(link.lower,stance.waist)
+   stance.spine=link.state
+ }
  Object.assign(stance,footwork.solve(model,p,stance,translate,mul,about))
  // Release the legacy collar pin as the new pose takes ownership.
  // Otherwise an approaching finger can reattach during a crossfade.

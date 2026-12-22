@@ -35,7 +35,7 @@ for(const [id,a]of Object.entries(lib.actions)){
 }
 for(const {id,avoidance}of checks){
  assert(avoidance&&avoidance.amount>5,id)
- let last,v,gap=Infinity,before=Infinity
+ let last,v,gap=Infinity,before=Infinity,unlinkedGap=Infinity,unlinkedBefore=Infinity
  for(let i=0;i<=252;i++){
    const pose=engine.pose(id,i/60),q=solve(pose),a=q.avoidance
    const pts=points(q)
@@ -61,11 +61,20 @@ for(const {id,avoidance}of checks){
      stats.peakPin=Math.max(stats.peakPin,dist(tip,c.position))
    }
    gap=Math.min(gap,a.gap);before=Math.min(before,a.gapBefore)
+   // Keep the original stress case. A moving chest can itself reduce
+   // penetration before the two-arm solver has even run.
+   if(avoidance.kind==='pair'){
+     const ref=solve({...pose,spineFlow:null}).avoidance
+     unlinkedGap=Math.min(unlinkedGap,ref.gap)
+     unlinkedBefore=Math.min(unlinkedBefore,ref.gapBefore)
+   }
    stats.frames++
  }
  if(avoidance.kind==='pair'){
-   assert(before< -4&&gap>2,JSON.stringify({id,before,gap}))
-   stats.poses[id]={before,gap}
+   const sample={before,gap,unlinkedBefore,unlinkedGap}
+   assert(unlinkedBefore< -4&&unlinkedGap>2,JSON.stringify({id,...sample}))
+   assert(before<0&&gap>2&&gap-before>8,JSON.stringify({id,...sample}))
+   stats.poses[id]=sample
  }else{
    const q=solve(engine.pose(id,2))
    const separation=Math.abs(q.points[3][0]-q.left[1][0])

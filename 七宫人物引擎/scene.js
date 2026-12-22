@@ -4,6 +4,7 @@
 function studio(rig,model,images){
  // Draw the actual skinned landmarks of the current stance in debug mode.
  const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
+ const spine=typeof module==='object'?require('./spine.js'):global.QigongSpine
  const girdle=typeof module==='object'?require('./shoulder-girdle.js'):global.QigongGirdle
  const kneeR=skin.pin(model,'legR',model.joints.kneeR),kneeL=skin.pin(model,'legL',model.joints.kneeL)
  const waist=skin.pin(model,'coat',[246,288])
@@ -46,9 +47,12 @@ function studio(rig,model,images){
        line([rig.xy(shoe,j['toe'+side]),rig.xy(shoe,j['ankle'+side]),
          side==='R'?kneeR(q):kneeL(q),rig.xy(q.pelvis,j['hip'+side]),hip],'#c1ceff')
      }
-     line([hip,waist(q),q.points[1],q.points[0]],'#ffec9f')
+     if(q.spine){
+       spine.overlay(g,q,rig.xy,model)
+       line(q.points.slice(0,2),'#ffec9f')
+     }else line([hip,waist(q),q.points[1],q.points[0]],'#ffec9f')
      if(q.girdle){
-       line([q.points[1],q.girdle.R.sternum],'#ffec9f')
+       if(!q.spine)line([q.points[1],q.girdle.R.sternum],'#ffec9f')
        girdle.overlay(g,q)
      }
      line(q.points.slice(q.girdle?2:1),'#87ffe1')

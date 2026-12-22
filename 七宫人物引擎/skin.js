@@ -13,7 +13,7 @@ const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPo
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
 const blouse=k=>k==='underR'||k==='underL'||k==='sleeveR'||k==='sleeveL'
 const has=k=>k==='capeLining'||k==='neckB'||blouse(k)||facial(k)||['tailB','legR','legL','coat','bodice','upperR','foreR','foreL','upperL','capeL'].includes(k)
-function weights(k,x,y,joints){
+function weights(k,x,y,joints,splitTails=false){
  if(k==='upperL'){
    const into=smooth(y,224,265)
    const fold=smooth(y,226,251)*(1-smooth(y,253,273))
@@ -55,12 +55,17 @@ function weights(k,x,y,joints){
  // Beyond the stockings the curl is the only painted surface. Give the
  // inward swing room to contract across the unpainted space too.
  const tail=smooth(y,427,527)
- const back=smooth(x,338-61*curve-116*tail,382-70*curve-9*tail)*smooth(y,294,366)
- const front=(1-smooth(x,85,158))*(1-smooth(y,299,329))*smooth(y,180,238)
+ // Only A has ribbon tips painted into the coat. B has its own tailB
+ // mesh, so neither the cape nor the bodice should inherit those tips.
+ const back=splitTails?0:smooth(x,338-61*curve-116*tail,382-70*curve-9*tail)*smooth(y,294,366)
+ const front=splitTails?0:(1-smooth(x,85,158))*(1-smooth(y,299,329))*smooth(y,180,238)
  const cloth=(1-back-front)
  const lower=smooth(y,261,361)
  const skirt=smooth(y,321,397)*(1-smooth(y,397,436))*smooth(Math.abs(x-246),28,112)
- const shoulder=smooth(y,162,225)*(1-smooth(y,245,296))
+ // Fade collar leverage beyond B's outer cape edges. Applying the
+ // shoulder rotation across empty atlas padding can fold it into the hem.
+ const edge=splitTails?1-smooth(Math.abs(x-240),125,193):1
+ const shoulder=smooth(y,162,225)*(1-smooth(y,245,296))*edge
  const r=(1-smooth(x,157,230))*shoulder*.86,l=smooth(x,280,351)*shoulder*.86
  const shortFold=front*(1-smooth(x,108,154)),shortTip=shortFold*smooth(y,228,282)
  const longFold=back*smooth(y,305,360),longTip=longFold*smooth(y,373,446)
@@ -119,7 +124,7 @@ function scarfWeights(k,x,y,joints){
    const hip=1-smooth(y,396,knee),shin=smooth(y,knee-18,knee+18),shoe=smooth(y,ankle-27,ankle+17)
    return {pelvis:hip,['knee'+side]:(1-hip)*(1-shin),['shin'+side]:(1-hip)*shin-shoe,['shoe'+side]:shoe}
  }
- return weights(k,x,y,joints)
+ return weights(k,x,y,joints,k==='coat'||k==='bodice')
 }
 const meshes=new WeakMap()
 function mesh(model,k){

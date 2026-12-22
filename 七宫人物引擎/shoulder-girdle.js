@@ -64,7 +64,7 @@ function articulate(q,chain,d,other){
  const root=origin.slice()
  const seat=blade(-7,10)
  follow(chain,seat[0]-root[0]+11*m[2],seat[1]-root[1]+11*m[3],s)
- return {...d,side,root,sternum:tip,acromion:ac,spine:blade(-26,8),
+ return {...d,side,root,rise:-manual,sternum:tip,acromion:ac,spine:blade(-26,8),
          inferior:blade(-17,43),socket:origin.slice(),rotation,elevation,protraction,
          dx:m[0]*delta[0]+m[2]*delta[1],dy:m[1]*delta[0]+m[3]*delta[1]}
 }

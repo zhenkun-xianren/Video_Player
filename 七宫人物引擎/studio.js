@@ -233,6 +233,12 @@ function redraw(){
    const angles=k=>['R','L'].map(side=>(side==='R'?'右  ':'左  ')+frame.girdle[side][k].toFixed(1)+'°').join('      ')
    $('clavicleAngles').textContent=angles('elevation')
    $('scapulaAngles').textContent=angles('rotation')
+   if(frame.spine){
+     const {chest,flex,lumbar,roll}=frame.spine
+     const fmt=x=>(Math.abs(x)<.05?0:x).toFixed(1)
+     $('chestAngles').textContent='侧弯 '+fmt(chest)+'°    '+(flex<-.05?'上提 ':'下沉 ')+fmt(Math.abs(flex))+' px'
+     $('hipAngles').textContent='腰 '+fmt(lumbar)+'°    胯 '+fmt(roll)+'°'
+   }
  }
  const {groundR:r,groundL:l}=frame
  footSupport=r.lift>.05||r.heel>.08?'左脚支撑':l.lift>.05||l.heel>.08?'右脚支撑':'双脚着地'
