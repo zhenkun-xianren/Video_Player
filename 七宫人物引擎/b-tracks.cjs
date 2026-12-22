@@ -7,7 +7,7 @@ function tracks(meta,lib){
  meta.scarfB.targets=structuredClone(require('./b-anchors.json'))
  meta.scarfB.bindings=[]
  const j=meta.joints
- // Centres of the lowest opaque contact strips of Daily-B-v3.
+ // Centres of the lowest opaque contact strips of Daily B.
  // Both the rigid shoe and the contact shadow pivot about these anchors.
  j.toeR=[233.25,698.25];j.toeL=[279.25,675.75]
  j.hip=[(j.hipR[0]+j.hipL[0])/2,j.hip[1]]

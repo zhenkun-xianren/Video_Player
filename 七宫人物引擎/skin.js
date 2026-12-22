@@ -12,7 +12,7 @@ const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
 const blouse=k=>k==='underR'||k==='underL'||k==='sleeveR'||k==='sleeveL'
-const has=k=>k==='capeLining'||blouse(k)||facial(k)||['tailB','legR','legL','coat','bodice','upperR','foreR','foreL','upperL','capeL'].includes(k)
+const has=k=>k==='capeLining'||k==='neckB'||blouse(k)||facial(k)||['tailB','legR','legL','coat','bodice','upperR','foreR','foreL','upperL','capeL'].includes(k)
 function weights(k,x,y,joints){
  if(k==='upperL'){
    const into=smooth(y,224,265)
@@ -79,6 +79,13 @@ function weights(k,x,y,joints){
 // Rig B uses a continuous hair mesh with overlapping lock influences.
 // The atlas has different curls, so the legacy cutout masks are not reused.
 function scarfWeights(k,x,y,joints){
+ if(k==='neckB'){
+   // Taper from the skull to the scarf. The far end of the jaw sweeps
+   // a longer arc and needs more room to bend without folding over.
+   const drop=Math.max(0,248-x)
+   const base=smooth(y,150-.5*drop,168-.18*drop)
+   return {neckB:1-base,torso:base}
+ }
  if(blouse(k))return {[k]:1}
  if(k==='head'){
    const result=portrait.weights(k,x,y)
@@ -123,7 +130,7 @@ function mesh(model,k){
  const [x,y,w,h]=model.layers[k].box
  // A dense centre band follows the eyes and mouth without subdividing
  // every curl at eyelash resolution.
- const cell=blouse(k)?5:k.startsWith('leg')?9:k==='foreL'||k==='upperL'||k==='capeL'?4:k==='foreR'||k==='upperR'?6:15
+ const cell=k==='neckB'?3:blouse(k)?5:k.startsWith('leg')?9:k==='foreL'||k==='upperL'||k==='capeL'?4:k==='foreR'||k==='upperR'?6:15
  function grid(a,d,lo,hi){
    if(portrait.bunches.has(k)){
      const steps=Math.ceil(d/4)

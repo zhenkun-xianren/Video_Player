@@ -83,6 +83,23 @@ async function test(){
      prev=next
    }
  }
+ // The dialogue clips exercise one side much more strongly. Keep a
+ // separate regression floor for each side of the V0.8.3 dialogue trace.
+ // Exercise both hands in the full gesture pack as well, including cuts.
+ stats.dialoguePeak=stats.peak.slice()
+ const reel=require('./gesture-pose.js').reel(ctl,lib)
+ stats.peak=[0,0]
+ let last
+ for(let i=0;i<=reel.duration*60;i++){
+   const t=i/60,{raw}=reel.sample(t)
+   const next=check(ctl.decorate(raw,t,{wind:1,breeze:.5,air:t}),i)
+   if(last)stats.maxStep=Math.max(stats.maxStep,jump(last,next))
+   last=next
+ }
+ stats.packPeak=stats.peak.slice()
+ stats.peak=stats.peak.map((v,i)=>Math.max(v,stats.dialoguePeak[i]))
+ assert(stats.dialoguePeak[0]>=5.9349&&stats.dialoguePeak[1]>=10.5541)
+ assert(stats.packPeak.every(d=>d>6&&d<23))
  const trace=pl=>{
    const q=rig.solve(meta,ctl.decorate(pl.sample(),pl.elapsed,{wind:1,breeze:0}))
    return bindings.hair.map(get=>get(q))

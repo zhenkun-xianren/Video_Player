@@ -38,20 +38,20 @@ const folder=path.join(root,'Previews',version),pack=require('./gesture-pack.jso
      }
    }
    assert.deepEqual(order,pack.actions.map(a=>a.title))
-   for(const t of [8.3,12.6,12.9]){
+   for(const [t,neck]of [[8.3,false],[12.6,false],[12.9,false],[5.1,true],[12.9,true]]){
      await seek(t)
-     const pixels=await page.evaluate(()=>{
+     const pixels=await page.evaluate(neck=>{
        const c=document.getElementById('stage'),h=c.height/720
-       const x=Math.floor(c.width/2-158*h),y=Math.floor(208*h)
-       return Array.from(c.getContext('2d').getImageData(x,y,Math.floor(316*h),Math.floor(121*h)).data)
-     })
+       const x=Math.floor(c.width/2-(neck?63:158)*h),y=Math.floor((neck?104:208)*h)
+       return Array.from(c.getContext('2d').getImageData(x,y,Math.floor((neck?126:316)*h),Math.floor((neck?84:121)*h)).data)
+     },neck)
      if(!cpu)elbows.push(pixels)
      else{
        const prior=elbows.shift()
        assert.equal(pixels.length,prior.length)
        const difference=pixels.reduce((n,v,i)=>n+Math.abs(prior[i]-v),0)/pixels.length
-       console.log('Elbows',t,difference)
-       assert(difference<5,'CPU/WebGL elbow mismatch')
+       console.log(neck?'Neck':'Elbows',t,difference)
+       assert(difference<5,'CPU/WebGL mismatch at '+t)
      }
    }
    const first=await seek(5.1);await seek(1.1)

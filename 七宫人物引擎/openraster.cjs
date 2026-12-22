@@ -24,16 +24,17 @@ function archive(entries){
  return Buffer.concat([...local,...central,end])
 }
 async function main(){
- const {meta,imgs,rig,ctl}=await read()
+ const source=await read(),{rig,ctl}=source
+ const {model:meta,images:imgs}=require('./cape-opening.js').prepare(source.meta,source.imgs)
  const entries=[['mimetype','image/openraster']]
  const full=createCanvas(720,1080),p=full.getContext('2d')
  p.scale(1.5,1.5);p.imageSmoothingQuality='high'
- rig.draw(p,meta,imgs,ctl.pose('idle',0))
+ rig.draw(p,source.meta,source.imgs,ctl.pose('idle',0))
  const thumb=createCanvas(160,240);thumb.getContext('2d').drawImage(full,0,0,160,240)
  // A single rendered rest pose is included in the drawing file only.
  const refs={}
  const skin=require('./skin.js')
- const names=meta.layersOrder.map(([k,link,title,hide])=>[k,title,hide]).reverse()
+ const names=meta.layersOrder.map(([k,link,title,hide])=>[k,k==='capeLining'?'披肩 · 袖口里衬':title,hide]).reverse()
  const idle=ctl.pose('idle',0)
  const q=rig.solve(meta,idle)
  // B uses independent UV scales for the face, costume and hands. Bake
@@ -67,7 +68,7 @@ async function main(){
  }
  xml+='</stack></image>'
  entries.push(['stack.xml',xml],['mergedimage.png',full.toBuffer('image/png')],['Thumbnails/thumbnail.png',thumb.toBuffer('image/png')])
- const dest=path.join(root,'Art','Daily-B-v3')
+ const dest=path.join(root,'Art','Daily-B-v4')
  fs.mkdirSync(dest,{recursive:true})
  const out=path.join(dest,'七宫_B轻扶围巾_分层源稿.ora')
  if(fs.existsSync(out))throw Error('Source exists. Save a new revision before exporting.')

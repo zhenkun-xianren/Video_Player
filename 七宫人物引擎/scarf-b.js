@@ -112,6 +112,7 @@ function fitArms(model,q){
  const baseline=mul(B.world,inv(B.face))
  // Calibrate the facial landmarks in the original eye and lip rig, then
  // parent them to the moving neck. This is a single rest-frame change.
+ q.neckB=q.head
  q.head=mul(q.head,baseline)
  portrait.solve(q,p,tr,mul,about)
  q.points[0]=xy(q.head,[242,99])

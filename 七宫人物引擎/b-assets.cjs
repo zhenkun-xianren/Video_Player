@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {createCanvas,Path2D,loadImage}=require('@napi-rs/canvas')
 const {root,model:legacy}=require('./local.cjs')
 const src=path.join(root,'Art','日常立绘-B_轻扶围巾','B_轻扶围巾.png')
-const dir=path.join(root,'Models','Daily-B-v3')
+const dir=path.join(root,'Models','Daily-B-v4')
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex')
 const world=[.44,0,0,.44,10,29],point=([x,y])=>[10+.44*x,29+.44*y]
 const c=Math.cos(.098)*.503,s=Math.sin(.098)*.503
@@ -38,7 +38,7 @@ async function prepare(){
  // The scarf swings in depth behind the open hand. Restore its covered band
  // from either edge of the original fold, in the direction of the weave.
  const tail='M665 377Q715 463 824 503L997 506L991 838L882 892L857 992L798 1152L638 1147L616 1048L620 927L690 857Q792 780 823 746L879 657L816 591L695 564Z'
- const hair='M27 -42H973V501H817Q736 470 671 366L619 330L630 292L577 282L579 248Q557 279 544 276L492 263L448 254L399 331L354 391L264 434L273 493L155 532L46 518Z'
+ const hair='M27 -42H973V501H817Q736 470 671 366L643 354Q633 336 630 318Q637 308 625 294Q605 277 577 279L577 248Q557 279 544 276L492 263Q451 252 437 238L407 301L354 391L264 434L273 493L155 532L46 518Z'
  bind('legL','root','左腿 · 后脚',[202,360,132,350],stamp=>{
    stamp('M494 815L616 816L579 966L583 1034L613 1080L624 1146L646 1240L723 1363V1510H555L538 1223L524 1143L497 1053Z')
  })
@@ -65,7 +65,20 @@ async function prepare(){
    cut('M624 555L690 570L780 680L862 746L867 840L720 829L630 667Z')
    stamp('M777 788Q839 748 867 675L920 720Q878 742 871 788L844 859L715 834Z',[1.4,-.43,0,2.4,-242,-918])
  })
- bind('head','head','双马尾 · 头部',[0,-14,464,340],stamp=>stamp(hair),face)
+ // The jaw is the front edge of the face. Carry the nape and the
+ // shadowed lock under it on a separate surface, tucked into the cowl.
+ bind('neckB','torso','颈部 · 领口内侧',[187,120,86,55],stamp=>{
+   stamp('M420 218L582 221L582 256Q574 280 580 311L584 323L450 288L449 270Q435 264 429 248L420 238Z')
+ },world,3)
+ bind('head','head','双马尾 · 头部',[0,-14,464,340],(stamp,g)=>{
+   stamp(hair)
+   // The long curl continues behind the scarf on turns. Leave a short
+   // underlap along the original growth direction, away from the chin.
+   g.save();g.globalCompositeOperation='destination-over'
+   stamp('M630 285Q612 306 616 329Q619 361 666 379L670 359L649 288Z',[1,0,0,1,-25,0])
+   stamp('M600 280Q591 295 606 312Q608 296 616 280Z',[1,0,0,4,-2,-839])
+   g.restore()
+ },face)
  const cape='M413 332Q393 309 431 298L449 279Q485 256 578 280Q643 282 628 322L638 352Q680 344 699 454L734 498L738 506Q766 522 746 537L740 541L749 547Q743 566 695 582L676 536L624 557L625 601L591 597L567 545L545 465L489 521L408 590L320 576L250 492L285 440Z'
  function sew(stamp,g,cut){
    stamp(cape)
@@ -89,8 +102,15 @@ async function prepare(){
    stamp('M413 444L600 455L602 565L613 612L663 715L735 781L713 818L660 852L604 853L556 862L525 866L501 855L490 840L455 836L426 823L407 823L369 824L338 848L300 825L243 769L305 692L334 648L356 598L411 580Z')
  })
  bind('coat','torso','领巾 · 披肩',[36,113,417,457],(stamp,g,cut)=>{
-   stamp('M466 258L518 273L549 276L576 253L579 306L544 342L456 300Z')
+   stamp('M436 270Q474 261 521 275L578 303L577 282Q610 285 625 294L632 315L607 330L454 301Z')
    sew(stamp,g,cut)
+   // Follow the ink on the upper scarf fold. Leave the triangular neck
+   // shadow behind the moving jaw, never in front of the cheek.
+   cut('M421 209H646V301Q625 288 578 282Q577 298 579 308Q569 305 554 295Q506 265 455 268L421 273Z')
+   cut('M408 242L451 254L455 269Q437 273 444 288Q428 291 432 303L402 308Z')
+   g.save();g.globalCompositeOperation='destination-over'
+   stamp('M444 287Q425 289 431 305L444 299L447 289Z',[1,0,0,1,0,4])
+   g.restore()
    // Fill only seams concealed behind the folds, never paint over the
    // visible satin and embroidery. Source the lining from this same cape.
    g.save();g.globalCompositeOperation='destination-over'

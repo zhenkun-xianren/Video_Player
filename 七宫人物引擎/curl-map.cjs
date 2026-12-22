@@ -1,4 +1,4 @@
-// Rebuild only when the Daily-B-v3 source layers or curl paths change.
+// Rebuild only when the Daily-B-v4 source layers or curl paths change.
 // Read original coverage. Store material coordinates, never screen positions.
 const fs=require('node:fs'),path=require('node:path')
 const {createCanvas,loadImage}=require('@napi-rs/canvas')
