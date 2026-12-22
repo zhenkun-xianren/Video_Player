@@ -61,6 +61,8 @@ h3{font-size:16px;letter-spacing:.4px}
 #switches label[hidden]{display:none}
 #switches{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 24px}
 #contactHint{font-size:12px;color:#86562b;white-space:nowrap}
+#shoulderReadout:not([hidden]){display:grid;grid-template-columns:1fr auto;gap:5px 12px;border-top:1px solid #e8dade;margin-top:14px;padding-top:12px;color:#754555;font-size:12px}
+#shoulderReadout b{font-variant-numeric:tabular-nums;white-space:pre}
 #contactHint b{color:#1764a9;font-weight:600}
 #hairCollision:disabled{opacity:.45;cursor:default}
 @media(max-width:415px){#switches{grid-template-columns:repeat(2,1fr)}#contactHint{font-size:11px}}

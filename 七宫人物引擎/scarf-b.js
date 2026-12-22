@@ -9,6 +9,7 @@ const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
 const aperture=isNode?require('./cape-opening.js'):global.QigongCapeOpening
+const girdle=isNode?require('./shoulder-girdle.js'):global.QigongGirdle
 const armDepth=isNode?require('./arm-depth.js'):global.QigongArmDepth
 const avoid=isNode?require('./avoidance.js'):global.QigongAvoidance
 const limits=isNode?require('./arm-limits.js'):global.QigongArmLimits
@@ -296,6 +297,7 @@ function fitArms(model,q){
  q.left=[left.origin,left.e,left.wrist,left.hand[0]]
  const right=arm('R',armR,active,q.points[3],q.points[4])
  avoid.solve(q,p,right,left,B.targets)
+ girdle.solve(q,right,left)
  q.left=finish(left)
  q.points=[...q.points.slice(0,2),...finish(right)]
  q.pose=p

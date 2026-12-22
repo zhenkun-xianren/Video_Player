@@ -4,6 +4,7 @@
 function studio(rig,model,images){
  // Draw the actual skinned landmarks of the current stance in debug mode.
  const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
+ const girdle=typeof module==='object'?require('./shoulder-girdle.js'):global.QigongGirdle
  const kneeR=skin.pin(model,'legR',model.joints.kneeR),kneeL=skin.pin(model,'legL',model.joints.kneeL)
  const waist=skin.pin(model,'coat',[246,288])
  function scene(g,p,options={}){
@@ -46,8 +47,12 @@ function studio(rig,model,images){
          side==='R'?kneeR(q):kneeL(q),rig.xy(q.pelvis,j['hip'+side]),hip],'#c1ceff')
      }
      line([hip,waist(q),q.points[1],q.points[0]],'#ffec9f')
-     line(q.points.slice(1),'#87ffe1')
-     line([q.points[1],...q.left],'#fea7c7')
+     if(q.girdle){
+       line([q.points[1],q.girdle.R.sternum],'#ffec9f')
+       girdle.overlay(g,q)
+     }
+     line(q.points.slice(q.girdle?2:1),'#87ffe1')
+     line(q.girdle?q.left:[q.points[1],...q.left],'#fea7c7')
      for(const {point} of q.clothContact.contacts){
        g.beginPath();g.arc(...point,options.detail?2.5:4.5,0,2*Math.PI)
        g.fillStyle='#ffcf50';g.fill()

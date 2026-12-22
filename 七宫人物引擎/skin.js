@@ -172,6 +172,13 @@ function bind([x,y,influences,part,patch],q){
      u+=delta[0]*w;v+=delta[1]*w
    }
  }
+ // The cape follows the acromion. Keep the central scarf, bow, waist
+ // and sleeve hem free of this offset. Lining and shell share this mesh.
+ if(part==='coat'&&q.girdle?.R&&y>149&&y<284){
+   const d=q.girdle[x<240?'R':'L'],span=Math.abs(x-240)
+   const w=smooth(span,27,63)*(1-smooth(span,68,107))*smooth(y,149,193)*(1-smooth(y,213,284))
+   u+=w*d.dx;v+=w*d.dy
+ }
  if(part&&q.sleeveContact?.deform)return q.sleeveContact.deform(part,x,y,u,v)
  return [u,v]
 }

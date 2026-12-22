@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {read,root}=require('./b-local.cjs'),version=require('./package.json').version
 async function run(){
  const neck=process.argv.includes('--neck'),prior=neck?'0.8.3':'0.8.2'
- const fallback=path.join(root,'Work',neck?version:'0.8.3','source-'+prior.replaceAll('.',''))
+ const fallback=path.join(root,'Work',neck?'0.8.4':'0.8.3','source-'+prior.replaceAll('.',''))
  const src=path.resolve(process.argv.slice(2).find(x=>!x.startsWith('--'))||fallback)
  const old=k=>require(path.join(src,k)),out=path.join(root,'Previews',version)
  assert.equal(old('package.json').version,prior)
@@ -47,7 +47,7 @@ async function run(){
      else{g.scale(2.25,2.25);g.translate(-32,-111)}
      g.drawImage(imgs.dawn,0,0,480,720)
      const q=rig.draw(g,meta,imgs,p)
-     const markers=[...q.points,...q.left,q.head,q.torso,q.shoeR,q.shoeL]
+     const markers=[...q.points.slice(0,2),...q.points.slice(3),...q.left.slice(1),q.head,q.torso,q.shoeR,q.shoeL]
      if(j===0)before=markers
      else assert(Math.max(...markers.flat().map((v,i)=>Math.abs(v-before.flat()[i])))<1e-5,'hand or torso drift at '+t)
      g.restore()
@@ -60,6 +60,6 @@ async function run(){
    if(!ff.stdin.write(canvas.data()))await once(ff.stdin,'drain')
  }
  ff.stdin.end();assert.equal((await done)[0],0)
- console.log('PASS',total,'paired frames, identical skeletons')
+ console.log('PASS',total,'paired frames, identical elbow and hand landmarks')
 }
 run().catch(err=>{console.error(err);process.exitCode=1})

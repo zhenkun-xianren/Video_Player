@@ -54,6 +54,18 @@ const folder=path.join(root,'Previews',version),pack=require('./gesture-pack.jso
        assert(difference<5,'CPU/WebGL mismatch at '+t)
      }
    }
+   await page.check('#bones')
+   await seek(5.1)
+   assert(await page.isVisible('#shoulderReadout'))
+   const angles=()=>page.innerText('#scapulaAngles')
+   const collected=await angles()
+   await seek(17.3)
+   assert.notEqual(await angles(),collected)
+   assert.match(await page.innerText('#clavicleAngles'),/右.*°.*左.*°/)
+   if(!cpu)await page.screenshot({path:path.join(folder,'肩部骨骼.png')})
+   await page.uncheck('#bones')
+   await seek(5.1)
+   assert(!await page.isVisible('#shoulderReadout'))
    const first=await seek(5.1);await seek(1.1)
    assert.deepEqual((await seek(5.1)).raw,first.raw)
    await seek(17.3);await click('cut')

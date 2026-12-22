@@ -228,6 +228,12 @@ function redraw(){
    g.restore()
  }
  renderer=frame.renderer;grip=frame.grip.weight
+ $('shoulderReadout').hidden=!state.bones||!frame.girdle
+ if(state.bones&&frame.girdle){
+   const angles=k=>['R','L'].map(side=>(side==='R'?'右  ':'左  ')+frame.girdle[side][k].toFixed(1)+'°').join('      ')
+   $('clavicleAngles').textContent=angles('elevation')
+   $('scapulaAngles').textContent=angles('rotation')
+ }
  const {groundR:r,groundL:l}=frame
  footSupport=r.lift>.05||r.heel>.08?'左脚支撑':l.lift>.05||l.heel>.08?'右脚支撑':'双脚着地'
  actionContacts=frame.actionContacts
