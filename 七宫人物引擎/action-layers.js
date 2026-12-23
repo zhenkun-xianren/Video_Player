@@ -4,7 +4,7 @@
 ;(function(global){
 'use strict'
 const zones={
- head:['lean','bow','tilt'],
+ head:['lean','bow','tilt','faceYaw'],
  body:['weight','drop','roll','turn','hair','hem','scarf','orient','incline'],
  armR:['armDepthR','hairDepthR','clavR','upper','fore','palm','fanR','palmTurn','palmPitch','cup','thumbBend','indexBend','middleBend','ringBend','littleBend','Bwave','Boffer','Bbrace','Bchat'],
  armL:['armDepthL','hairDepthL','clavL','upperL','foreL','palmL','fanL','palmTurnL','palmPitchL','cupL','thumbBendL','indexBendL','middleBendL','ringBendL','littleBendL','pinL','reachDepthL','Bear','Bchin','Bshow'],

@@ -6,6 +6,7 @@ const node=typeof module==='object'
 const armLimits=node?require('./arm-limits.js'):global.QigongArmLimits
 const rhythm=node?require('./rhythm.js'):global.QigongRhythm
 const layers=node?require('./action-layers.js'):global.QigongActionLayers
+const faceTurn=node?require('./face-turn.js'):global.QigongFaceTurn
 const skin=node?require('./skin.js'):global.QigongSkin
 const hand=node?require('./hand.js'):global.QigongHand
 const own=(obj,key)=>Object.hasOwn(obj,key)
@@ -29,7 +30,7 @@ function anchor(model,q,name){
    if(!cache.has(name))cache.set(name,skin.pin(model,cfg.layer,cfg.at))
    return cache.get(name)(q)
  }
- const [x,y]=cfg.at
+ const [x,y]=cfg.bone==='head'?faceTurn.local(q.faceTurn,cfg.at):cfg.at
  if(cfg.joint==='elbowL')return [q.left[1][0]+x,q.left[1][1]+y]
  const [a,b,c,d,u,v]=q[cfg.bone]
  return [a*x+c*y+u,b*x+d*y+v]

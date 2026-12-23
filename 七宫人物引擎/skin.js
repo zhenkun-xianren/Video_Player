@@ -10,6 +10,7 @@ const smooth=(x,a,b)=>{
 }
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
+const faceTurn=typeof module==='object'?require('./face-turn.js'):global.QigongFaceTurn
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
 const blouse=k=>k==='underR'||k==='underL'||k==='sleeveR'||k==='sleeveL'
 const has=k=>k==='capeLining'||k==='neckB'||blouse(k)||facial(k)||['tailB','legR','legL','coat','bodice','upperR','foreR','foreL','upperL','capeL'].includes(k)
@@ -156,6 +157,8 @@ function mesh(model,k){
    const u=xs[i],v=ys[j]
    const influences=Object.entries((model.scarfB?scarfWeights:weights)(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
    verts.push([u,v,influences,model.scarfB&&(k==='coat'||k==='bodice'||k==='tailB'||blouse(k))?k:null])
+   if(model.scarfB&&facial(k))verts.at(-1)[6]=faceTurn.bind(u,v)
+   if(k==='neckB'&&model.scarfB)verts.at(-1)[6]=faceTurn.underJaw(model.scarfB,u,v)
    // Use the calibrated neutral position of each painted thigh point.
    // Keep the hem and the knee crease smoothly bound to their neighbours.
    if(model.scarfB?.stance?.footPlant&&(k==='legR'||k==='legL')){
@@ -172,11 +175,15 @@ function mesh(model,k){
  cache[k]={verts,tri}
  return cache[k]
 }
-function bind([x,y,influences,part,patch,thigh],q){
+function bind([x,y,influences,part,patch,thigh,relief],q){
  let u=0,v=0
  for(const [key,weight] of influences){
    const a=q[key]
    u+=weight*(a[0]*x+a[2]*y+a[4]);v+=weight*(a[1]*x+a[3]*y+a[5])
+ }
+ if(relief&&q.faceTurn){
+   const [dx,dy]=faceTurn.shift(relief,q.faceTurn),m=q.head
+   u+=m[0]*dx+m[2]*dy;v+=m[1]*dx+m[3]*dy
  }
  if(thigh&&q.legs?.[thigh[0]]?.thigh){
    const [s,w,tx]=thigh,m=q.legs[s].thigh
@@ -412,9 +419,12 @@ function fill(s,a,b,c){
 }
 function draw(g,model,image,k,q){
  if(k==='blink'){
-   g.save();g.transform(...q.head)
-   g.drawImage(eyeFrame(model,image,q),...model.layers.blink.box)
-   g.restore();return
+   image=eyeFrame(model,image,q)
+   if(!q.faceTurn){
+     g.save();g.transform(...q.head)
+     g.drawImage(image,...model.layers.blink.box)
+     g.restore();return
+   }
  }
  if(k==='underL')image=panels.get(image)||image
  const s=surface(image,model,k)

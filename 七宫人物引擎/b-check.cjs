@@ -66,8 +66,8 @@ async function test(){
      report.checks++
    }
    if(q.grip.weight===1)record('scarfError',distance(A,scarf(q)),1e-5,where)
-   if(p.Bchin===1)record('chinError',distance(B,rig.xy(q.head,[250,146])),5,where)
-   if(p.Bear===1)record('earError',distance(q.left[3],rig.xy(q.head,[304,128])),6,where)
+   if(p.Bchin===1)record('chinError',distance(B,rig.xy(q.head,require('./face-turn.js').local(q.faceTurn,[250,146]))),5,where)
+   if(p.Bear===1)record('earError',distance(q.left[3],rig.xy(q.head,require('./face-turn.js').local(q.faceTurn,[304,128]))),6,where)
    const points=[...q.points,...q.left,A,B]
    for(const [x,y] of points)assert(x>0&&x<480&&y>0&&y<720,'out of frame '+where)
    report.frames++

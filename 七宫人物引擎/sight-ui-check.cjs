@@ -15,6 +15,24 @@ async function main(){
   const state=()=>page.evaluate(()=>inspectPose())
   const seek=t=>page.evaluate(t=>{const slider=document.getElementById('time');slider.value=t;slider.dispatchEvent(new Event('input'))},t)
   const pack=require('./sight-examples.json'),report=[]
+  const turns=require('./face-turn-examples.json').actions
+  for(const [i,a]of turns.entries()){
+    await open()
+    await page.locator('[data-action="'+a.id+'"]').scrollIntoViewIfNeeded()
+    if(!i)await page.screenshot({path:path.join(dir,'转头透视_动作入口.png')})
+    await pick(a.id)
+    await seek(1.35)
+    const s=await state()
+    assert.equal(s.id,a.id)
+    assert(s.sightPose.yaw*[-1,-1,1][i]>9,JSON.stringify(s.sightPose))
+    if(!i){
+      await seek(3.08)
+      assert((await state()).sightPose.yaw>18)
+      await page.click('#portrait')
+      await page.screenshot({path:path.join(dir,'转头透视_头部特写.png')})
+      await page.click('#portrait')
+    }
+  }
   await open()
   for(const [i,a] of pack.actions.entries()){
     const button=page.locator('[data-action="'+a.id+'"]')
@@ -38,13 +56,13 @@ async function main(){
     await page.mouse.move(box.x+box.width*(.5+sign*.33),box.y+.17*box.height)
     await settle()
     const p=await state()
-    assert(p.gaze[0]*sign>.68&&p.sightPose.tilt*sign>3&&p.sightPose.turn*sign>3,JSON.stringify(p.sightPose))
+    assert(p.gaze[0]*sign>.68&&p.sightPose.tilt*sign>3&&p.sightPose.turn*sign>3&&p.sightPose.yaw*sign>12,JSON.stringify(p.sightPose))
     assert.deepEqual(p.raw,rest.raw)
     report.push({sign,gaze:p.gaze,pose:p.sightPose})
   }
   await page.mouse.move(1,1);await settle()
   const returned=await state()
-  assert(Math.hypot(...returned.gaze)<1e-6&&Math.abs(returned.sightPose.turn)<1e-6)
+  assert(Math.hypot(...returned.gaze)<1e-6&&Math.abs(returned.sightPose.turn)<1e-6&&Math.abs(returned.sightPose.yaw)<1e-6)
   await page.selectOption('#gaze','viewer');await settle()
   await seek(2.28);assert(Math.hypot(...(await state()).gaze)<1e-6)
   await page.selectOption('#gaze','action');await settle()

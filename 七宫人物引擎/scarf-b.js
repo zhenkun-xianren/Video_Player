@@ -5,6 +5,7 @@
 const isNode=typeof module==='object'
 const gesture=isNode?require('./gesture-pose.js'):global.QigongGesturePose
 const base=isNode?require('./engine.js'):global.Qigong
+const faceTurn=isNode?require('./face-turn.js'):global.QigongFaceTurn
 const gaze=isNode?require('./gaze.js'):global.QigongGaze
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
@@ -116,6 +117,7 @@ function fitArms(model,q){
  // parent them to the moving neck. This is a single rest-frame change.
  q.neckB=q.head
  q.head=mul(q.head,baseline)
+ q.faceTurn=faceTurn.solve(p)
  portrait.solve(q,p,tr,mul,about)
  q.points[0]=xy(q.head,[242,99])
  function arm(side,spec,weight,oldE,oldW){
