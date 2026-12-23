@@ -27,7 +27,8 @@ async function main(){
     assert(s.sightPose.yaw*[-1,-1,1][i]>9,JSON.stringify(s.sightPose))
     if(!i){
       await seek(3.08)
-      assert((await state()).sightPose.yaw>18)
+      assert(s.sightPose.yaw< -33)
+      assert((await state()).sightPose.yaw>33)
       await page.click('#portrait')
       await page.screenshot({path:path.join(dir,'转头透视_头部特写.png')})
       await page.click('#portrait')

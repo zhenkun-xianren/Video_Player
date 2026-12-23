@@ -1,12 +1,12 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto')
-const {root,model}=require('./b-local.cjs')
+const {root,model,chartFile}=require('./b-local.cjs')
 const version=require('./package.json').version
 const out=path.join(root,'Previews',version)
 const {meta:metadata,lib}=require('./b-local.cjs').bind({verify:true})
 const get=k=>fs.readFileSync(path.join(__dirname,k),'utf8')
 const data={}
 for(const [name,info] of Object.entries(metadata.layers)){
-  const bytes=fs.readFileSync(path.join(model,name+'.png'))
+  const bytes=fs.readFileSync(chartFile(name))
   if(crypto.createHash('sha256').update(bytes).digest('hex')!==info.sha256)throw Error('Layer mismatch '+name)
   data[name]='data:image/png;base64,'+bytes.toString('base64')
 }
@@ -31,9 +31,9 @@ const html=get('index.template.html').replace('/*STYLE*/',()=>get('studio.css')+
 fs.mkdirSync(out,{recursive:true})
 // This bundle goes to the desktop chat page. It contains no demo recording.
 fs.writeFileSync(path.join(out,'daily-live.js'),[inline.replace('window.ASSETS','window.QG_DAILY'),core,get('daily-live.js')].join(';\n'))
-fs.mkdirSync(path.join(root,'Motions/v8.11'),{recursive:true})
-fs.writeFileSync(path.join(root,'Motions/v8.11/conversation.wav'),require('./conversation.js').pad(take.bytes))
-fs.writeFileSync(path.join(root,'Motions/v8.11/motions.json'),JSON.stringify(lib,null,2)+'\n')
+fs.mkdirSync(path.join(root,'Motions/v8.12'),{recursive:true})
+fs.writeFileSync(path.join(root,'Motions/v8.12/conversation.wav'),require('./conversation.js').pad(take.bytes))
+fs.writeFileSync(path.join(root,'Motions/v8.12/motions.json'),JSON.stringify(lib,null,2)+'\n')
 fs.copyFileSync(path.join(__dirname,'daily-rig.json'),path.join(model,'daily-rig.json'))
 fs.writeFileSync(path.join(out,'七宫动作工坊.html'),html)
 if(!process.env.QG_STAGE)fs.writeFileSync(path.join(root,'七宫动作工坊.html'),html)

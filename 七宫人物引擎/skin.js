@@ -539,7 +539,7 @@ function gpuRenderer(model,images){
    gl.clear(gl.COLOR_BUFFER_BIT)
    for(const entry of pass||layers){
      const {key,vao,tex,verts,positions,vb,stride,count}=pass?lookup.get(entry.key):entry
-     if(!visible(key,p))continue
+     if(!visible(key,p,q))continue
      const side=entry.side
      if(side){
        const pose=side==='R'?q.rightHand:q.leftHand
@@ -572,7 +572,10 @@ function gpuRenderer(model,images){
        gl.enable(gl.SCISSOR_TEST)
        gl.scissor(0,el.height-bottom,el.width,bottom-top)
      }
+     const cover=q[key]?.coverage
+     if(cover!=null)gl.vertexAttrib2f(2,0,1-cover)
      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0)
+     if(cover!=null)gl.vertexAttrib2f(2,0,0)
      if(clipped)gl.disable(gl.SCISSOR_TEST)
    }
    g.drawImage(el,0,0,480,720)
@@ -592,7 +595,8 @@ function gpu(g,model,images,p,q,pass,hands){
 }
 const bundle=(model,images)=>portrait.bunches.bundle(model,images,canvas)
 const mouthFrame=(images,p)=>speech.frame(images,p,canvas)
-function visible(key,p){
+function visible(key,p,q){
+ if(key==='sideLeft'||key==='sideRight'||key==='templeLeft'||key==='templeRight')return !!q?.[key]
  if(key==='blink')return lidIndex(p)>0||!!p.face?.some(x=>x>.001)
  if(key.startsWith('mouth'))return key==='mouth1'&&speech.index(p)>0
  return true

@@ -42,10 +42,18 @@ for(let n=-16;n<=16;n++){
  stats.near.push(width(q,1-side)/width(neutral,1-side))
  stats.nose.push(dist(nose(q),nose(neutral)))
  assert(Math.sign(nose(q)[0]-nose(neutral)[0])===Math.sign(n))
- assert(dist(nose(q),nose(neutral))>dist(lip(q),lip(neutral)))
- assert(dist(lip(q),lip(neutral))>dist(chin(q),chin(neutral)))
+ // Compare relief in head space. Levelling the resting tilt also
+ // rotates the eyes and nose around a different pivot than the chin.
+ const travel=pin=>{
+   const [a,b,c,d,x,y]=q.head,[u,v]=pin(q)
+   const at=rig.xy(neutral.head,[(d*(u-x)-c*(v-y))/(a*d-b*c),(a*(v-y)-b*(u-x))/(a*d-b*c)])
+   return dist(at,pin(neutral))
+ }
+ assert(travel(nose)>travel(lip)&&travel(lip)>travel(chin))
+ assert.equal(q[n>0?'sideLeft':'sideRight'].coverage,1)
+ assert.equal(q[n<0?'sideLeft':'sideRight'],null)
 }
-assert(stats.near.every(v=>v>1&&v<1.26)&&stats.far.every(v=>v<.88&&v>.54),JSON.stringify(stats))
+assert(stats.near.every(v=>v>1&&v<1.12)&&stats.far.every(v=>v<.86&&v>.72),JSON.stringify(stats))
 assert(stats.areaMin>.20&&stats.areaMax<2.1,JSON.stringify(stats))
 for(const {id,duration}of pack.actions){
  let prior
@@ -66,8 +74,8 @@ for(const {id,duration}of pack.actions){
 }
 assert(stats.lipFrames>20&&stats.contactFrames>30&&stats.contact<.01&&stats.maxStep<2,JSON.stringify(stats))
 assert(solve('justHead',1.4).faceTurn.degrees< -14)
-assert(solve('turnStudy',1.45).faceTurn.degrees< -18&&solve('turnStudy',3.21).faceTurn.degrees>18)
-assert(Math.abs(turn.solve({faceYaw:2,followYaw:1}).degrees)<=22)
+assert(solve('turnStudy',1.45).faceTurn.degrees< -33&&solve('turnStudy',3.21).faceTurn.degrees>33)
+assert(Math.abs(turn.solve({faceYaw:2,followYaw:1}).degrees)<=38)
 const error=(a,b)=>Math.max(...a.map((v,i)=>Math.abs(v-b[i])))
 function cuts(hz){
  const p=engine.player('turnStudy'),out=[]

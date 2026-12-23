@@ -55,6 +55,7 @@ const test=async()=>{
    assert.equal((await inspect()).clip.legChain,true)
    assert.equal((await inspect()).clip.stepHandoff,true)
    assert.equal((await inspect()).clip.anticipation,true)
+   assert.equal((await inspect()).clip.profileLimit,38)
    assert.equal((await inspect()).clip.faceTurn,true)
    assert.equal((await inspect()).clip.sight,true)
    assert.equal((await inspect()).clip.spineLinked,true)
@@ -145,6 +146,10 @@ const test=async()=>{
      }
      assert(frame.face[['listen','think','wave'].indexOf(base)]>.68)
    }
+   await tab.goto(origin+'/?sync=1&rig=0811#outfit=normal')
+   await tab.waitForFunction(()=>window.companion)
+   assert.equal((await inspect()).clip.faceTurn,true)
+   assert.equal((await inspect()).clip.profileLimit,undefined)
    await tab.goto(origin+'/?sync=1&rig=0810#outfit=normal')
    await tab.waitForFunction(()=>window.companion)
    assert.equal((await inspect()).clip.sight,true)
@@ -295,7 +300,7 @@ const test=async()=>{
    assert.deepEqual(errors,[])
    const dir=path.join(root,'Reports',version)
    fs.mkdirSync(dir,{recursive:true})
-   fs.writeFileSync(path.join(dir,'live-check.json'),JSON.stringify({...status,interrupted:true,rollback066:true,rollback070:true,rollback071:true,rollback072:true,rollback073:true,rollback074:true,rollback075:true,rollback076:true,rollback077:true,rollback078:true,rollback079:true,rollback0710:true,rollback0711:true,rollback0712:true,rollback0713:true,rollback0714:true,rollback0715:true,rollback0716:true,rollback0717:true,rollback0718:true,rollback0719:true,rollback0720:true,rollback0721:true,rollback0810:true,rollback089:true,rollback088:true,rollback087:true,rollback086:true,rollback085:true,rollback084:true,rollback083:true,rollback082:true,rollback081:true,rollback080:true,rollback0723:true,rollback0722:true,classic:true},null,2))
+   fs.writeFileSync(path.join(dir,'live-check.json'),JSON.stringify({...status,interrupted:true,rollback066:true,rollback070:true,rollback071:true,rollback072:true,rollback073:true,rollback074:true,rollback075:true,rollback076:true,rollback077:true,rollback078:true,rollback079:true,rollback0710:true,rollback0711:true,rollback0712:true,rollback0713:true,rollback0714:true,rollback0715:true,rollback0716:true,rollback0717:true,rollback0718:true,rollback0719:true,rollback0720:true,rollback0721:true,rollback0811:true,rollback0810:true,rollback089:true,rollback088:true,rollback087:true,rollback086:true,rollback085:true,rollback084:true,rollback083:true,rollback082:true,rollback081:true,rollback080:true,rollback0723:true,rollback0722:true,classic:true},null,2))
    console.log('PASS: live audio, interrupt, old renderer')
  }finally{if(browser)await browser.close();child.kill()}
 }

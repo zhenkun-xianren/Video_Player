@@ -115,9 +115,15 @@ function fitArms(model,q){
  const baseline=mul(B.world,inv(B.face))
  // Calibrate the facial landmarks in the original eye and lip rig, then
  // parent them to the moving neck. This is a single rest-frame change.
- q.neckB=q.head
- q.head=mul(q.head,baseline)
  q.faceTurn=faceTurn.solve(p)
+ q.neckB=q.head
+ if(q.faceTurn){
+   const t=q.faceTurn.degrees/faceTurn.limit
+   const upright=t*t*(9-3*t)*(1-.63*ease(p.tilt/10))
+   q.neckB=about(q.head,xy(baseline,[248,154]),upright)
+ }
+ q.head=mul(q.neckB,baseline)
+ faceTurn.sidePanels(q)
  portrait.solve(q,p,tr,mul,about)
  q.points[0]=xy(q.head,[242,99])
  function arm(side,spec,weight,oldE,oldW){
@@ -352,13 +358,17 @@ function draw(g,model,images,p){
  function paint(layers){
    q.renderer='CPU'
    for(const {key,link,top,bottom}of layers||model.layersOrder.map(([key,link])=>({key,link}))){
-     if(!skin.visible(key,p))continue
+     if(!skin.visible(key,p,q))continue
      const clipped=top!==undefined||bottom!==undefined
      if(clipped){
        g.save();g.beginPath();g.rect(0,top??0,480,(bottom??720)-(top??0));g.clip()
      }
      if(skin.has(key))skin.draw(g,model,key==='mouth1'?skin.mouthFrame(images,p):images[key],key,q)
-     else{g.save();g.transform(...q[link]);g.drawImage(images[key],...model.layers[key].box);g.restore()}
+     else{
+       g.save()
+       if(q[link].coverage!=null)g.globalAlpha*=q[link].coverage
+       g.transform(...q[link]);g.drawImage(images[key],...model.layers[key].box);g.restore()
+     }
      if(clipped)g.restore()
    }
  }
