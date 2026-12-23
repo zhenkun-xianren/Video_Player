@@ -28,7 +28,9 @@ function balance(model,p){
    const weight=rest.hip+shift+toward
    const neck=rest.neck+.56*(p.weight+p.lean)+.32*toward
    const yieldKnee=.68*push*push+.41*quiet*quiet
-   const drop=p.drop+swing*(3.5-4.35*swing)+yieldKnee*(1-hold)
+   // Both the knee solver and the trunk use the same vertical origin.
+   const absorb=(p.preparation?.[5]||0)*(1-.85*push*push)
+   const drop=p.drop+swing*(3.5-4.35*swing)+(yieldKnee+absorb)*(1-hold)
    return {weight,lean:neck-weight,drop,roll:p.roll+.94*bias}
  }
  const toward=(-6.5*sign-shift)*(.80*swing)

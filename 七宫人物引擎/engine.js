@@ -6,6 +6,7 @@ const prosody=typeof module==='object'?require('./prosody.js'):global.QigongPros
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const footwork=typeof module==='object'?require('./footwork.js'):global.QigongFootwork
 const sustain=typeof module==='object'?require('./sustain.js'):global.QigongSustain
+const anticipation=typeof module==='object'?require('./anticipation.js'):global.QigongAnticipation
 const spine=typeof module==='object'?require('./spine.js'):global.QigongSpine
 const posture=typeof module==='object'?require('./posture.js'):global.QigongPosture
 const skin=typeof module==='object'?require('./skin.js'):global.QigongSkin
@@ -100,7 +101,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    if(end-t<.076)return 0
    return shape
  }
- function keyed(id,t){
+ function authored(id,t){
    const a=lib.actions[id]||lib.actions.idle,p={...zero(),...lib.neutral}
    p.eyes=false;p.mouth=0;p.lid=0;p.voice=[0,0,0]
    function face(layer,age){
@@ -153,6 +154,16 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  if(surface)tracks.push('hairFlow')
  const linked=surface&&sleeveSimulator&&model.scarfB?.stance?.footPlant
  if(linked)tracks.push('spineFlow')
+ const plans=new Map()
+ function keyed(id,t){
+   const p=authored(id,t)
+   if(linked){
+     const action=lib.actions[id]
+     if(!plans.has(id))plans.set(id,anticipation.plan(action,time=>authored(id,time),lib.neutral))
+     p.preparation=anticipation.at(plans.get(id),action,t)
+   }
+   return p
+ }
  // Each sleeve mode stores relative displacement, velocity, and its
  // previous goal. Neutralize motion at loop boundaries, never the goal.
  function settleSleeves(p,amount){
@@ -388,6 +399,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        p.halo=blend.origin.halo*out+targetHalo*(1-out)
        if(out>0)p.orbit=clamp(blend.origin.orbit+.12*blend.speed.orbit*(1-(1-u)**3),0,1)
      }
+     if(blend)anticipation.transfer(p,blend,t)
      if(blend)rhythm.transfer(p,blend,t)
      if(live)transition.apply(blend.route,p,live,t,model.limits)
      if(blend)p.stride=footwork.advance(blend.stepTrack,continuous?t:t+held,stride)
@@ -423,6 +435,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
          const goal=pose(id,t)
          if(u>=1)return goal
          const p=integrated(t)
+         if(p.preparation)p.preparation=p.preparation.map((v,i)=>v+(goal.preparation[i]-v)*s)
          for(const k of channels)p[k]+=(goal[k]-p[k])*s
          for(const k of tracks)p[k]=p[k].map((x,i)=>x+(goal[k][i]-x)*s)
          return p

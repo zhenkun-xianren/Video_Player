@@ -64,7 +64,7 @@ async function main(){
    for(const i of [0,1]){
      const left=i*600
      g.fillStyle=i?'#94274f':'#665167';g.textAlign='left'
-     g.font='bold 22px StudioText';g.fillText(i?'V0.8.8':'V0.8.7',left+25,41)
+     g.font='bold 22px StudioText';g.fillText(i?'V0.8.9':'V0.8.8',left+25,41)
      g.font='22px StudioText';g.fillText(i?'B · 肩胛与锁骨':'B · 调整前',left+152,41)
      g.textAlign='right';g.font='18px StudioText';g.fillStyle='#745468'
      g.fillText(i?(sustained?phaseLabel:hair?'发梢与袖口':sleeves?'衣袖惯性':fingers?caption:s.base==='greet'?'松开围巾，抬手问候':cues[s.phase]):t.toFixed(2)+' s',left+575,40)

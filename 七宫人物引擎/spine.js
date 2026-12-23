@@ -59,7 +59,11 @@ function support(p,offset){
 // The lumbar transform touches the pelvis at the hip and the rib cage
 // at the lower ribs. Keep the authored waist counter-turn inside it.
 function project(model,p,load,original,translate,mul,about,xy){
- const [chest,flex,lumbar,bank,shift]=p.spineFlow
+ // Add a short, authored-clock effort to the damped shoulder response.
+ // The support gate below applies to both before solving legs and arms.
+ const lead=p.preparation
+ const [chest,flex,lumbar,bank,shift]=lead?
+   lead.slice(0,5).map((v,i)=>v+p.spineFlow[i]):p.spineFlow
  const j=model.joints,room=support(p,load.weight-model.scarfB.stance.hip)
  const dx=room*shift,roll=room*bank
  const hip=xy(original,j.hip)

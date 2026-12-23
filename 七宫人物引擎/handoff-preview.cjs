@@ -6,7 +6,7 @@ const {createCanvas,GlobalFonts}=require('@napi-rs/canvas')
 const current=require('./b-local.cjs'),{root}=current
 const version=require('./package.json').version,out=process.env.QG_PREVIEW||path.join(root,'Previews',version)
 async function main(){
- const src=path.resolve(process.argv.slice(2).find(x=>!x.startsWith('--'))||path.join(root,'Work',version,'source-087'))
+ const src=path.resolve(process.argv.slice(2).find(x=>!x.startsWith('--'))||path.join(root,'Work','0.8.8','source-087'))
  assert.equal(require(path.join(src,'package.json')).version,'0.8.7')
  const prev=require(path.join(src,'b-local.cjs'))
  const models=await Promise.all([prev.read(),current.read()])
