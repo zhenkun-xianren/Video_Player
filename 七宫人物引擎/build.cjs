@@ -13,10 +13,10 @@ for(const [name,info] of Object.entries(metadata.layers)){
 const inline='window.ASSETS='+JSON.stringify({lib,model:metadata,data}).replace(/</g,'\\u003c')+';\n'
 const take=require('./take.cjs').take()
 const baked='window.QG_TAKE='+JSON.stringify({track:take.track,wav:take.bytes.toString('base64')}).replace(/</g,'\\u003c')+';\n'
-const core='window.QG_CURL_MAP='+JSON.stringify(require('./curl-map.json'))+';\n'+['leg-chain.js','footwork.js','posture.js','facial.js','bunches.js','portrait.js','locks.js','speech.js','skin.js','hand.js','kinematics.js','cloth.js','prosody.js','japanese.js','collision.js','hair-contact.js','gaze.js','sustain.js','action-layers.js','transition.js','rhythm.js','coordination.js','reach-plane.js','spatial.js','spine.js','anticipation.js','engine.js','sleeve-contact.js','curl-contact.js','b-hair.js','arm-limits.js','avoidance.js','arm-depth.js','action-kit.js','gesture-pose.js','cape-opening.js','shoulder-girdle.js','scarf-b.js','conversation.js'].map(get).join(';\n')
+const core='window.QG_CURL_MAP='+JSON.stringify(require('./curl-map.json'))+';\n'+['leg-chain.js','footwork.js','posture.js','facial.js','bunches.js','portrait.js','locks.js','speech.js','skin.js','hand.js','kinematics.js','cloth.js','prosody.js','japanese.js','collision.js','hair-contact.js','sight.js','gaze.js','sustain.js','action-layers.js','transition.js','rhythm.js','coordination.js','reach-plane.js','spatial.js','spine.js','anticipation.js','engine.js','sleeve-contact.js','curl-contact.js','b-hair.js','arm-limits.js','avoidance.js','arm-depth.js','action-kit.js','gesture-pose.js','cape-opening.js','shoulder-girdle.js','scarf-b.js','conversation.js'].map(get).join(';\n')
 // Workshop examples do not register any test actions in the live player.
 const examplesPack=require('./action-examples.json')
-const bundled={...examplesPack,actions:[...require('./anticipation-examples.json').actions,...examplesPack.actions]}
+const bundled={...examplesPack,actions:[...require('./sight-examples.json').actions,...require('./anticipation-examples.json').actions,...examplesPack.actions]}
 const missing=bundled.actions.filter(a=>!Object.hasOwn(lib.actions,a.id))
 const demo=missing.length?require('./action-kit.js').install(require('./scarf-b.js'),metadata,lib,{...bundled,actions:missing}):{model:metadata,lib}
 const workshop='window.ASSETS='+JSON.stringify({lib:demo.lib,model:demo.model,data}).replace(/</g,'\\u003c')+';'
@@ -31,9 +31,9 @@ const html=get('index.template.html').replace('/*STYLE*/',()=>get('studio.css')+
 fs.mkdirSync(out,{recursive:true})
 // This bundle goes to the desktop chat page. It contains no demo recording.
 fs.writeFileSync(path.join(out,'daily-live.js'),[inline.replace('window.ASSETS','window.QG_DAILY'),core,get('daily-live.js')].join(';\n'))
-fs.mkdirSync(path.join(root,'Motions/v8.9'),{recursive:true})
-fs.writeFileSync(path.join(root,'Motions/v8.9/conversation.wav'),require('./conversation.js').pad(take.bytes))
-fs.writeFileSync(path.join(root,'Motions/v8.9/motions.json'),JSON.stringify(lib,null,2)+'\n')
+fs.mkdirSync(path.join(root,'Motions/v8.10'),{recursive:true})
+fs.writeFileSync(path.join(root,'Motions/v8.10/conversation.wav'),require('./conversation.js').pad(take.bytes))
+fs.writeFileSync(path.join(root,'Motions/v8.10/motions.json'),JSON.stringify(lib,null,2)+'\n')
 fs.copyFileSync(path.join(__dirname,'daily-rig.json'),path.join(model,'daily-rig.json'))
 fs.writeFileSync(path.join(out,'七宫动作工坊.html'),html)
 if(!process.env.QG_STAGE)fs.writeFileSync(path.join(root,'七宫动作工坊.html'),html)

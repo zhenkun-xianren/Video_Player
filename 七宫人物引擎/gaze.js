@@ -4,6 +4,7 @@
 // small screen-space offset. Zero means looking at the viewer.
 ;(function(global){
 'use strict'
+const sight=typeof module==='object'?require('./sight.js'):global.QigongSight
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
 const ease=x=>{x=clamp(x);return x*x*x*(10+x*(-15+6*x))}
 const cues={
@@ -40,6 +41,11 @@ function transition(p,blend,t){
  const seconds=.23
  if(t>=seconds)return
  const u=t/seconds,weight=ease(u)
+ for(const key of ['sightX','sightY'])if(key in p){
+   const src=blend.origin[key],prior=blend.prior[key]
+   const v=clamp((src-prior)/blend.dt,-7,7)
+   p[key]=clamp(src+(p[key]-src)*weight+v*t*(1-u)**3,-1,1)
+ }
  p.focus=p.focus.map((goal,j)=>{
    const src=blend.origin.focus[j],prev=blend.prior.focus[j]
    const speed=clamp((src-prev)/blend.dt,-7,7)
@@ -49,9 +55,9 @@ function transition(p,blend,t){
 }
 // Use the actual index after wrist and finger solving. Until it unfolds,
 // anticipate the destination instead of following the hand off the collar.
-function solve(q,indexTip,base){
+function ray(q,indexTip,base){
  const p=q.pose,[a,b,c,d,u,v]=q.head
- if(!p.focus)return p.feeling?p.feeling.slice(4,6):[0,0]
+ if(!p.focus)return [0,0,0]
  const [point,left,right,x,y]=p.focus
  const cx=241*a+114*c+u,cy=241*b+114*d+v
  let dx=x,dy=y,follow=0
@@ -67,13 +73,23 @@ function solve(q,indexTip,base){
  if(point)add(indexTip.map((v,i)=>v+2.6*(v-base[i])),point,1,true)
  add(q.left[3],left,1,false)
  add(q.points[5],right,-1,false)
+ return [dx,dy,follow]
+}
+function solve(q,indexTip,base){
+ const p=q.pose,[a,b,c,d]=q.neckB||q.head
+ if(!p.focus)return p.feeling?p.feeling.slice(4,6):[0,0]
+ let [dx,dy,follow]=q.eyeRay||ray(q,indexTip,base)
  // Small counter-motion preserves eye contact while the torso turns.
- // Never infer gaze from a repeating clock or change the head trajectory.
+ // The counter-rotation is only for the eyes, never a new body target.
  const lock=clamp(1-follow)
  dx-=lock*(.037*p.turn+.005*(p.weight+p.lean))
  dy-=lock*.024*p.bow
  // A spatial target takes precedence over the torso counter-rotation.
  // User-directed gaze (viewer or pointer) still has final authority.
+ if(p.sightX||p.sightY){
+   const x=p.sightX||0,y=p.sightY||0,release=1-ease(Math.hypot(x,y)/.48)
+   dx=x+release*dx;dy=y+release*dy
+ }
  if(p.attention){
    const [x,y,w]=p.attention
    dx+=(x-dx)*w;dy+=(y-dy)*w
@@ -89,25 +105,7 @@ function solve(q,indexTip,base){
  const norm=Math.max(1,Math.hypot(horizontal,vertical))
  return [horizontal/norm,vertical/norm]
 }
-// Preview-only pointer response. Exact exponential smoothing is independent
-// of the display rate. No screen, camera or device data is requested.
-function preview(){
- let current=[0,0,0],goal=[0,0,0]
- return {
-   aim(x,y,weight=1){
-     const k=Math.max(1,Math.hypot(x,y))
-     goal=[x/k,y/k,weight]
-   },
-   reset(){current=goal=[0,0,0]},
-   advance(dt){
-     const w=-Math.expm1(-Math.max(0,dt)*16)
-     current=current.map((v,i)=>Math.abs(v-goal[i])<.0005?goal[i]:v+(goal[i]-v)*w)
-   },
-   get moving(){return current.some((v,i)=>v!==goal[i])},
-   get value(){return current.slice()}
- }
-}
-const api={at,transition,solve,preview}
+const api={at,transition,solve,ray,preview:sight.preview}
 if(typeof module==='object')module.exports=api
 else global.QigongGaze=api
 })(globalThis)

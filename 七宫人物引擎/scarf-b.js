@@ -5,6 +5,7 @@
 const isNode=typeof module==='object'
 const gesture=isNode?require('./gesture-pose.js'):global.QigongGesturePose
 const base=isNode?require('./engine.js'):global.Qigong
+const gaze=isNode?require('./gaze.js'):global.QigongGaze
 const portrait=isNode?require('./portrait.js'):global.QigongPortrait
 const skin=isNode?require('./skin.js'):global.QigongSkin
 const hair=isNode?require('./hair-contact.js'):global.QigongHairContact
@@ -301,6 +302,15 @@ function fitArms(model,q){
  q.left=finish(left)
  q.points=[...q.points.slice(0,2),...finish(right)]
  q.pose=p
+ // Read the fitted fingertip only once. This direction drives the eyes
+ // on this frame, and the delayed neck response on the next solver tick.
+ if(p.focus&&(p.focus[0]||p.focus[1]||p.focus[2])){
+   const index=q.leftHand.joints.find(j=>j.name==='index')
+   const finger=v=>hand.world(model,q.handL,v,'L')
+   q.eyeRay=gaze.ray(q,finger(index.world.at(-1)),finger(index.world[0]))
+   q.gaze=gaze.solve(q)
+   portrait.solve(q,p,tr,mul,about)
+ }
  const tip=kit.probe(model,q.hand,q.rightHand,'R','index')
  q.grip={weight:grip*kit.proximity(tip,anchor),targets:[anchor],digits:q.rightHand}
  return q

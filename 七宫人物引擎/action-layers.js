@@ -9,7 +9,7 @@ const zones={
  armR:['armDepthR','hairDepthR','clavR','upper','fore','palm','fanR','palmTurn','palmPitch','cup','thumbBend','indexBend','middleBend','ringBend','littleBend','Bwave','Boffer','Bbrace','Bchat'],
  armL:['armDepthL','hairDepthL','clavL','upperL','foreL','palmL','fanL','palmTurnL','palmPitchL','cupL','thumbBendL','indexBendL','middleBendL','ringBendL','littleBendL','pinL','reachDepthL','Bear','Bchin','Bshow'],
  feet:['stride','heelR','heelL'],
- face:[]
+ face:['sightX','sightY']
 }
 for(const side of ['R','L'])for(const key of ['poseArm','raiseArm','foldArm','bendHand','upperSpan','lowerSpan','inward'])zones['arm'+side].push(key+side)
 zones.body.push('halo','orbit')

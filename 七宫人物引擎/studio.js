@@ -40,7 +40,7 @@ const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
 // View-relative cursor coordinates keep both parts of the portrait close-up
 // usable. Only pointer mode reads the pointer over this canvas.
 const tracking=QigongGaze.preview()
-let gaze=[0,0],pointer=null,framing=null
+let gaze=[0,0],sightPose=null,pointer=null,framing=null
 function aim(){
  const mode=$('gaze').value
  if(mode!=='pointer'||!pointer||!framing){
@@ -188,7 +188,7 @@ function redraw(){
  const weight=speechRamp*speechRamp*(3-2*speechRamp)
  if(dubbed)delivery=cue?cue.delivery:driver.motion(player.age,model.joints)
  deliveryGain=dubbed?deliveryMix*deliveryMix*(3-2*deliveryMix)*(cue?cue.gain:1):tailStart*QigongProsody.release(tailAge)
- const p=engine.decorate(raw,cue?.elapsed??player.elapsed,{...state,wind,breeze,look:tracking.value,
+ const p=engine.decorate(raw,cue?.elapsed??player.elapsed,{...state,wind,breeze,look:tracking.value,tracking:tracking.flow,
     speechMix:weight,release,delivery,deliveryGain,articulation:cue?cue.voice:dubbed?driver.sample(player.age):null})
  caption(cue?clock-dialogue.lead:player.age)
  voice=p.voice
@@ -213,6 +213,7 @@ function redraw(){
  const eye=Qigong.xy(frame.head,[241,114])
  const centrePx=g.getTransform().transformPoint({x:eye[0],y:eye[1]})
  gaze=frame.gaze
+ sightPose={tilt:frame.pose.tilt,turn:frame.pose.turn,bow:frame.pose.bow,neck:frame.points[1],hip:frame.spine?.hip}
  framing={x:centrePx.x/canvas.width,y:centrePx.y/canvas.height,cut:split/720}
  if(pointer)aim()
  if(portrait){
@@ -493,7 +494,7 @@ function frame(now){
  if(dirty)redraw()
  requestAnimationFrame(frame)
 }
-window.inspectPose=()=>({variant:model.scarfB?'B':'A',renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,actionContacts,hairContacts,detail,portrait,footView,footSupport,wind,breeze,expression:$('expression').value,side,grip,id:holding||(rehearsing?'conversation':player.id),held:sceneState()?.held??player.held,phase:sceneState()?.phase,age:current(),duration:duration(),paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(sceneState()?.raw??player.sample()),...config()})
+window.inspectPose=()=>({variant:model.scarfB?'B':'A',renderer,dubbed,deliveryGain,brow:(delivery?.brow||0)*deliveryGain,bow:(delivery?.bow||0)*deliveryGain,audioTime:audio.currentTime,audioPaused:audio.paused,subtitle:lastLine?.[3]||'',voice,speechRamp,gaze,sightPose,gazeMode:$('gaze').value,tracking:tracking.moving,contacts,actionContacts,hairContacts,detail,portrait,footView,footSupport,wind,breeze,expression:$('expression').value,side,grip,id:holding||(rehearsing?'conversation':player.id),held:sceneState()?.held??player.held,phase:sceneState()?.phase,age:current(),duration:duration(),paused,repeat,speed,backdrop,hand:hands.id,handMoving:hands.moving,raw:hands.sample(sceneState()?.raw??player.sample()),...config()})
 layout();changeView('dawn');choose('idle',true);$('loading').hidden=true
 requestAnimationFrame(frame)
 })().catch(e=>{document.getElementById('loading').textContent='加载失败，'+e.message;console.error(e)})

@@ -1,6 +1,16 @@
-# 七宫动作工坊 V0.8.9
+# 七宫动作工坊 V0.8.10
 
-## 起势与收势
+## 视线、头部与身体联动
+
+双击 `D:\QigongStudio\七宫动作工坊.html`，在「动作扩展」里播放「看向右侧再回正」「短暂扫视与停留」「左右换目标」。也可以暂停后在「视线」中选「跟随指针」，把鼠标停在画面两侧，观察眼睛、头部和肩膀如何跟随。移出画面回正，选「随动作」恢复原编排。
+
+- `sight.js` 以 120 Hz 计算颈部和躯干的阻尼响应。短扫视只带动少量头部运动，较大且持续的注视才带动胸肩和重心。动作中断时保留头部、身体的位置和速度，拖动进度条可重现同一姿势。
+- B 款手势在手臂和手指约束完成后取注视方向。空间接触已控制视线时，自动跟随幅度相应降低。跨步时保留支撑脚。继续使用原画和二维骨架，头部用侧倾、俯仰及颈根位移表现转向。
+- 动作包提供 `sightX` 和 `sightY`，归入「表情和视线」分区。三个示例的曲线在 `sight-examples.json`。原始手势、语音、脚步及表情曲线沿用上版。
+- `node sight-check.cjs` 检查先后顺序、扫视、左右切换、脚底、保持、打断和帧率。构建后用 `node sight-ui-check.cjs` 验证离线工坊和指针。用 `node sight-preview.cjs` 生成全身、面部与读数同步的无声演示。为方便观察眼神，演示关闭自动眨眼和呼吸，日常使用保留原设置。
+- 上版保存在 `Previews/0.8.9/七宫动作工坊.html`。日语同步模式加 `&rig=089` 可回退。
+
+## V0.8.9 的起势与收势
 
 双击 `D:\QigongStudio\七宫动作工坊.html`，点击「动作扩展」，可直接播放「抬手前先移重心」「转身看向一侧」「低头再回稳」。示例供工坊演示，桌面对话沿用原动作列表。
 
@@ -493,7 +503,7 @@ node render.cjs --sheet
 # 仅在首次创建分层稿且输出文件不存在时运行 node openraster.cjs
 ```
 
-本地依赖使用陪伴桌面版的 Python 环境、Piper 日语模型和参考音色。可通过 QG_LIP_TOOLS 与 QG_VOICE_ROOT 指定对齐包和语音资源目录。如需复现对照，先把 Motions/v8.4 的 japanese.wav 和 japanese.json 复制到 Motions/v8.9，跳过生成台词的步骤。重新执行 japanese_demo.py 会生成新的一对文件，之后需重建网页和视频。
+本地依赖使用陪伴桌面版的 Python 环境、Piper 日语模型和参考音色。可通过 QG_LIP_TOOLS 与 QG_VOICE_ROOT 指定对齐包和语音资源目录。如需复现对照，先把 Motions/v8.4 的 japanese.wav 和 japanese.json 复制到 Motions/v8.10，跳过生成台词的步骤。重新执行 japanese_demo.py 会生成新的一对文件，之后需重建网页和视频。
 
 已有 `Originals/Program5-v1` 时跳过 snapshot。prepare 校验原始归档和共同待机帧，输出 Models/Daily-v4.5。b-assets 再编译 B 款图层。build 生成自包含 HTML 和 Motions/v7.23。环境变量 QG_STAGE 为 1 时仅生成分版预览。
 
@@ -549,7 +559,7 @@ node render.cjs --sheet
 | check.cjs | 轮廓与接缝、裁切、动作打断和快速切换 |
 | browser-test.cjs | 离线页面、手型、骨骼、接触、特写、打断、视口和 WebGL2 与软件绘制的差异 |
 
-报告位于 `Reports/0.8.9`。浏览器可通过 CHROME_PATH 指定，打开网页时加 `?cpu` 强制软件绘制。FFMPEG 环境变量用于指定支持 libx264 的可执行文件。执行 `node render.cjs --sheet` 可导出四种姿势的并排画面。执行 `node render.cjs --steps` 可导出全身与换步特写，字幕区位于鞋子下方。执行 `node render.cjs --portrait` 可生成全身和手势特写并排的带字幕视频。执行 `node compare.cjs <V0.8.8 源码目录>` 可生成同一音轨的新旧版对照。对照要求两个版本的 WAV 和音素表完全相同。加上 `--hair` 可导出 16 秒发束联动半速特写。加上 `--reentry` 可导出 13 秒打断衔接静音对照。加上 `--sustain` 可导出 16 秒长对话静音对照。加上 `--sleeves` 可导出 16 秒的披肩与袖口半速特写。加上 `--fingers` 可导出 8 秒静音半速手部特写，原片时间为 4.25 至 5.55 秒和 10 至 12.7 秒。加上 `--arc` 可导出 4.1 至 6.1 秒的双侧上半身特写。以每秒 60 次采样重新求解，按每秒 30 帧静音播放。
+报告位于 `Reports/0.8.10`。浏览器可通过 CHROME_PATH 指定，打开网页时加 `?cpu` 强制软件绘制。FFMPEG 环境变量用于指定支持 libx264 的可执行文件。执行 `node render.cjs --sheet` 可导出四种姿势的并排画面。执行 `node render.cjs --steps` 可导出全身与换步特写，字幕区位于鞋子下方。执行 `node render.cjs --portrait` 可生成全身和手势特写并排的带字幕视频。执行 `node compare.cjs <V0.8.9 源码目录>` 可生成同一音轨的新旧版对照。对照要求两个版本的 WAV 和音素表完全相同。加上 `--hair` 可导出 16 秒发束联动半速特写。加上 `--reentry` 可导出 13 秒打断衔接静音对照。加上 `--sustain` 可导出 16 秒长对话静音对照。加上 `--sleeves` 可导出 16 秒的披肩与袖口半速特写。加上 `--fingers` 可导出 8 秒静音半速手部特写，原片时间为 4.25 至 5.55 秒和 10 至 12.7 秒。加上 `--arc` 可导出 4.1 至 6.1 秒的双侧上半身特写。以每秒 60 次采样重新求解，按每秒 30 帧静音播放。
 
 ## 编辑工程和版本
 
@@ -564,4 +574,4 @@ node performance.cjs
 
 Krita 可打开 Art/Daily-v4.5 下的分层 ORA。Blender 工程在 Animation/Daily-v6.6，含 660 帧、日语音轨、两只手的形态键和内嵌纹理。Blender 使用已求解的姿势，编辑器中没有实时接触约束，轮廓采样会有差异。编辑后的图层需手动同步再构建网页。
 
-源码位于 `feature/character-system` 分支，标签为 `character-v0.8.9`。原画归档、模型、工程和视频保留在本机资源库。
+源码位于 `feature/character-system` 分支，标签为 `character-v0.8.10`。原画归档、模型、工程和视频保留在本机资源库。

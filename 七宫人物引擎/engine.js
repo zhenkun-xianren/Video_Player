@@ -21,6 +21,7 @@ const rhythm=typeof module==='object'?require('./rhythm.js'):global.QigongRhythm
 const transition=typeof module==='object'?require('./transition.js'):global.QigongTransition
 const layers=typeof module==='object'?require('./action-layers.js'):global.QigongActionLayers
 const hairContact=typeof module==='object'?require('./hair-contact.js'):global.QigongHairContact
+const sight=typeof module==='object'?require('./sight.js'):global.QigongSight
 const gaze=typeof module==='object'?require('./gaze.js'):global.QigongGaze
 const rad=Math.PI/180
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
@@ -153,7 +154,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  if(sleeveSimulator)tracks.push('sleeveFlow')
  if(surface)tracks.push('hairFlow')
  const linked=surface&&sleeveSimulator&&model.scarfB?.stance?.footPlant
- if(linked)tracks.push('spineFlow')
+ if(linked)tracks.push('spineFlow','sightFlow')
  const plans=new Map()
  function keyed(id,t){
    const p=authored(id,t)
@@ -173,12 +174,13 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  function secondary(seed){
    const sleeves=sleeveSimulator?.(model,hz,seed)
    const trunk=linked?spine.simulator(hz,seed):null
+   const attention=linked?sight.simulator(hz,seed):null
    // The hair and cloth springs need the displacement of the solved
    // torso. Subtract the rest calibration, including on the first
    // sample after interruption, to keep the inertia continuous.
    function moving(p){
      if(!transfers)return p
-     p=spatial.prepare(model,p)
+     p=sight.apply(model,spatial.prepare(model,p))
      const load=posture.balance(model,p)
      let {weight,lean,roll,drop}=load
      const rest=model.scarfB.stance
@@ -196,7 +198,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    const hair=portrait.simulator(model.joints,hz,bodySeed),fabric=cloth.simulator(hz,bodySeed)
    const contact=collision.simulator(model,hz,seed),compression=(surface||hairContact).simulator(model,hz,seed)
    return p=>{
-     if(trunk)p={...p,spineFlow:trunk.state}
+     if(trunk)p={...p,spineFlow:trunk.state,sightFlow:attention.state}
      const body=moving(p),locks=hair(body),angles=fabric(body)
      // Estimate contacts without the user-controlled breeze. The final
      // pass samples the real hair, collar and scarf positions again.
@@ -210,7 +212,11 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        // B calibrates the head and fits both hands during the sleeve
        // step. Sample hair only after those final contact constraints.
        result.sleeveFlow=sleeves(free)
-       if(trunk)result.spineFlow=trunk.step(free.girdle)
+       if(trunk){
+         result.spineFlow=trunk.step(free.girdle)
+         const ray=free.eyeRay||p.focus?.slice(3,5)
+         result.sightFlow=attention.step(...sight.target(p,ray))
+       }
        result.hairLoad=compression(free)
        result.hairFlow=compression.flow()
      }else{
@@ -221,6 +227,11 @@ function create(model,lib,sleeveSimulator=null,surface=null){
      return result
    }
  }
+ function focusAt(source){
+   if(!source.action.expression)return gaze.at(source.action,source.t)
+   const keys=source.action.expression.keys
+   return [0,0,0,interpolate(keys,source.t,5),interpolate(keys,source.t,6)]
+ }
  function follow(id){
    const values=[],d=lib.actions[id].duration
    const modes=[[15,.61],[11,.66],[18,.74]]
@@ -228,6 +239,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    const state=response.map(()=>[0,0]),simulate=secondary()
    function step(i){
      const t=i/hz,p=keyed(id,t)
+     if(linked)p.focus=focusAt(layers.faceAt(lib,id,t))
      // Critically damped joint followers sampled at a fixed rate. Time
      // scrubbing and exported clips share the same precomputed corrections.
      const load=motion.balance(model,p)
@@ -247,12 +259,13 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        x[j]+=v[j]/hz
        return (x[j]-drive[j])*fade
      }).concat(corrections)
-     const {locks,fabric,pressure,hairLoad,hairFlow,sleeveFlow,spineFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
+     const {locks,fabric,pressure,hairLoad,hairFlow,sleeveFlow,spineFlow,sightFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
      const tail=xs=>xs.map(x=>x*fade||0)
      const row={joints,locks:tail(locks),fabric:tail(fabric),pressure:tail(pressure),hairLoad:tail(hairLoad)}
      if(sleeveFlow)row.sleeveFlow=sleeveFlow
      if(hairFlow)row.hairFlow=tail(hairFlow)
      if(spineFlow)row.spineFlow=tail(spineFlow)
+     if(sightFlow)row.sightFlow=tail(sightFlow)
      values.push(settleSleeves(row,fade))
    }
    const last=Math.ceil(hz*d)
@@ -293,11 +306,10 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    if(source.id==='demo'&&phase<2.1)p.openGreeting=true
    p.face=source.id==='demo'&&phase<2.1?faceRig.welcome(phase,2.1):faceRig.at(source.action,source.t)
    p.feeling=portrait.expression(source.action,source.t,lib)
-   p.focus=gaze.at(source.action,source.t)
+   p.focus=focusAt(source)
    if(source.action.expression){
      const {keys}=source.action.expression
      const m=p.feeling=Array.from({length:8},(_,i)=>interpolate(keys,source.t,i+1))
-     p.focus=[0,0,0,m[4],m[5]]
      p.face=[0,0,Math.max(0,m[0]*.8),Math.max(0,m[2]),Math.abs(m[1]),Math.max(0,m[7])]
      m[7]=0 // Catchlight is independent of deliberate eyelid closure.
    }
@@ -351,6 +363,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        speech.transition(p,blend,t)
        const pin=model.contact.channel,incoming=p[pin],s=u*u*(3-2*u)
        if(u<1)for(const k of channels){
+         if(k==='sightX'||k==='sightY')continue
          const start=lib.neutral[k]??0
          // Bring in an already moving destination without adding two
          // full arm swings. Carry the outgoing tangent through the cut.
@@ -586,6 +599,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
    if(sleeveSimulator)p.sleeveMotion=settings.sleeveMotion!==false
    p.hairCollision=settings.hairCollision!==false
    if(settings.look)p.look=settings.look
+   if(settings.tracking)p.tracking=settings.tracking
 
    const mix=settings.speechMix??Number(!!settings.speaking)
    if(settings.speaking)p.mouth=lip(t)
@@ -683,7 +697,7 @@ function trunkMatrix(model,p,{weight,lean,drop}){
 // The pressure predictor only needs the moving sleeve, legs and coat. The
 // final pass also solves the opposite hand's contact with the bow.
 function skeleton(model,raw,predict=false){
- let p=spatial.prepare(model,raw)
+ let p=sight.apply(model,spatial.prepare(model,raw))
  const j=model.joints,[nx,ny]=j.neck
  const load=posture.balance(model,p),original=trunkMatrix(model,p,load)
  const link=p.spineFlow&&model.scarfB?.stance?.footPlant?
