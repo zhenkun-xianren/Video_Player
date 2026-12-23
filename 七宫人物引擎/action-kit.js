@@ -6,7 +6,6 @@ const node=typeof module==='object'
 const armLimits=node?require('./arm-limits.js'):global.QigongArmLimits
 const rhythm=node?require('./rhythm.js'):global.QigongRhythm
 const layers=node?require('./action-layers.js'):global.QigongActionLayers
-const faceTurn=node?require('./face-turn.js'):global.QigongFaceTurn
 const skin=node?require('./skin.js'):global.QigongSkin
 const hand=node?require('./hand.js'):global.QigongHand
 const own=(obj,key)=>Object.hasOwn(obj,key)
@@ -30,7 +29,7 @@ function anchor(model,q,name){
    if(!cache.has(name))cache.set(name,skin.pin(model,cfg.layer,cfg.at))
    return cache.get(name)(q)
  }
- const [x,y]=cfg.bone==='head'?faceTurn.local(q.faceTurn,cfg.at):cfg.at
+ const [x,y]=cfg.at
  if(cfg.joint==='elbowL')return [q.left[1][0]+x,q.left[1][1]+y]
  const [a,b,c,d,u,v]=q[cfg.bone]
  return [a*x+c*y+u,b*x+d*y+v]
@@ -164,6 +163,9 @@ function compile(model,lib,pack){
      append(start,key)
    }
    for(const [channel,keys]of Object.entries(a.tracks??{})){
+     // V0.8.11–13 packs can include a yaw track. Keep the source recipe
+     // for dependency matching, but never bind that track to the rig.
+     if(channel==='faceYaw')continue
      check(own(model.limits,channel)&&!channel.startsWith('kitContact'),id+' 未知关节 '+channel)
      track(channel,keys)
    }
@@ -188,6 +190,10 @@ function compile(model,lib,pack){
        lib.channels.push(channel);model.limits[channel]=[0,1]
      }
      track(binding.channel,c.keys,c.hand)
+   }
+   // A legacy yaw-only clip remains a timed hold in a longer sequence.
+   if(!parts.length&&!faces.length&&a.tracks&&own(a.tracks,'faceYaw')){
+     track('tilt',[[0,0],[duration,0]])
    }
    check(parts.length||faces.length,id+' 缺少动作内容')
    pending.delete(id)

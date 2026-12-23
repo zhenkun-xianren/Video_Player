@@ -49,12 +49,6 @@ async function check(){
      pose({...idle,tilt,roll,lean,bow,voice:[.8,0,1]},'range '+[tilt,roll,lean,bow]);stats.limits++
    }
  }
- // Exercise the full yaw limit separately from pitch, then together.
- for(const faceYaw of [-1,1])for(const tilt of [...limits.tilt,0]){
-   for(const bow of [...limits.bow,0]){
-     pose({...idle,faceYaw,tilt,bow,voice:[.87,.42,.94]},'yaw '+[faceYaw,tilt,bow]);stats.limits++
-   }
- }
  for(const [id,clip]of Object.entries(lib.actions)){
    stats.clips.push(id)
    for(let i=0;i<=8;i++){

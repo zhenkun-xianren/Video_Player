@@ -23,11 +23,11 @@ async function test(){
    assert(Math.min(q.groundR.lift,q.groundL.lift)<1e-7)
    if(id==='listen'){
      assert.equal(q.pose.Bear,1)
-     stats.contactError=Math.max(stats.contactError,dist(q.left[3],rig.xy(q.head,require('./face-turn.js').local(q.faceTurn,[304,128]))))
+     stats.contactError=Math.max(stats.contactError,dist(q.left[3],rig.xy(q.head,[304,128])))
    }else{
      assert.equal(q.pose.Bchin,1)
      const [x,y]=q.left[1]
-     stats.contactError=Math.max(stats.contactError,dist(anchor(q,'L'),rig.xy(q.head,require('./face-turn.js').local(q.faceTurn,[250,146]))),
+     stats.contactError=Math.max(stats.contactError,dist(anchor(q,'L'),rig.xy(q.head,[250,146])),
        dist(anchor(q,'R'),[x-3,y-5]))
    }
  }

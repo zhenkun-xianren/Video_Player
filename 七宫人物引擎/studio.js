@@ -213,7 +213,7 @@ function redraw(){
  const eye=Qigong.xy(frame.head,[241,114])
  const centrePx=g.getTransform().transformPoint({x:eye[0],y:eye[1]})
  gaze=frame.gaze
- sightPose={yaw:frame.faceTurn?.degrees||0,tilt:frame.pose.tilt,turn:frame.pose.turn,bow:frame.pose.bow,neck:frame.points[1],hip:frame.spine?.hip}
+ sightPose={tilt:frame.pose.tilt,turn:frame.pose.turn,bow:frame.pose.bow,neck:frame.points[1],hip:frame.spine?.hip}
  framing={x:centrePx.x/canvas.width,y:centrePx.y/canvas.height,cut:split/720}
  if(pointer)aim()
  if(portrait){

@@ -10,9 +10,7 @@ const smooth=(x,a,b)=>{
 }
 const speech=typeof module==='object'?require('./speech.js'):global.QigongSpeech
 const portrait=typeof module==='object'?require('./portrait.js'):global.QigongPortrait
-const faceTurn=typeof module==='object'?require('./face-turn.js'):global.QigongFaceTurn
 const facial=k=>portrait.bunches.has(k)||k==='head'||k==='blink'||k.startsWith('mouth')
-const lit=k=>facial(k)||k==='neckB'
 const blouse=k=>k==='underR'||k==='underL'||k==='sleeveR'||k==='sleeveL'
 const has=k=>k==='capeLining'||k==='neckB'||blouse(k)||facial(k)||['tailB','legR','legL','coat','bodice','upperR','foreR','foreL','upperL','capeL'].includes(k)
 function weights(k,x,y,joints,splitTails=false){
@@ -158,8 +156,6 @@ function mesh(model,k){
    const u=xs[i],v=ys[j]
    const influences=Object.entries((model.scarfB?scarfWeights:weights)(k,u,v,model.joints)).filter(([,w])=>w>1e-9)
    verts.push([u,v,influences,model.scarfB&&(k==='coat'||k==='bodice'||k==='tailB'||blouse(k))?k:null])
-   if(model.scarfB&&facial(k))verts.at(-1)[6]=faceTurn.bind(u,v)
-   if(k==='neckB'&&model.scarfB)verts.at(-1)[6]=faceTurn.underJaw(model.scarfB,u,v)
    // Use the calibrated neutral position of each painted thigh point.
    // Keep the hem and the knee crease smoothly bound to their neighbours.
    if(model.scarfB?.stance?.footPlant&&(k==='legR'||k==='legL')){
@@ -176,15 +172,11 @@ function mesh(model,k){
  cache[k]={verts,tri}
  return cache[k]
 }
-function bind([x,y,influences,part,patch,thigh,relief],q){
+function bind([x,y,influences,part,patch,thigh],q){
  let u=0,v=0
  for(const [key,weight] of influences){
    const a=q[key]
    u+=weight*(a[0]*x+a[2]*y+a[4]);v+=weight*(a[1]*x+a[3]*y+a[5])
- }
- if(relief&&q.faceTurn){
-   const [dx,dy]=faceTurn.shift(relief,q.faceTurn),m=q.head
-   u+=m[0]*dx+m[2]*dy;v+=m[1]*dx+m[3]*dy
  }
  if(thigh&&q.legs?.[thigh[0]]?.thigh){
    const [s,w,tx]=thigh,m=q.legs[s].thigh
@@ -364,7 +356,7 @@ function surface(img,model,k){
    for(let i=py;i<low;i++)for(let j=px;j<right;j++)if(src[i*sw+j]>>>24)return true
    return false
  })
- const info={buffer,g,src,sw,sh,dest,dst,tw,th,verts,faces,pts,pad,scale,x,y,model,portrait:!!model.scarfB&&lit(k)}
+ const info={buffer,g,src,sw,sh,dest,dst,tw,th,verts,faces,pts,pad,scale,x,y,model}
  surfaces.set(img,info)
  return info
 }
@@ -410,10 +402,8 @@ function fill(s,a,b,c){
      if(material){
        const gain=1+shade+sx*(i+.5-x)+sy*(h-y)
        const opacity=1-fade-ax*(i+.5-x)-ay*(h-y)
-       // Keep the pink bounce of the painted shadows, including the lower lid.
-       const shadow=s.portrait?Math.min(0,gain-1):0
-       dst[j*tw+i]=Math.min(255,red*(gain-.61*shadow))|(Math.min(255,green*(gain+.12*shadow))<<8)|
-         (Math.min(255,blue*(gain-.14*shadow))<<16)|((alpha*opacity+.5)<<24)
+       dst[j*tw+i]=Math.min(255,red*gain)|(Math.min(255,green*gain)<<8)|
+         (Math.min(255,blue*gain)<<16)|((alpha*opacity+.5)<<24)
        continue
      }
      dst[j*tw+i]=(red|0)|(green<<8)|(blue<<16)|((alpha+.5)<<24)
@@ -422,12 +412,9 @@ function fill(s,a,b,c){
 }
 function draw(g,model,image,k,q){
  if(k==='blink'){
-   image=eyeFrame(model,image,q)
-   if(!q.faceTurn){
-     g.save();g.transform(...q.head)
-     g.drawImage(image,...model.layers.blink.box)
-     g.restore();return
-   }
+   g.save();g.transform(...q.head)
+   g.drawImage(eyeFrame(model,image,q),...model.layers.blink.box)
+   g.restore();return
  }
  if(k==='underL')image=panels.get(image)||image
  const s=surface(image,model,k)
@@ -438,10 +425,6 @@ function draw(g,model,image,k,q){
  for(let i=0;i<s.verts.length;i++){
    const [wx,wy]=bind(s.verts[i],q),pt=s.pts[i]
    if(sleeve)elbowMaterial(k,wx,wy,cloth,pt,4)
-   else if(s.portrait){
-     if(q.faceTurn)faceTurn.material(s.verts[i][6],q.faceTurn,pt,4)
-     else pt.length=4
-   }
    const x=(d*(wx-u)-c*(wy-v))*inv,y=(a*(wy-v)-b*(wx-u))*inv
    pt[0]=Math.round((x-s.x)*s.scale*65536)/65536+s.pad
    pt[1]=Math.round((y-s.y)*s.scale*65536)/65536+s.pad
@@ -483,20 +466,17 @@ function gpuRenderer(model,images){
  in vec2 uv;
  in vec2 fabric;
  uniform sampler2D image;
- uniform bool portraitLight;
 
  out vec4 pixel;
  void main(){
    pixel=texture(image,uv);
-   float shadow=portraitLight?min(0.,fabric.x):0.;
-   pixel.rgb=min(pixel.rgb*(1.+fabric.x+shadow*vec3(-.61,.12,-.14)),vec3(pixel.a));
+   pixel.rgb=min(pixel.rgb*(1.0+fabric.x),vec3(pixel.a));
    pixel*=1.0-fabric.y;
  }`)
  const program=gl.createProgram()
  gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
  gl.useProgram(program)
- const lightFlag=gl.getUniformLocation(program,'portraitLight')
  let lastLid=-1,lastMouth=-1
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
@@ -512,8 +492,7 @@ function gpuRenderer(model,images){
      tri:[[0,1,2],[0,2,3]]
    }
    const vao=gl.createVertexArray();gl.bindVertexArray(vao)
-   const portraitLight=!!model.scarfB&&lit(key)
-   const stride=blouse(key)||portraitLight?4:2
+   const stride=blouse(key)?4:2
    const positions=new Float32Array(verts.length*stride)
    const vb=gl.createBuffer()
    gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,positions.byteLength,gl.DYNAMIC_DRAW)
@@ -524,7 +503,7 @@ function gpuRenderer(model,images){
    gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,0,0)
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(tri.flat()),gl.STATIC_DRAW)
-   return {key,vao,tex,verts,positions,vb,portraitLight,stride,count:3*tri.length}
+   return {key,vao,tex,verts,positions,vb,stride,count:3*tri.length}
  }
  const layers=model.layersOrder.map(([key,link])=>layer(key,link))
  const lookup=new Map(layers.map(entry=>[entry.key,entry]))
@@ -549,8 +528,8 @@ function gpuRenderer(model,images){
    }
    gl.clear(gl.COLOR_BUFFER_BIT)
    for(const entry of pass||layers){
-     const {key,vao,tex,verts,positions,vb,portraitLight,stride,count}=pass?lookup.get(entry.key):entry
-     if(!visible(key,p,q))continue
+     const {key,vao,tex,verts,positions,vb,stride,count}=pass?lookup.get(entry.key):entry
+     if(!visible(key,p))continue
      const side=entry.side
      if(side){
        const pose=side==='R'?q.rightHand:q.leftHand
@@ -561,8 +540,7 @@ function gpuRenderer(model,images){
      for(let i=0;i<verts.length;i++){
        const [x,y]=side?hands.world(model,side==='R'?q.hand:q.handL,[verts[i][0],-verts[i][1]],side):bind(verts[i],q)
        positions[stride*i]=x;positions[stride*i+1]=y
-       if(portraitLight)faceTurn.material(verts[i][6],q.faceTurn,positions,4*i+2)
-       else if(stride===4)elbowMaterial(key,x,y,q.sleeveContact?.[key.at(-1)],positions,4*i+2)
+       if(stride===4)elbowMaterial(key,x,y,q.sleeveContact?.[key.at(-1)],positions,4*i+2)
      }
      if(key==='mouth1'&&lastMouth!==speech.index(p)){
        lastMouth=speech.index(p)
@@ -574,7 +552,6 @@ function gpuRenderer(model,images){
        gl.bindTexture(gl.TEXTURE_2D,tex)
        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,eyeFrame(model,images.blink,q))
      }
-     gl.uniform1i(lightFlag,portraitLight?1:0)
      gl.bindVertexArray(vao)
      gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions)
      gl.bindTexture(gl.TEXTURE_2D,tex)
@@ -585,10 +562,7 @@ function gpuRenderer(model,images){
        gl.enable(gl.SCISSOR_TEST)
        gl.scissor(0,el.height-bottom,el.width,bottom-top)
      }
-     const cover=q[key]?.coverage
-     if(cover!=null)gl.vertexAttrib2f(2,0,1-cover)
      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0)
-     if(cover!=null)gl.vertexAttrib2f(2,0,0)
      if(clipped)gl.disable(gl.SCISSOR_TEST)
    }
    g.drawImage(el,0,0,480,720)
@@ -608,8 +582,7 @@ function gpu(g,model,images,p,q,pass,hands){
 }
 const bundle=(model,images)=>portrait.bunches.bundle(model,images,canvas)
 const mouthFrame=(images,p)=>speech.frame(images,p,canvas)
-function visible(key,p,q){
- if(key==='sideLeft'||key==='sideRight'||key==='templeLeft'||key==='templeRight')return !!q?.[key]
+function visible(key,p){
  if(key==='blink')return lidIndex(p)>0||!!p.face?.some(x=>x>.001)
  if(key.startsWith('mouth'))return key==='mouth1'&&speech.index(p)>0
  return true

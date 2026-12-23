@@ -48,7 +48,6 @@ function apply(model,p){
  const feet=spine*(1-ease(Math.abs(p.stride||0)*2.5))
  const out={...p}
  const add=(key,delta)=>{out[key]=clamp(p[key]+delta,...model.limits[key])}
- out.followYaw=hx*face
  add('tilt',5.9*hx*face)
  add('bow',5.1*hy*face)
  add('turn',5.8*tx*spine)

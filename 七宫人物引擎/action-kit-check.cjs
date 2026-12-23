@@ -5,6 +5,30 @@ const {bind,root}=require('./b-local.cjs'),kit=require('./action-kit.js')
 const template=require('./action-template.json'),examples=require('./action-examples.json')
 const {meta,lib,rig,ctl}=bind()
 const original=JSON.stringify({meta,lib})
+// Older packs can combine faceYaw with sight, speech or an isolated
+// head clip. Preserve the other tracks and the length of a silent hold.
+{
+ const faceYaw=[[0,0],[.5,1],[1,0]],sightX=[[0,0],[.5,-.79],[1,0]]
+ const old=kit.install(rig,meta,lib,{schema:1,rig:'daily-b',actions:[
+   {id:'oldLook',title:'旧注视',duration:1,tracks:{faceYaw,sightX}},
+   {id:'plainLook',title:'注视',duration:1,tracks:{sightX}},
+   {id:'oldHold',title:'旧停顿',duration:1,tracks:{faceYaw}}
+ ]})
+ assert(!old.lib.channels.includes('faceYaw'))
+ assert(!Object.hasOwn(old.model.limits,'faceYaw'))
+ assert(!Object.keys(old.model.layers).some(k=>/^(side|temple)(Left|Right)$/.test(k)))
+ assert.equal(old.lib.actions.oldHold.duration,1)
+ for(const t of [0,.25,.5,.75,1]){
+   const pose=id=>old.engine.pose(id,t)
+   const solve=id=>rig.solve(old.model,pose(id))
+   const a=solve('oldLook'),b=solve('plainLook')
+   assert.equal(a.faceTurn,undefined)
+   assert.deepEqual(a.head,b.head)
+   assert.deepEqual(a.gaze,b.gaze)
+   assert.deepEqual(solve('oldHold').head,solve('idle').head)
+   if(t===.5)assert(a.gaze[0]<-.2)
+ }
+}
 const first=kit.install(rig,meta,lib,examples)
 const full=kit.install(rig,first.model,first.lib,template)
 const {engine,model}=full,ids=[...first.ids,...full.ids]
