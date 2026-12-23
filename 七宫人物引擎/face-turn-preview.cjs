@@ -4,7 +4,7 @@ const {once}=require('node:events'),{spawn}=require('node:child_process')
 const {createCanvas,GlobalFonts}=require('@napi-rs/canvas')
 const current=require('./b-local.cjs'),{root}=current
 const version=require('./package.json').version,out=process.env.QG_PREVIEW||path.join(root,'Previews',version)
-const archive=process.env.QG_BASELINE||path.join(root,'Work',version,'source-0811')
+const archive=process.env.QG_BASELINE||path.join(root,'Work',version,'source-0812')
 const pack=require('./face-turn-examples.json')
 const fps=30,still=process.argv.includes('--still')
 function encode(canvas,file){
@@ -19,7 +19,7 @@ async function main(){
  const {model,engine}=require('./action-kit.js').install(rig,meta,lib,structuredClone(pack))
  rig.linkSleeves(model,imgs)
  const old=await require(path.join(archive,'b-local.cjs')).read()
- assert.equal(require(path.join(archive,'package.json')).version,'0.8.11')
+ assert.equal(require(path.join(archive,'package.json')).version,'0.8.12')
  for(const key in old.meta.layers)assert.deepEqual(old.meta.layers[key],meta.layers[key])
  const scenes=[require(path.join(archive,'scene.js'))(old.rig,old.meta,old.imgs),require('./scene.js')(rig,model,imgs)]
  const plates=scenes.map(()=>createCanvas(960,1440))
@@ -47,14 +47,14 @@ async function main(){
    const [x,y]=rig.xy(prior.head,[240,106])
    const yaw=q.faceTurn?.degrees||0
    g.fillStyle='#fff9f5';g.fillRect(0,0,1584,864)
-   text('侧面原画与转头衔接',24,48,30)
+   text('转头时的面部立体感',24,48,30)
    text(action.title,792,46,24,'#9e365c','center')
    text((k/fps).toFixed(2)+' s   /   '+(n/fps).toFixed(1)+' s',1560,46,21,'#826273','right')
    g.drawImage(plates[1],24,74,480,720)
    for(let i=0;i<2;i++){
      const tx=524+i*528
      g.drawImage(plates[i],2*x-160,2*y-160,320,320,tx,74,508,508)
-     text(i?'V'+version+'   ·   新侧面与鬓发':'V0.8.11   ·   原有侧脸透视',tx+254,628,23,i?'#963053':'#705567','center')
+     text(i?'V'+version+'   ·   面部曲面与光影':'V0.8.12   ·   原有侧面',tx+254,628,23,i?'#963053':'#705567','center')
    }
    if([3,37,91].includes(k)){
      const i=k===3?1:k===37?0:2
@@ -68,7 +68,7 @@ async function main(){
    text(yaw.toFixed(1)+'°',1540,712,24,'#963053','right')
    for(const [i,label]of ['向左','回正','向右'].entries())text(label,cx+(i-1)*316,746,17,'#815466','center')
    text('七宫    /    V'+version,24,835,21,'#963053')
-   text(['看两眼宽度、鼻尖和脸颊爱心的变化。','看嘴角和眼睑如何随转头贴合脸部。','看指尖能否跟住转动后的下巴。'][j],538,801,20)
+   text(['看远侧眼睛的宽度、鼻尖的轮廓和脸颊的明暗。','看嘴角和眼睑如何随转头贴合脸部。','看指尖能否跟住转动后的下巴。'][j],538,801,20)
    text('同一动作轨道与镜头，读数为新版转角。',538,833,17,'#846275')
    g.fillStyle='#ebdadd';g.fillRect(24,851,1536,4)
    g.fillStyle='#a03961';g.fillRect(24,851,1536*(k+1)/n,4)

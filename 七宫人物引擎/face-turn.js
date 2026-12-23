@@ -8,8 +8,7 @@ const smooth=(lo,hi,x)=>{
  const u=Math.max(0,Math.min(1,(x-lo)/(hi-lo)))
  return u*u*(3-2*u)
 }
-// Eye corners, brow bridge, temples and cheek contour. The far eye
-// keeps its inner volume. Take up the shortening in the temple instead.
+// Cross sections of the outer envelope for the hairline, temples and jaw.
 const columns=[-84,-60,-50,-35,-28,-20,-11,-5,5,11,20,29,35,46,59,84]
 const brow=   [-84,-57,-42,-19,-11, -2,  7, 12,20,24,31,38,41,47,58,84]
 const jaw=    [-84,-58,-44,-21,-12, -3,  7, 13,22,27,33,38,41,47,58,84]
@@ -44,15 +43,17 @@ function bind(x,y,nape=false){
  const r=endpoint(1),l=endpoint(-1)
  // Solve each point's rotation radius and depth from both extremes.
  // Matching tangents at zero means the same path on the way back.
- return [(r-l)*.5/Math.sin(angle),(r+l)*.5/(1-Math.cos(angle)),u,w,v]
+ return [(r-l)*.5/Math.sin(angle),(r+l)*.5/(1-Math.cos(angle)),u,w,v,0,nape?null:volume(u,v)]
 }
 function underJaw({world,face},x,y){
  const u=(x-world[4])/world[0],v=(y-world[5])/world[3]
  const point=bind(face[0]*u+face[2]*v+face[4],face[1]*u+face[3]*v+face[5],true)
  if(point){
-   const upper=smooth(440,525,u)*(1-smooth(260,320,v))
+   const upper=smooth(422,527,u)*(1-smooth(260,320,v))
    point[3]*=.52*upper*(1-.7*smooth(530,600,u))
-   point[5]=smooth(430,500,u)*(1-smooth(245,332,v))
+   point[5]=smooth(430,500,u)*(1-smooth(253,346,v))
+   // Hide the duplicate jaw stroke on the neck atlas on a right turn.
+   point[7]=smooth(420,480,u)*(1-smooth(524,584,u))*(1-smooth(248,377,v))
  }
  return point
 }
@@ -64,12 +65,73 @@ function solve(p){
  const mag=Math.abs(target)
  const amount=mag<.8?mag:.8+.2*Math.tanh((mag-.8)/.2)
  const degrees=limit*amount*Math.sign(target),theta=degrees*Math.PI/180
- return {degrees,sin:Math.sin(theta),cos:Math.cos(theta)}
+ return {degrees,sin:Math.sin(theta),cos:Math.cos(theta),power:smooth(0,limit,Math.abs(degrees))}
 }
-function shift([z,r,u,w,v,nape=0],rotation){
- const du=w*(z*rotation.sin+r*(1-rotation.cos))
- const dv=-w*v*u*rotation.sin*(1-smooth(25,70,Math.abs(u)))/700
- return [c*du+s*dv,c*dv-s*du-nape*(35*(1-rotation.cos)+4.8*rotation.sin)]
+// Head space is in painted pixels, +Z towards the viewer. Bind a curved
+// cranium with a separate nasal ridge. Keep the calibrated outer silhouette
+// at the sideburns and the painted throat insert under the jaw.
+function volume(u,v){
+ const d=Math.abs(u),radius=Math.min(23,d)
+ const nose=Math.exp(-.5*((u+4.5)/15.6)**2)*smooth(2,12,v)*(1-smooth(13,22,v))
+ const z=39-.0087*(2*d-radius)*radius+7*nose
+   -3*smooth(12,38,v)-7*smooth(24,44,v)-11*smooth(20,67,-v)
+ const jaw=smooth(14,41,v)*Math.exp(-.5*(u/23)**2)
+ const weight=(1-smooth(28,78,d))*smooth(-79,-27,v)*(1-smooth(33,62,v))
+ return {z,weight,nose,jaw,rim:Math.sign(u)*smooth(8,32,d),light:lighting(u,v)}
+}
+const focal=405
+function shift([z,r,u,w,v,nape=0,node,occlusion=0],rotation){
+ const {sin,cos}=rotation
+ let du=w*(z*sin+r*(1-cos))
+ let dv=-w*v*u*sin*(1-smooth(25,70,Math.abs(u)))/700
+ if(node&&node.weight){
+   const scale=focal/(focal+u*sin+node.z*(1-cos))
+   // The reference is inclined and its nose and jaw are both left
+   // of centre. Correct the contour for the right-facing silhouette.
+   const bias=Math.max(0,sin)**2
+   // Preserve the outer orbital rim as the far eye recedes.
+   const x=(u*cos+node.z*sin)*scale+node.nose*(10*(1-cos)+4.5*bias)-10*node.jaw*bias
+     +2.6*node.rim*sin*sin
+   du+=(x-u-du)*node.weight
+   dv+=(v*(scale-1)-dv)*node.weight
+ }
+ return [c*du+s*dv,c*dv-s*du-nape*(35*(1-cos)+4.8*sin)-occlusion*10.5*Math.max(sin,0)**2]
+}
+// Light is evaluated at bind-space positions shared by the portrait,
+// eyelids and speech atlas. Positive Z faces the camera. A soft key above
+// the camera, cheek bounce, and occlusion under the fringe and nose.
+function lighting(u,v){
+ const d=Math.abs(u)
+ const mask=smooth(-32,-10,v)*(1-smooth(32,43,v))*(1-smooth(29,41,d))
+ const spot=(x,y,w,h)=>Math.exp(-.5*(((u-x)/w)**2+((v-y)/h)**2))
+ const bridge=spot(-4.8,9.3,2.5,3.7)
+ const under=spot(-4,14.2,3,1.8)
+ const socket=spot(0,-9,28,4)
+ const side=4.1
+ const castL=spot(-4-side,12.6,3.4,2.0),castR=spot(-4+side,12.6,3.4,2.0)
+ const roll=spot(0,26,16,11)
+ const cheek=spot(-19,9,8,4)+spot(17,9,8,4)
+ const nx=.021*u,ny=.018*(v-6),inv=1/Math.hypot(nx,ny,1)
+ return {mask,nx:nx*inv,ny:ny*inv,nz:inv,
+   glow:.15*bridge-.144*under+.048*cheek-.13*socket+.059*roll,
+   castL,castR,edge:smooth(27,40,d),low:smooth(22,43,v)}
+}
+function material(point,rotation,out,i){
+ out[i]=0;out[i+1]=0
+ if(!rotation||!point)return
+ const [,,,w,v,,node]=point
+ const {sin,cos,power}=rotation
+ if(!node){
+   out[i]=-power*.28*w*smooth(18,45,v)
+   return
+ }
+ const {nx,ny,nz,mask,glow,castL,castR,edge,low}=node.light
+ const key=(nz*cos-nx*sin)*.92-ny*.39
+ const shade=.035-.29*(1-smooth(.27,.84,key))-.06*edge-.11*low
+ const cast=sin>0?castL:castR
+ const skin=shade+glow-.173*cast
+ const hair=.035-.175*(1-smooth(.08,.74,key))-.09*low
+ out[i]=power*w*(hair+(skin-hair)*mask)
 }
 function local(rotation,at){
  if(!rotation)return at
@@ -108,7 +170,7 @@ function sidePanels(q){
    q[name].coverage=smooth(9,26,-side*yaw)
  }
 }
-const api={bind,underJaw,solve,shift,local,limit,sidePanels}
+const api={bind,underJaw,solve,shift,local,limit,sidePanels,material}
 if(typeof module==='object')module.exports=api
 else global.QigongFaceTurn=api
 })(globalThis)

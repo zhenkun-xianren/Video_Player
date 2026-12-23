@@ -53,7 +53,7 @@ for(let n=-16;n<=16;n++){
  assert.equal(q[n>0?'sideLeft':'sideRight'].coverage,1)
  assert.equal(q[n<0?'sideLeft':'sideRight'],null)
 }
-assert(stats.near.every(v=>v>1&&v<1.12)&&stats.far.every(v=>v<.86&&v>.72),JSON.stringify(stats))
+assert(stats.near.every(v=>v>1&&v<1.12)&&stats.far.every(v=>v<.65&&v>.54),JSON.stringify(stats))
 assert(stats.areaMin>.20&&stats.areaMax<2.1,JSON.stringify(stats))
 for(const {id,duration}of pack.actions){
  let prior

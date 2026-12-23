@@ -119,7 +119,7 @@ function fitArms(model,q){
  q.neckB=q.head
  if(q.faceTurn){
    const t=q.faceTurn.degrees/faceTurn.limit
-   const upright=t*t*(9-3*t)*(1-.63*ease(p.tilt/10))
+   const upright=t*t*(12-1.8*t)*(1-.63*ease(p.tilt/10))
    q.neckB=about(q.head,xy(baseline,[248,154]),upright)
  }
  q.head=mul(q.neckB,baseline)
