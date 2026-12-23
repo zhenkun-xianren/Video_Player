@@ -3,6 +3,7 @@
 ;(function(global){
 'use strict'
 const isNode=typeof module==='object'
+const hanging=isNode?require('./arm-follow.js'):global.QigongArmFollow
 const gesture=isNode?require('./gesture-pose.js'):global.QigongGesturePose
 const base=isNode?require('./engine.js'):global.Qigong
 const gaze=isNode?require('./gaze.js'):global.QigongGaze
@@ -189,6 +190,7 @@ function fitArms(model,q){
    const transform=place(j['wrist'+side],wrist,angle-model.hand.baseAngle[side])
    const plan=spatial.request(model,p,side,q,origin,kit)
    armDepth.relax(p,side,plan)
+   const drift=hanging.response(model,p,side,weight)
    const detail=hand.articulate(p,side)
    if(plan?.depthPitch)detail.depthPitch=plan.depthPitch
    const digits=hand.solve(model.hand,p,side,detail)
@@ -257,6 +259,12 @@ function fitArms(model,q){
        const target=wristAt(kit.anchor(model,q,'elbowSupport'),index.world[3])
        move(target,brace)
      }
+   }
+   if(drift){
+     hanging.swing(drift,origin,e,wrist)
+     bend+=drift.upper+drift.fore
+     angle+=drift.upper+drift.fore+drift.wrist
+     Object.assign(transform,place(j.wristL,wrist,angle-model.hand.baseAngle.L))
    }
    if(B.bindings.length)kit.reach(model,q,p,side,origin,e,wrist,transform,digits,move)
    if(plan)angle=spatial.solve(plan,model,q,side,origin,e,wrist,transform,digits,angle,kit,place,bend)
@@ -383,7 +391,8 @@ function create(model,lib){
      }
      return flow
    }
- },model.scarfB.stance.hairSurface?surface:null)
+ },model.scarfB.stance.hairSurface?surface:null,
+   model.scarfB.stance.armFollow?(hz,seed)=>hanging.simulator(armL,hz,seed):null)
 }
 const api={...base,create,solve:retarget,draw,linkSleeves,projectElbow}
 if(isNode)module.exports=api

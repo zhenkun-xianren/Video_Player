@@ -35,7 +35,8 @@ let scene=sceneFactory(Qigong,model,images)
 let actionContacts=[]
 let renderer='',detail=false,side='R',grip=0,contacts=[],hairContacts=[]
 let paused=false,repeat=true,backdrop='dawn',prev=performance.now(),speed=1,dirty=true
-const keys=['breath','blink','speaking','bones','flyaways','collision','hairCollision','sleeveMotion']
+const keys=['breath','blink','speaking','bones','flyaways','collision','hairCollision','sleeveMotion','armFollow']
+let armMix=1
 const config=()=>Object.fromEntries(keys.map(k=>[k,$(k).checked]))
 // View-relative cursor coordinates keep both parts of the portrait close-up
 // usable. Only pointer mode reads the pointer over this canvas.
@@ -188,7 +189,7 @@ function redraw(){
  const weight=speechRamp*speechRamp*(3-2*speechRamp)
  if(dubbed)delivery=cue?cue.delivery:driver.motion(player.age,model.joints)
  deliveryGain=dubbed?deliveryMix*deliveryMix*(3-2*deliveryMix)*(cue?cue.gain:1):tailStart*QigongProsody.release(tailAge)
- const p=engine.decorate(raw,cue?.elapsed??player.elapsed,{...state,wind,breeze,look:tracking.value,tracking:tracking.flow,
+ const p=engine.decorate(raw,cue?.elapsed??player.elapsed,{...state,armGain:armMix*armMix*(3-2*armMix),wind,breeze,look:tracking.value,tracking:tracking.flow,
     speechMix:weight,release,delivery,deliveryGain,articulation:cue?cue.voice:dubbed?driver.sample(player.age):null})
  caption(cue?clock-dialogue.lead:player.age)
  voice=p.voice
@@ -368,6 +369,10 @@ $('play').onclick=()=>{
 $('speed').onchange=()=>{speed=Number($('speed').value);audio.playbackRate=speed}
 $('time').oninput=e=>{playback(true);seek(+e.target.value);if(dubbed)audio.currentTime=current();redraw()}
 for(const k of keys)$(k).onchange=redraw
+$('armFollow').onchange=()=>{
+ if(paused)armMix=Number($('armFollow').checked)
+ redraw()
+}
 $('speaking').onchange=()=>{
  if($('speaking').checked)release=null
  else stopCycle()
@@ -389,6 +394,7 @@ for(const [id,label] of [['dawn','晨光'],['night','星夜'],['room','卧室'],
 $('reset').onclick=()=>{
  setDub(false)
  for(const k of keys)$(k).checked=$(k).defaultChecked
+ armMix=1
  speechRamp=0;release=null
  delivery=null;tailStart=0;deliveryMix=1;$('delivery').checked=true
  $('gaze').value='action';canvas.dataset.look='action';pointer=null;tracking.reset()
@@ -462,6 +468,12 @@ function frame(now){
  if(!dubbed&&tailStart&&!document.hidden){
    tailAge+=dt
    if(tailAge>=.32){tailStart=0;delivery=null}
+   dirty=true
+ }
+ const armTarget=Number($('armFollow').checked)
+ if(armMix!==armTarget&&!document.hidden){
+   const step=Math.min(dt,.05)/.24
+   armMix=paused?armTarget:armTarget?Math.min(1,armMix+step):Math.max(0,armMix-step)
    dirty=true
  }
  const target=Number($('speaking').checked)

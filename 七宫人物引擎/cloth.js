@@ -54,6 +54,7 @@ function breathe(p,t,limits){
  add('tilt',.21*sway-.10*shoulders)
  // Air displaced by the moving shoulder reaches the loose ends last.
  const trail=Math.sin(cycle-.56)-Math.sin(-.56)
+   if(p.armFlow)p.armBreath=[strength*shoulders,strength*trail]
  p.fabric=p.fabric.slice()
  p.fabric[0]+=.24*strength*shoulders
  p.fabric[1]-=.14*strength*shoulders

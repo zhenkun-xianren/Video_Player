@@ -81,7 +81,7 @@ function validate(model,lib){
    }
  }
 }
-function create(model,lib,sleeveSimulator=null,surface=null){
+function create(model,lib,sleeveSimulator=null,surface=null,armSimulator=null){
  validate(model,lib)
  const channels=lib.channels
  const zero=()=>Object.fromEntries(channels.map(k=>[k,0]))
@@ -155,6 +155,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  if(surface)tracks.push('hairFlow')
  const linked=surface&&sleeveSimulator&&model.scarfB?.stance?.footPlant
  if(linked)tracks.push('spineFlow','sightFlow')
+ if(armSimulator)tracks.push('armFlow')
  const plans=new Map()
  function keyed(id,t){
    const p=authored(id,t)
@@ -173,6 +174,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
  }
  function secondary(seed){
    const sleeves=sleeveSimulator?.(model,hz,seed)
+   const loose=armSimulator?.(hz,seed)
    const trunk=linked?spine.simulator(hz,seed):null
    const attention=linked?sight.simulator(hz,seed):null
    // The hair and cloth springs need the displacement of the solved
@@ -208,6 +210,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
      pose.pressure=pressure
      free.clothContact=collision.solve(model,free)
      const result={locks,fabric:angles,pressure}
+     if(loose)result.armFlow=free.pose.armFlow=loose(free)
      if(surface){
        // B calibrates the head and fits both hands during the sleeve
        // step. Sample hair only after those final contact constraints.
@@ -259,13 +262,15 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        x[j]+=v[j]/hz
        return (x[j]-drive[j])*fade
      }).concat(corrections)
-     const {locks,fabric,pressure,hairLoad,hairFlow,sleeveFlow,spineFlow,sightFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
+     const {locks,fabric,pressure,hairLoad,hairFlow,sleeveFlow,spineFlow,sightFlow,armFlow}=simulate({...p,scarf:p.scarf+joints[1],hem:p.hem+joints[2]})
      const tail=xs=>xs.map(x=>x*fade||0)
      const row={joints,locks:tail(locks),fabric:tail(fabric),pressure:tail(pressure),hairLoad:tail(hairLoad)}
      if(sleeveFlow)row.sleeveFlow=sleeveFlow
      if(hairFlow)row.hairFlow=tail(hairFlow)
      if(spineFlow)row.spineFlow=tail(spineFlow)
      if(sightFlow)row.sightFlow=tail(sightFlow)
+     // The first entry is the measured socket, not an angular offset.
+     if(armFlow)row.armFlow=armFlow.map((v,j)=>j?v*fade:v)
      values.push(settleSleeves(row,fade))
    }
    const last=Math.ceil(hz*d)
@@ -595,6 +600,7 @@ function create(model,lib,sleeveSimulator=null,surface=null){
        p.stanceSway=quiet*(.74*Math.sin(2*phase)+.26*Math.sin(phase))
      }
    }
+   if(p.armFlow)p.armGain=clamp(settings.armGain??Number(settings.armFollow!==false),0,1)
    p.collision=settings.collision!==false
    if(sleeveSimulator)p.sleeveMotion=settings.sleeveMotion!==false
    p.hairCollision=settings.hairCollision!==false

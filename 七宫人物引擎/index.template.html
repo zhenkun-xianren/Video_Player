@@ -6,7 +6,7 @@
 </head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 46 46" width="40" height="40" fill="none"><rect x="1" y="1" width="44" height="44" rx="14" fill="#992f57"/><path d="M23 6C25 18 28 21 40 23Q25 25 23 40C21 28 18 25 6 23Q21 21 23 6" fill="#ffedc5"/><path d="M11 13Q9 29 33 35M13 11Q32 12 35 32" stroke="#f8c3be" stroke-width="1.55" stroke-linecap="round"/><circle cx="11" cy="12" r="2.5" fill="#fff"/><circle cx="35" cy="34" r="2.5" fill="#fff"/></svg>
-<h1>七宫动作工坊</h1><b>v0.8.14</b></div>
+<h1>七宫动作工坊</h1><b>v0.8.15</b></div>
 <div class="headinfo"><button id="extensions" aria-haspopup="dialog">动作扩展</button><button id="dub" aria-pressed="false" title="从头播放带日语配音的组合演示"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg><span>日语播报</span></button><i></i><button id="full" title="全屏显示" aria-label="全屏显示" data-icon="full"></button></div></header>
 <dialog id="packDialog" aria-labelledby="packTitle">
   <div class="packHeading"><h2 id="packTitle">动作扩展</h2><button id="packClose" aria-label="关闭动作扩展">×</button></div>
@@ -130,8 +130,11 @@
    </div>
   </div>
   <div class="options">
-   <div class="row fabric-tools"><h3 id="overlayTitle">叠加控制</h3><span id="contactHint" hidden><b>蓝点发束</b> · 绿点手部 · 金点衣料</span><label style="gap:9px" title="手臂保持在发前，发束可轻微跟随接触动作。暂停可切换对照，发丝固定时停用">发束碰撞<input id="hairCollision" type="checkbox" checked></label><label title="抬手后，花边和宽袖会稍晚停住。暂停切换可对照同一帧，需开启衣料碰撞。">衣袖惯性<input id="sleeveMotion" type="checkbox" checked></label><button id="reset" data-icon="restart">恢复默认</button></div>
+   <div class="row fabric-tools"><h3 id="overlayTitle">叠加控制</h3><span id="contactHint" hidden><b>蓝点发束</b> · 绿点手部 · 金点衣料</span><button id="reset" data-icon="restart">恢复默认</button></div>
    <div id="switches">
+   <label title="手臂保持在发前，发束可轻微跟随接触动作。暂停可切换对照，发丝固定时停用">发束碰撞<input id="hairCollision" type="checkbox" checked></label>
+   <label title="让自然垂下的手臂跟随肩膀，在抬手和接触时自动让位。暂停可对照同一帧。">手臂随动<input id="armFollow" type="checkbox" checked></label>
+   <label title="抬手后，花边和宽袖会稍晚停住。暂停切换可对照同一帧，需开启衣料碰撞。">衣袖惯性<input id="sleeveMotion" type="checkbox" checked></label>
    <label>自然呼吸<input type="checkbox" id="breath" checked></label>
    <label>自动眨眼<input type="checkbox" id="blink" checked></label>
    <label id="deliveryControl" title="开关眉眼、肩颈和呼吸联动，保持播报和嘴形同步" hidden>语气联动<input type="checkbox" id="delivery" checked></label>
